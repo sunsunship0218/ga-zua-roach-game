@@ -1,10 +1,11 @@
+import {DESK} from '../dist/bedroom.js';
 import assert from 'node:assert/strict';
 import {SPATIAL_PROFILES,inverseDistanceGain,isOccluded,acousticTarget,setListenerPose,createSpatialMixer} from '../dist/spatial-audio.js';
 assert.equal(inverseDistanceGain(.2,SPATIAL_PROFILES.voice),1);
 assert.ok(inverseDistanceGain(4,SPATIAL_PROFILES.voice)<inverseDistanceGain(1,SPATIAL_PROFILES.voice));
 assert.ok(inverseDistanceGain(4,SPATIAL_PROFILES.step)<inverseDistanceGain(4,SPATIAL_PROFILES.voice));
 // Listener under the table; above it is obstructed, lateral line in the room clear.
-const under={x:-2.1,y:.03,z:-1.45},above={x:-2.1,y:1.6,z:-1.45};
+const under={x:DESK.x,y:.03,z:DESK.z},above={x:DESK.x,y:1.6,z:DESK.z};
 assert.equal(isOccluded(under,above),true);
 assert.equal(isOccluded({x:0,y:1,z:0},{x:0,y:1,z:-2}),false);
 assert.equal(acousticTarget(under,above).cutoff,1250);

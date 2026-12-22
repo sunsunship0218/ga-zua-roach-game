@@ -7,13 +7,14 @@ import {createFlightStreaks} from './flight-streaks.js';
 import {createInputRouter} from './input.js';
 import {groundMove,skyAltitude,smoothMotion} from './sky-flight.js';
 import {TAKEOFF_SPEED,TAKEOFF_VERTICAL,steerInput,advanceAirMotion,flightViewPitch,wingState} from './air-flight.js';
-import {moveHorizontal,verticalBounds,ROOM_HEIGHT,ROOM_FLIGHT_TOP} from './collision.js';
+import {moveHorizontal,verticalBounds,ROOM_FLIGHT_TOP,settleSupport,supportSurface} from './collision.js';
+import {renderBedroom} from './bedroom-render.js';
 import {createRound,updateRound,isHidden,isNest,NEST} from './npc-ai.js';
 import {createScreamAudio} from './scream-audio.js';
 import {createGait,advanceGait,gaitClipPhase} from './footsteps.js';
 const $=id=>document.getElementById(id), root=$('game'), hint=$('hint');
 const scene=new THREE.Scene();scene.background=new THREE.Color(0x65757e);scene.fog=new THREE.Fog(0x65757e,6,18);
-const style={name:'微距恐怖喜劇',sky:0x354958,floor:0x546269,wall:0x5a737d,key:0xffd2a0,fill:0x77bdda,hemi:0xadc8de,ground:0x454650,keyPower:3.5,fillPower:.85,ambient:1.2,exposure:1.08,dir:[-3,4,-2],shadow:.40};
+const style={name:'微距恐怖喜劇',sky:0x354958,floor:0x8a6e55,wall:0x9a9b92,key:0xffd2a0,fill:0x77bdda,hemi:0xadc8de,ground:0x454650,keyPower:3.5,fillPower:.85,ambient:1.2,exposure:1.08,dir:[-3,4,-2],shadow:.40};
 const camera=new THREE.PerspectiveCamera(73,1,.0006,35);scene.add(camera);
 // CPU 3D renderer for environments without GPU/WebGL support.
 function softwareRenderer(){
@@ -44,12 +45,12 @@ function softwareRenderer(){
     const key=.28*style.keyPower*Math.max(0,n.dot(keyDir)),fill=.22*style.fillPower*Math.max(0,n.dot(secondary));lit.r+=keyColor.r*key+fillColor.r*fill;lit.g+=keyColor.g*key+fillColor.g*fill;lit.b+=keyColor.b*key+fillColor.b*fill;
     rgb.copy(mt.color).multiply(lit).multiplyScalar(style.exposure);
     if(mt.roughness<.5){const half=keyDir.clone().add(toCamera.clone().normalize()).normalize(),spec=Math.pow(Math.max(0,n.dot(half)),30)*.26;rgb.r+=spec*keyColor.r;rgb.g+=spec*keyColor.g;rgb.b+=spec*keyColor.b;}
-   }rgb.lerp(fog,THREE.MathUtils.clamp((toCamera.length()-6)/12,0,.6));const points=clipped.map(p=>projectView(p,camera));polys.push({pts:points,z:-clipped.reduce((sum,p)=>sum+p.z,0)/clipped.length,color:'#'+rgb.getHexString(),alpha:mt.opacity??1,floor:o.userData.floor,firstPerson:o.userData.firstPerson});
+   }rgb.lerp(fog,THREE.MathUtils.clamp((toCamera.length()-6)/12,0,.6));const points=clipped.map(p=>projectView(p,camera));polys.push({pts:points,z:-clipped.reduce((sum,p)=>sum+p.z,0)/clipped.length,color:'#'+rgb.getHexString(),alpha:mt.opacity??1,floor:o.userData.floor,floorLayer:o.userData.floorLayer||0,sortBias:o.userData.sortBias||0,firstPerson:o.userData.firstPerson});
    }
   });
   // Ground precedes grid; remaining geometry uses camera depth.
-  polys.sort((a,b)=>b.z-a.z);
-  for(const p of polys)if(p.floor)drawPoly(p.pts,p.color,p.alpha);
+  polys.sort((a,b)=>(b.z-b.sortBias)-(a.z-a.sortBias));
+  for(const p of polys.filter(p=>p.floor).sort((a,b)=>a.floorLayer-b.floorLayer||b.z-a.z))drawPoly(p.pts,p.color,p.alpha);
   ctx.globalAlpha=.55;ctx.strokeStyle='#53656d';ctx.lineWidth=.85;ctx.beginPath();for(const {p,q} of lines){ctx.moveTo(p[0],p[1]);ctx.lineTo(q[0],q[1]);}ctx.stroke();
   ctx.globalAlpha=style.shadow;ctx.fillStyle='#080e15';ctx.beginPath();for(const pts of shadows){ctx.moveTo(pts[0][0],pts[0][1]);for(let i=1;i<pts.length;i++)ctx.lineTo(pts[i][0],pts[i][1]);ctx.closePath();}ctx.fill('nonzero');
   // CPU fallback: depth-sort distant geometry into a single soft background.
@@ -73,7 +74,7 @@ let flightShot={flow:0,roll:0,pitch:0,bodyRoll:0,bodyPitch:0,surge:0};
 let cinematicEnabled=!matchMedia('(prefers-reduced-motion: reduce)').matches;
 renderer.setPixelRatio(Math.min(devicePixelRatio,1.75));renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.2;root.append(renderer.domElement);const flightStreaks=createFlightStreaks(root);
 const ambient=new THREE.HemisphereLight(0xdfefff,0x6b6456,2.0);scene.add(ambient);
-const sun=new THREE.DirectionalLight(0xfff1dc,3.0);sun.position.set(-7,12,8);sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);Object.assign(sun.shadow.camera,{left:-13,right:13,top:13,bottom:-13,near:.2,far:32});sun.shadow.normalBias=.025;scene.add(sun);sun.shadow.camera.left=-5;sun.shadow.camera.right=5;sun.shadow.camera.top=5;sun.shadow.camera.bottom=-5;sun.shadow.camera.updateProjectionMatrix();sun.shadow.normalBias=.003;sun.shadow.bias=-.00015;
+const sun=new THREE.DirectionalLight(0xfff1dc,3.0);sun.position.set(-7,12,8);sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);Object.assign(sun.shadow.camera,{left:-13,right:13,top:13,bottom:-13,near:.2,far:32});sun.shadow.normalBias=.025;scene.add(sun);sun.shadow.camera.left=-6.5;sun.shadow.camera.right=6.5;sun.shadow.camera.top=6.5;sun.shadow.camera.bottom=-6.5;sun.shadow.camera.updateProjectionMatrix();sun.shadow.normalBias=.003;sun.shadow.bias=-.00015;
 const fill=new THREE.DirectionalLight(0xa8d2f9,1);fill.position.set(8,5,-6);scene.add(fill);
 const mat=(color,roughness=.75,metalness=0)=>new THREE.MeshStandardMaterial({color,roughness,metalness});
 const gray=mat(0xb3b8bd), joint=mat(0x92999e), floorMat=mat(0x78868b), wall=mat(0x9da8aa), stripe=mat(0xe7bd6c), dark=mat(0x434e55), brown=mat(0x5c2617,.42), shell=mat(0xa4572b,.34), headmat=mat(0x361b13,.5), black=mat(0x140d0c,.5);
@@ -90,33 +91,11 @@ function mesh(parent,geo,m,x,y,z,sx=1,sy=1,sz=1){const o=new THREE.Mesh(geo,m);o
 const ball=(p,m,x,y,z,sx,sy,sz)=>mesh(p,sphere,m,x,y,z,sx,sy,sz);
 const box=(p,m,x,y,z,sx,sy,sz)=>mesh(p,cube,m,x,y,z,sx,sy,sz);
 function rod(p,m,a,b,r1,r2=r1){const A=new THREE.Vector3(...a),B=new THREE.Vector3(...b),v=B.clone().sub(A);const o=new THREE.Mesh(new THREE.CylinderGeometry(r2,r1,v.length(),software?7:12),m);o.position.copy(A.add(B).multiplyScalar(.5));o.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),v.normalize());o.castShadow=true;o.receiveShadow=true;p.add(o);return o;}
-// Real-world dimensions: 6 m test room, 30 cm floor tiles, 2.7 m ceiling height.
-box(scene,floorMat,0,-.04,0,6,.08,6).userData.floor=true;
-const grid=new THREE.GridHelper(6,20,0x536269,0x66767c);grid.position.y=.00035;scene.add(grid);
-for(const side of [-1,1]){
- box(scene,wall,side*3.08,ROOM_HEIGHT/2,0,.16,ROOM_HEIGHT,6.25).userData.floor=true;
- box(scene,dark,side*2.985,.045,0,.035,.09,6).userData.floor=true;
- box(scene,stripe,side*2.94,.0006,0,.025,.001,6).userData.floor=true;
- box(scene,dark,0,.045,side*2.985,6,.09,.035).userData.floor=true;
- box(scene,stripe,0,.0006,side*2.94,6,.001,.025).userData.floor=true;
-}
-box(scene,wall,0,ROOM_HEIGHT/2,-3.08,6.2,ROOM_HEIGHT,.16).userData.floor=true;
-box(scene,wall,0,ROOM_HEIGHT/2,3.08,6.2,ROOM_HEIGHT,.16).userData.floor=true;
-for(let x=-2.4;x<=2.5;x+=1.2)box(scene,dark,x,ROOM_HEIGHT/2,-2.99,.018,ROOM_HEIGHT,.012).userData.floor=true;
-// Actual ceiling shares the same height as the collision limit.
-const ceilingMesh=box(scene,wall,0,ROOM_HEIGHT+.04,0,6.16,.08,6.16);
-ceilingMesh.castShadow=false;ceilingMesh.userData.floor=true;
-// A standard work table, with 75 cm top, and a small box.
-box(scene,dark,-2.1,.75,-1.45,1.25,.045,.68);
-for(const x of [-2.63,-1.57])for(const z of [-1.72,-1.18])box(scene,wall,x,.36,z,.06,.72,.06);
-box(scene,wall,1.9,.20,-1.45,.64,.40,.55);box(scene,dark,1.9,.41,-1.45,.67,.025,.58);
-const nestMat=mat(0x304044),nestGlow=new THREE.MeshBasicMaterial({color:0x91d79e,transparent:true,opacity:.72,side:THREE.DoubleSide});
-box(scene,nestMat,NEST.x,.13,NEST.z+.08,.58,.04,.48);
-box(scene,nestMat,NEST.x-.27,.065,NEST.z+.08,.035,.13,.48);box(scene,nestMat,NEST.x+.27,.065,NEST.z+.08,.035,.13,.48);
-const nestRing=new THREE.Mesh(new THREE.RingGeometry(.19,.24,48),nestGlow);nestRing.rotation.x=-Math.PI/2;nestRing.position.set(NEST.x,.0015,NEST.z-.03);scene.add(nestRing);
-box(scene,dark,.8,.45,-1.55,.42,.045,.42);for(const x of [.64,.96])for(const z of [-1.71,-1.39])box(scene,wall,x,.22,z,.045,.44,.045);
-const fleckMat=mat(0x879597);
-for(let i=0;i<65;i++){const x=Math.sin(i*127.1)*2.75,z=Math.sin(i*311.7)*2.75;if(Math.abs(x)>.15||Math.abs(z)>.2)box(scene,fleckMat,x,.0006,z,.003+(i%3)*.001,.001,.004);}
+// Chapter 1: a furnished bedroom. Solid meshes share the level collider data.
+const bedroom=renderBedroom({THREE,scene,box,ball,mat,floorMat,wall,dark,stripe,software});
+const ceilingMesh=bedroom.ceiling;
+const nestGlow=new THREE.MeshBasicMaterial({color:0x91d79e,transparent:true,opacity:.72,side:THREE.DoubleSide});
+const nestRing=new THREE.Mesh(new THREE.RingGeometry(.19,.24,48),nestGlow);nestRing.rotation.x=-Math.PI/2;nestRing.position.set(NEST.x,.004,NEST.z-.03);scene.add(nestRing);
 // Existing CC0 humanoid animation, sampled from Quaternius UAL Idle_Loop / Sprint_Loop.
 const animationData=await fetch('./assets/ual-poses.json').then(r=>{if(!r.ok)throw Error('Animation not available');return r.json();});
 
@@ -256,7 +235,7 @@ function renderView(){
  finally{camera.layers.set(0);scene.background=background;renderer.autoClear=autoClear;renderer.shadowMap.autoUpdate=shadowUpdate;}
 }
 let flying=false,gliding=false,altitude=0,verticalVelocity=0,velocityX=0,velocityZ=0,bank=0,groundPitch=.42,heading=0,clock=0,yaw=0,pitch=.42,camYaw=0,camPitch=.42,overview=false,flightID=0,flightAge=99,perchedOn=null,perchOffset=null;
-let airHeading=0,airSpeed=0,blockedFor=0;
+let airHeading=0,airSpeed=0,blockedFor=0,groundFallVelocity=0;
 let started=false,paused=true;
 function updateMode(){document.body.dataset.flight=flying?(gliding?'glide':'powered'):'ground';}
 function flap(){
@@ -264,7 +243,7 @@ function flap(){
  if(!flying){
   flying=true;gliding=false;verticalVelocity=TAKEOFF_VERTICAL;groundPitch=pitch;pitch=Math.min(pitch,.18);
   // Diagonal launch: carry ground speed forward; never lift in place.
-  airHeading=camYaw;airSpeed=Math.max(TAKEOFF_SPEED,Math.hypot(velocityX,velocityZ));blockedFor=0;
+  groundFallVelocity=0;airHeading=camYaw;airSpeed=Math.max(TAKEOFF_SPEED,Math.hypot(velocityX,velocityZ));blockedFor=0;
   velocityX=-Math.sin(airHeading)*airSpeed;velocityZ=-Math.cos(airHeading)*airSpeed;
   flightID++;flightAge=0;perchedOn=null;perchOffset=null;updateMode();
  } // Wing hold now produces continuous lift/forward thrust, not a vertical jump impulse.
@@ -276,12 +255,12 @@ function perch(n){
  if(Math.abs(dx)+Math.abs(dz)<.001)perchOffset={x:.12,z:0};
 }
 function land(n=null){
- flying=false;gliding=false;verticalVelocity=0;velocityX=velocityZ=airSpeed=blockedFor=0;yaw=camYaw=airHeading;pitch=groundPitch;
- if(n)perch(n);updateMode();
+ flying=false;gliding=false;verticalVelocity=0;velocityX=velocityZ=airSpeed=blockedFor=groundFallVelocity=0;yaw=camYaw=airHeading;pitch=groundPitch;
+ if(n)perch(n);else console.info('LandingSurface:',supportSurface(roach.position.x,roach.position.z,altitude),altitude.toFixed(3)+' m');updateMode();
 }
 function playerState(){return {x:roach.position.x,z:roach.position.z,y:altitude,flying,flightID,flightAge,perchedOn};}
 function toggleView(){overview=!overview;cinematic.reset();flightCinema.reset();$('view').textContent=overview?'蟑螂視角':'俯視視角';if(!paused)root.focus();}
-function reset(){audioSystem.stop();cinematic.reset();flightCinema.reset();roach.position.set(0,.006,.80);flying=gliding=false;altitude=verticalVelocity=velocityX=velocityZ=bank=heading=yaw=camYaw=airHeading=airSpeed=blockedFor=0;pitch=camPitch=groundPitch=.42;flightID=0;flightAge=99;perchedOn=null;perchOffset=null;resetNPC();updateMode();}
+function reset(){audioSystem.stop();cinematic.reset();flightCinema.reset();roach.position.set(0,.006,.80);flying=gliding=false;altitude=verticalVelocity=velocityX=velocityZ=bank=heading=yaw=camYaw=airHeading=airSpeed=blockedFor=groundFallVelocity=0;pitch=camPitch=groundPitch=.42;flightID=0;flightAge=99;perchedOn=null;perchOffset=null;resetNPC();updateMode();}
 function setPaused(value){paused=value;if(value)audioSystem.stop();document.body.dataset.paused=String(value);$('pauseScreen').hidden=!value||!started||world.status!=='playing';input.clear();if(!paused)root.focus();}
 function begin(){started=true;$('startScreen').hidden=true;reset();setPaused(false);}
 $('start').addEventListener('click',begin);
@@ -363,7 +342,7 @@ let prev=performance.now();function frame(now){
   const next=skyAltitude(altitude,verticalVelocity,verticalTarget,dt,landingHeight,ceiling);
   altitude=next.height;verticalVelocity=next.velocity;
   if(next.landed)land(candidate);
- }else if(!flying){altitude=THREE.MathUtils.lerp(altitude,landingHeight,1-Math.exp(-dt*7));if(Math.abs(altitude-landingHeight)<.001)altitude=landingHeight;}
+ }else if(!flying){const support=settleSupport(altitude,groundFallVelocity,landingHeight,dt);altitude=support.height;groundFallVelocity=support.velocity;}
  roach.position.y=.006+altitude+(flying?Math.sin(clock*8)*.008:0);roach.rotation.y=heading;body.rotation.x=flying?Math.atan2(verticalVelocity,Math.max(.35,airSpeed))*.55:0;
  for(const {g,s,i} of legs){g.rotation.y=moving&&!flying?Math.sin(clock*22+i*Math.PI+s*Math.PI*.5)*.37:0;g.rotation.z=flying?-s*.40:(moving?Math.max(0,Math.sin(clock*22+i*Math.PI+s*Math.PI*.5))*s*.18:0);}
  for(const {a,s} of antennae)a.rotation.y=s*Math.sin(clock*4)*.09;
@@ -385,11 +364,11 @@ let prev=performance.now();function frame(now){
   }
  }
  updateHUD(p);shadow.position.x=ring.position.x=roach.position.x;shadow.position.z=ring.position.z=roach.position.z;shadow.material.opacity=.12;shadow.scale.setScalar(.038);ring.scale.setScalar(.048);
- ceilingMesh.visible=!overview;roach.visible=overview;shadow.visible=overview;ring.visible=overview;viewmodel.visible=!overview;
+ ceilingMesh.visible=!overview;bedroom.walls.front.visible=!overview;bedroom.walls.right.visible=!overview;roach.visible=overview;shadow.visible=overview;ring.visible=overview;viewmodel.visible=!overview;
  flightShot=flightCinema.tick(dt,{enabled:cinematicEnabled,flying,overview:false,mobile:inputMode==='touch',yaw:camYaw,vx:velocityX,vz:velocityZ,vy:verticalVelocity});
  // Apply visual attitude to the actual roach model in the overview as well.
  body.rotation.z=cinematicEnabled?flightShot.roll:0;if(flying&&cinematicEnabled)body.rotation.x+=flightShot.pitch*.75;
- if(overview){camera.fov=baseFov(camera.aspect,true);camera.userData.macroLens={blur:0,focus:2};camera.position.set(roach.position.x*.4,3.4,roach.position.z*.4+3.1);camera.lookAt(0,.55,0);}
+ if(overview){camera.fov=baseFov(camera.aspect,true);camera.userData.macroLens={blur:0,focus:2};camera.position.set(1.5+roach.position.x*.06,7.0,6.65+roach.position.z*.06);camera.lookAt(0,.24,-.2);}
  else{
  const cameraBob=cinematicEnabled?(flying?Math.sin(clock*8)*.0028:moving?Math.sin(clock*23)*.00035:0):0;
  eye.set(roach.position.x-.018*Math.sin(camYaw),altitude+.013+cameraBob,roach.position.z-.018*Math.cos(camYaw));camera.position.copy(eye);

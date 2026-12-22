@@ -1,29 +1,39 @@
-// Lightweight 3D AABB collision for the existing room furniture.
-// Heights are metres from the floor; the roach's altitude is its foot level.
-export const BODY_RADIUS=.018, BODY_HEIGHT=.024, ROOM_LIMIT=2.92, ROOM_HEIGHT=2.70;
-// Leave clearance for the animated wings, head and camera at the ceiling.
+import {ROOM,BEDROOM_PARTS,HIDE_ZONES} from './bedroom.js';
+// All solid AABBs are derived from the very same rendered bedroom parts.
+export const BODY_RADIUS=.018,BODY_HEIGHT=.024,ROOM_HEIGHT=ROOM.height;
+export const ROOM_LIMIT_X=ROOM.width/2-.08,ROOM_LIMIT_Z=ROOM.depth/2-.08;
 export const ROOM_FLIGHT_TOP=ROOM_HEIGHT-.04;
 const EPS=.0005;
-const solid=(x,z,w,d,bottom,top)=>({x,z,hw:w/2,hd:d/2,bottom,top});
-export const FURNITURE=[
- solid(-2.1,-1.45,1.25,.68,.7275,.7725),
- ...[-2.63,-1.57].flatMap(x=>[-1.72,-1.18].map(z=>solid(x,z,.06,.06,0,.72))),
- solid(1.9,-1.45,.67,.58,0,.4225),
- solid(.8,-1.55,.42,.42,.4275,.4725),
- ...[.64,.96].flatMap(x=>[-1.71,-1.39].map(z=>solid(x,z,.045,.045,0,.44))),
-];
+export const FURNITURE=BEDROOM_PARTS.map(p=>({...p,hw:p.width/2,hd:p.depth/2}));
+export function underFurniture(x,z,height){return height<.12&&HIDE_ZONES.some(b=>Math.abs(x-b.x)<b.hw&&Math.abs(z-b.z)<b.hd);}
+export function npcSpaceFree(x,z,radius=.20){
+ if(Math.abs(x)>ROOM.width/2-.32||Math.abs(z)>ROOM.depth/2-.32)return false;
+ return !FURNITURE.some(b=>b.npc&&b.bottom<1.70&&b.top>.10&&Math.abs(x-b.x)<b.hw+radius&&Math.abs(z-b.z)<b.hd+radius);
+}
+export function segmentFurnitureBlocked(a,b){
+ return FURNITURE.some(o=>{
+  if(o.hw<.08||o.hd<.08)return false;
+  let lo=.015,hi=.985;
+  for(const [axis,min,max] of [['x',o.x-o.hw,o.x+o.hw],['y',o.bottom,o.top],['z',o.z-o.hd,o.z+o.hd]]){
+   const d=b[axis]-a[axis];if(Math.abs(d)<1e-6){if(a[axis]<min||a[axis]>max)return false;continue;}
+   let p=(min-a[axis])/d,q=(max-a[axis])/d;if(p>q)[p,q]=[q,p];
+   lo=Math.max(lo,p);hi=Math.min(hi,q);if(lo>hi)return false;
+  }
+  return true;
+ });
+}
 const overlapsXZ=(x,z,b)=>Math.abs(x-b.x)<b.hw+BODY_RADIUS-EPS&&Math.abs(z-b.z)<b.hd+BODY_RADIUS-EPS;
 export function blocked(x,z,height){
  return FURNITURE.some(b=>overlapsXZ(x,z,b)&&height<b.top-EPS&&height+BODY_HEIGHT>b.bottom+EPS);
 }
-const roomClamp=v=>Math.max(-ROOM_LIMIT,Math.min(ROOM_LIMIT,v));
+const roomClamp=(v,limit)=>Math.max(-limit,Math.min(limit,v));
 // Substeps and separate axes prevent tunnelling and allow sliding along edges.
 export function moveHorizontal(x,z,height,dx,dz){
  const steps=Math.max(1,Math.ceil(Math.max(Math.abs(dx),Math.abs(dz))/.018));
  for(let i=0;i<steps;i++){
-  const nx=roomClamp(x+dx/steps);
+  const nx=roomClamp(x+dx/steps,ROOM_LIMIT_X);
   if(!blocked(nx,z,height))x=nx;
-  const nz=roomClamp(z+dz/steps);
+  const nz=roomClamp(z+dz/steps,ROOM_LIMIT_Z);
   if(!blocked(x,nz,height))z=nz;
  }
  return {x,z};
@@ -37,4 +47,18 @@ export function verticalBounds(x,z,height,max=ROOM_FLIGHT_TOP){
   else if(height+BODY_HEIGHT<=b.bottom+EPS)ceiling=Math.min(ceiling,b.bottom-BODY_HEIGHT);
  }
  return {floor,ceiling:Math.max(floor,ceiling)};
+}
+
+// Ground crawling can leave a tabletop edge. Gravity, rather than a visual
+// teleport, lowers the insect to the next support (chair, bed or floor).
+export function settleSupport(height,velocity,floor,dt){
+ if(height<=floor+.001)return {height:floor,velocity:0,landed:true};
+ if(dt<=0)return {height,velocity,landed:false};
+ const v=Math.max(-4,velocity-9.8*dt),y=height+(velocity+v)*.5*dt;
+ return y<=floor?{height:floor,velocity:0,landed:true}:{height:y,velocity:v,landed:false};
+}
+
+// Identify a landed surface by the same geometry used for support.
+export function supportSurface(x,z,height){
+ return FURNITURE.find(b=>Math.abs(height-b.top)<.002&&overlapsXZ(x,z,b))?.id??(height<.002?'floor':'unknown');
 }

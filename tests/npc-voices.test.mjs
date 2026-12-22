@@ -1,3 +1,4 @@
+import {DESK} from '../dist/bedroom.js';
 import assert from 'node:assert/strict';
 import {existsSync} from 'node:fs';
 import {createRound,updateRound} from '../dist/npc-ai.js';
@@ -22,7 +23,7 @@ assert.ok(a.every((e,i)=>!i||e.time-a[i-1].time>=1.04),'cooldown');
 assert.ok(a.every((e,i)=>!i||e.clip!==a[i-1].clip),'no consecutive repeats');
 assert.ok(events.some(e=>e.type==='HeardScreamEvent'));
 assert.ok(events.filter(e=>e.type==='HeardScreamEvent').every(e=>screams.some(s=>s.id===e.parent)),'dialogue must not feed hearing');
-p={...p,x:-2.1,z:-1.45,y:0,flying:false};let late=[];
+p={...p,x:DESK.x,z:DESK.z,y:0,flying:false};let late=[];
 for(let i=0;i<60*24;i++){updateRound(w,p,1/60);if(i>60*12)late.push(...w.events);}
 assert.ok(!late.some(e=>e.type==='VoiceEvent'),'quiet after recovery');
 for(const n of createRound().npcs){

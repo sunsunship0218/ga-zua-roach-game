@@ -1,11 +1,13 @@
 import {nextNpcVoice} from './npc-voices.js';
+import {NEST,CHAIR} from './bedroom.js';
+import {underFurniture,npcSpaceFree,segmentFurnitureBlocked} from './collision.js';
+export {NEST};
 // Shared Behavior Tree + per-NPC Blackboard. Units: meters, seconds, fear 0..100.
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const dist=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 const angle=(a,b)=>Math.atan2(b.x-a.x,b.z-a.z);
 const copy=p=>({x:p.x,z:p.z});
 const turn=(n,a,dt)=>{n.yaw+=Math.atan2(Math.sin(a-n.yaw),Math.cos(a-n.yaw))*Math.min(1,dt*10);};
-export const NEST={x:0,z:1.85,r:.25};
 export const NPC_PROFILES=[
  {id:'A',name:'膽小',start:{x:-.15,z:-.72},threshold:57,hearing:3.4,vision:1.38,courage:.25,run:1.46,patrol:[{x:-.55,z:-.9},{x:.1,z:-1.5},{x:-.15,z:-.72}]},
  {id:'B',name:'勇敢',start:{x:1.00,z:-.80},threshold:86,hearing:3.6,vision:1.48,courage:.8,run:1.68,patrol:[{x:1.05,z:-.8},{x:.8,z:-1.55},{x:1.15,z:-.3}]}
@@ -15,15 +17,12 @@ export function createRound(){return {status:'playing',time:0,goalLatched:false,
  bb:{fear:0,seen:false,lastSeen:null,lastSeenAt:-100,heard:null,heardUntil:0,lastFlight:-1,panicUntil:0,attackAt:0,attackReady:0,patrolIndex:0,waitUntil:3.5,searchArrivedAt:0,nextVoiceAt:0,recentVoices:[],voiceGroup:null,lastVoiceAt:-100,voiceProtectUntil:0},animTime:0
  })),events:[],history:[],seq:0};}
 export function isNest(p){return dist(p,NEST)<NEST.r&&p.y<.07;}
-export function isHidden(p){return !p.flying&&(isNest(p)||(p.y<.12&&p.x>-2.69&&p.x<-1.51&&p.z>-1.79&&p.z<-1.11));}
-function segmentBlocked(a,b){ // box obscures a floor-level roach.
- const box={minX:1.56,maxX:2.24,minZ:-1.75,maxZ:-1.15};
- if(b.y>.43)return false;
- for(let t=.1;t<1;t+=.1){const x=a.x+(b.x-a.x)*t,z=a.z+(b.z-a.z)*t;if(x>box.minX&&x<box.maxX&&z>box.minZ&&z<box.maxZ)return true;}
- return false;
+export function isHidden(p){return !p.flying&&(isNest(p)||underFurniture(p.x,p.z,p.y));}
+function segmentBlocked(a,b){
+ return segmentFurnitureBlocked({x:a.x,y:a.action==='sit'?1.15:1.5,z:a.z},{x:b.x,y:b.y+.016,z:b.z});
 }
 function canSee(n,p){if(isHidden(p))return false;const d=dist(n,p);if(d<.22)return true;if(d>n.profile.vision+(p.flying?.20:0))return false;const facing=Math.cos(angle(n,p)-n.yaw);return facing>-.15&&!segmentBlocked(n,p);}
-function free(world,n,x,z){return Math.abs(x)<2.68&&Math.abs(z)<2.68&&!(x>-2.84&&x<-1.36&&z>-2.03&&z<-.90)&&!(x>1.36&&x<2.44&&z>-1.98&&z<-.93)&&dist({x,z},NEST)>.34&&world.npcs.every(o=>o===n||dist(o,{x,z})>.32);}
+function free(world,n,x,z){return npcSpaceFree(x,z)&&dist({x,z},NEST)>.34&&world.npcs.every(o=>o===n||dist(o,{x,z})>.32);}
 function navigate(world,n,target,speed,dt,away=false){
  const base=angle(n,target)+(away?Math.PI:0);
  // Accelerate and brake within the same BT action, so locomotion isn't a
@@ -53,7 +52,7 @@ function react(world,n,p,dt){const bb=n.bb,d=dist(n,p);
 }
 function investigate(world,n,p,dt){const bb=n.bb;change(n,'Investigate','investigate');if(dist(n,bb.heard)>.22)navigate(world,n,bb.heard,.68,dt);else {n.action='lookAround';n.yaw+=dt*1.3;}}
 function search(world,n,p,dt){const bb=n.bb;change(n,'Search','search');if(dist(n,bb.lastSeen)>.25)navigate(world,n,bb.lastSeen,.6,dt);else {n.action='lookAround';n.yaw+=dt*1.5;}}
-function daily(world,n,p,dt){const bb=n.bb;change(n,'Daily Routine','wait');if(world.time<bb.waitUntil){n.action=n.profile.id==='B'&&dist(n,{x:.8,z:-1.55})<.22?'sit':'wait';return;}const point=n.profile.patrol[bb.patrolIndex];if(dist(n,point)<.16){bb.patrolIndex=(bb.patrolIndex+1)%n.profile.patrol.length;bb.waitUntil=world.time+2.2;n.action='wait';return;}n.action='walk';navigate(world,n,point,.38,dt);}
+function daily(world,n,p,dt){const bb=n.bb;change(n,'Daily Routine','wait');if(world.time<bb.waitUntil){n.action=n.profile.id==='B'&&dist(n,CHAIR)<.22?'sit':'wait';return;}const point=n.profile.patrol[bb.patrolIndex];if(dist(n,point)<.16){bb.patrolIndex=(bb.patrolIndex+1)%n.profile.patrol.length;bb.waitUntil=world.time+2.2;n.action='wait';return;}n.action='walk';navigate(world,n,point,.38,dt);}
 // Root → Priority Selector: conditions are evaluated in priority order, same for both characters.
 export const PRIORITY_SELECTOR=[
  {name:'Panic',condition:(w,n)=>w.time<n.bb.panicUntil||n.bb.fear>=n.profile.threshold,tick:panic},
