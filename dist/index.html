@@ -40,6 +40,10 @@ body[data-input="touch"]:not([data-paused="true"]) #touchControls{position:absol
 .stick-grid{position:absolute;inset:14%;border:1px solid #e4ddd23a;border-radius:50%;pointer-events:none}
 #joystickKnob{position:absolute;left:50%;top:50%;width:42%;aspect-ratio:1;border-radius:50%;background:#f1e5ce8c;border:1.5px solid #f5ebd5b8;transform:translate(-50%,-50%);pointer-events:none;box-shadow:0 2px 8px #0006}
 .touch-right{display:flex;align-items:flex-end;gap:12px;pointer-events:none}
+.flight-stack{display:flex;flex-direction:column;align-items:flex-end;gap:10px;pointer-events:none}
+.height-controls{display:flex;gap:8px;pointer-events:none}
+.height-controls .control{width:48px;height:48px;background:#16232b85}
+.height-controls .control.active{background:#eac078cc;color:#162027}
 .control{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;width:60px;height:60px;border-radius:50%;background:#16232b83;border:1.5px solid #ece5d5a1;color:#fff5e6;font-size:12px;font-weight:700;pointer-events:auto;touch-action:none;text-shadow:0 1px 3px #0009}
 .control svg{width:22px;height:22px}
 #mobileFlight{width:80px;height:80px;background:#b3803a9e;border-color:#f7d59a;color:#fff4db;font-size:14px}
@@ -64,6 +68,9 @@ body[data-input="touch"] .help-desktop{display:none}
  #joystick{width:clamp(84px,28dvh,116px)}
  .control{width:52px;height:52px}
  #mobileFlight{width:66px;height:66px;font-size:13px}
+ .flight-stack{gap:6px}
+ .height-controls{gap:6px}
+ .height-controls .control{width:44px;height:44px}
  .touch-right{gap:9px}
  .objective{gap:5px}
  .fear{width:38px;height:32px}
@@ -95,7 +102,7 @@ body[data-input="touch"] .help-desktop{display:none}
  <div id="joystick" role="application" aria-label="移動搖桿"><div class="stick-grid"></div><div id="joystickKnob"></div></div>
  <div class="touch-right">
   <button id="sprint" class="control" aria-label="按住衝刺"><svg viewBox="0 0 24 24"><path d="M14 3 5 14h7l-2 7 9-11h-7z"/></svg><span>衝刺</span></button>
-  <button id="mobileFlight" class="control" aria-label="起飛或降落"><svg viewBox="0 0 24 24"><path d="m6 12 6-7 6 7M12 5v14"/></svg><span id="flightAction">起飛</span></button>
+  <div class="flight-stack"><div id="heightControls" class="height-controls" hidden><button id="ascend" class="control" aria-label="按住上升"><svg viewBox="0 0 24 24"><path d="M5 14l7-7 7 7" stroke-width="2.6"/></svg></button><button id="descend" class="control" aria-label="按住下降"><svg viewBox="0 0 24 24"><path d="m5 10 7 7 7-7" stroke-width="2.6"/></svg></button></div><button id="mobileFlight" class="control" aria-label="起飛或降落"><svg viewBox="0 0 24 24"><path d="m6 12 6-7 6 7M12 5v14"/></svg><span id="flightAction">起飛</span></button></div>
  </div>
 </div>
 <button id="flight" hidden>起飛／降落</button>
@@ -104,8 +111,8 @@ body[data-input="touch"] .help-desktop{display:none}
  <div class="panel">
   <h1>蟑螂</h1>
   <button id="start" class="menu-button primary">開始遊戲</button>
-  <div class="help help-desktop">WASD 移動 · 滑鼠拖曳視角<br>Space 起飛／降落 · Shift 衝刺</div>
-  <div class="help help-touch">左手搖桿移動 · 右手滑動畫面</div>
+  <div class="help help-desktop">WASD 移動 · 滑鼠拖曳視角<br>Space 起飛／降落 · Shift 衝刺<br>E 上升 · Q 下降</div>
+  <div class="help help-touch">左手搖桿移動 · 右手滑動畫面<br>飛行時 ↑ ↓ 調整高度</div>
  </div>
 </div>
 <div id="pauseScreen" class="overlay" hidden>
@@ -119,8 +126,8 @@ body[data-input="touch"] .help-desktop{display:none}
    <button id="view" class="menu-button">俯視視角</button>
    <button id="full" class="menu-button">全螢幕</button>
   </div>
-  <div class="help help-desktop">WASD 移動 · 滑鼠拖曳視角<br>Space 起飛／降落 · Shift 衝刺</div>
-  <div class="help help-touch">左手搖桿移動 · 右手滑動畫面</div>
+  <div class="help help-desktop">WASD 移動 · 滑鼠拖曳視角<br>Space 起飛／降落 · Shift 衝刺<br>E 上升 · Q 下降</div>
+  <div class="help help-touch">左手搖桿移動 · 右手滑動畫面<br>飛行時 ↑ ↓ 調整高度</div>
  </div>
 </div>
 <div id="roundEnd" class="overlay" hidden>

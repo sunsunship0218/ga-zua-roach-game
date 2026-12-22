@@ -1,5 +1,6 @@
 import * as THREE from './vendor/three.module.min.js';
 import {createInputRouter} from './input.js';
+import {takeoffTarget,updateFlightHeight} from './flight.js';
 import {createRound,updateRound,isHidden,isNest,NEST} from './npc-ai.js';
 import {createScreamAudio} from './scream-audio.js';
 const $=id=>document.getElementById(id), root=$('game'), hint=$('hint');
@@ -203,15 +204,15 @@ for(const s of [-1,1]){
  const curve=new THREE.CatmullRomCurve3(points);const geo=new THREE.TubeGeometry(curve,32,.00025,7,false);const attr=geo.attributes.position;const cv=new THREE.Vector3(),vv=new THREE.Vector3();for(let i=0;i<=32;i++){curve.getPointAt(i/32,cv);for(let j=0;j<=7;j++){const k=i*8+j;vv.fromBufferAttribute(attr,k).sub(cv).multiplyScalar(1-.72*i/32).add(cv);attr.setXYZ(k,vv.x,vv.y,vv.z);}}geo.computeVertexNormals();
  const antenna=mesh(a,geo,headmat,0,0,0);antenna.castShadow=false;antenna.receiveShadow=false;fpAntennae.push({a,s});
 }
-let flying=false,altitude=0,heading=0,clock=0,yaw=0,pitch=.42,camYaw=0,camPitch=.42,overview=false,flightID=0,flightAge=99,perchedOn=null,perchOffset=null;
+let flying=false,altitude=0,desiredHeight=0,heading=0,clock=0,yaw=0,pitch=.42,camYaw=0,camPitch=.42,overview=false,flightID=0,flightAge=99,perchedOn=null,perchOffset=null;
 const mobileFlight=$('mobileFlight');
 let started=false,paused=true;
-function updateMode(){mobileFlight.classList.toggle('active',flying);mobileFlight.setAttribute('aria-pressed',String(flying));putText($('flightAction'),flying?'降落':'起飛');mobileFlight.querySelector('svg').style.transform=flying?'rotate(180deg)':'';}
-function toggleFlight(){if(paused||world.status!=='playing')return;if(!flying){flying=true;flightID++;flightAge=0;perchedOn=null;perchOffset=null;}else{flying=false;const n=world.npcs.find(n=>Math.hypot(n.x-roach.position.x,n.z-roach.position.z)<.20);if(n&&altitude>.35){perchedOn=n.profile.id;const dx=roach.position.x-n.x,dz=roach.position.z-n.z,len=Math.hypot(dx,dz)||1,scale=Math.max(.12,len)/len;perchOffset={x:(dx*Math.cos(n.yaw)-dz*Math.sin(n.yaw))*scale,z:(dx*Math.sin(n.yaw)+dz*Math.cos(n.yaw))*scale};if(Math.abs(dx)+Math.abs(dz)<.001)perchOffset={x:.12,z:0};}}updateMode();}
+function updateMode(){$('heightControls').hidden=!flying;mobileFlight.classList.toggle('active',flying);mobileFlight.setAttribute('aria-pressed',String(flying));putText($('flightAction'),flying?'降落':'起飛');mobileFlight.querySelector('svg').style.transform=flying?'rotate(180deg)':'';}
+function toggleFlight(){if(paused||world.status!=='playing')return;if(!flying){flying=true;desiredHeight=takeoffTarget(altitude);flightID++;flightAge=0;perchedOn=null;perchOffset=null;}else{flying=false;input.clearVertical();const n=world.npcs.find(n=>Math.hypot(n.x-roach.position.x,n.z-roach.position.z)<.20);if(n&&altitude>.35){perchedOn=n.profile.id;const dx=roach.position.x-n.x,dz=roach.position.z-n.z,len=Math.hypot(dx,dz)||1,scale=Math.max(.12,len)/len;perchOffset={x:(dx*Math.cos(n.yaw)-dz*Math.sin(n.yaw))*scale,z:(dx*Math.sin(n.yaw)+dz*Math.cos(n.yaw))*scale};if(Math.abs(dx)+Math.abs(dz)<.001)perchOffset={x:.12,z:0};}}updateMode();}
 function furnitureHeight(x,z){if(Math.abs(x+2.1)<.625&&Math.abs(z+1.45)<.34)return .775;if(Math.abs(x-1.9)<.335&&Math.abs(z+1.45)<.29)return .423;if(Math.abs(x-.8)<.21&&Math.abs(z+1.55)<.21)return .473;return 0;}
 function playerState(){return {x:roach.position.x,z:roach.position.z,y:altitude,flying,flightID,flightAge,perchedOn};}
 function toggleView(){overview=!overview;$('view').textContent=overview?'蟑螂視角':'俯視視角';if(!paused)root.focus();}
-function reset(){roach.position.set(0,.006,.80);flying=false;altitude=heading=yaw=camYaw=0;pitch=camPitch=.42;flightID=0;flightAge=99;perchedOn=null;perchOffset=null;resetNPC();updateMode();}
+function reset(){roach.position.set(0,.006,.80);flying=false;desiredHeight=altitude=heading=yaw=camYaw=0;pitch=camPitch=.42;flightID=0;flightAge=99;perchedOn=null;perchOffset=null;resetNPC();updateMode();}
 function setPaused(value){paused=value;document.body.dataset.paused=String(value);$('pauseScreen').hidden=!value||!started||world.status!=='playing';input.clear();if(!paused)root.focus();}
 function begin(){started=true;$('startScreen').hidden=true;reset();setPaused(false);}
 $('start').addEventListener('click',begin);
@@ -246,7 +247,11 @@ let prev=performance.now();function frame(now){
  heading=overview&&moving?Math.atan2(-strafe,forward):camYaw;
  let landingHeight=0;if(perchedOn&&perchOffset){const n=world.npcs.find(n=>n.profile.id===perchedOn);roach.position.x=n.x+perchOffset.x*Math.cos(n.yaw)+perchOffset.z*Math.sin(n.yaw);roach.position.z=n.z-perchOffset.x*Math.sin(n.yaw)+perchOffset.z*Math.cos(n.yaw);landingHeight=.70;}
  else{const candidate=furnitureHeight(roach.position.x,roach.position.z);if(candidate&&altitude>candidate-.08)landingHeight=candidate;}
- altitude=THREE.MathUtils.lerp(altitude,flying?Math.max(.88,landingHeight+.12):landingHeight,1-Math.exp(-dt*3.7));if(!flying&&altitude<.001)altitude=0;
+ if(flying){
+  const vertical=paused?0:input.vertical();
+  const next=updateFlightHeight(altitude,desiredHeight,vertical,dt,landingHeight);
+  altitude=next.height;desiredHeight=next.target;
+ }else{altitude=THREE.MathUtils.lerp(altitude,landingHeight,1-Math.exp(-dt*3.7));if(altitude<.001)altitude=0;}
  roach.position.y=.006+altitude+(flying?Math.sin(clock*8)*.008:0);roach.rotation.y=heading;body.rotation.x=flying?-.06:0;
  for(const {g,s,i} of legs){g.rotation.y=moving&&!flying?Math.sin(clock*22+i*Math.PI+s*Math.PI*.5)*.37:0;g.rotation.z=flying?-s*.40:(moving?Math.max(0,Math.sin(clock*22+i*Math.PI+s*Math.PI*.5))*s*.18:0);}
  for(const {a,s} of antennae)a.rotation.y=s*Math.sin(clock*4)*.09;
