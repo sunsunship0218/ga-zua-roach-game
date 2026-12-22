@@ -155,7 +155,11 @@ function applyPose(){
   applyPose();
   return {count:footfallCount(oldAnimTime,n.animTime,animationData.clips[clip].duration,clip,n.speed>.025),running:clip==='Sprint_Loop'};
  }
- return {human,tick};
+ const mouth=new THREE.Vector3(),leftFoot=new THREE.Vector3(),rightFoot=new THREE.Vector3();
+ return {human,tick,voicePosition(){head.getWorldPosition(mouth);mouth.y-=.07;return mouth;},contactPosition(){
+  limbs[0].foot.getWorldPosition(leftFoot);limbs[1].foot.getWorldPosition(rightFoot);
+  const foot=leftFoot.y<rightFoot.y?leftFoot:rightFoot;return {x:foot.x,y:.025,z:foot.z};
+ }};
 }
 let world=createRound();
 const models=world.npcs.map(makeHuman);
@@ -263,6 +267,7 @@ function resize(){
  renderer.setPixelRatio(ratio);renderer.setSize(w,h);
 }
 const input=createInputRouter({root,canvas:renderer.domElement,onFlight:flap,onView:toggleView,onReset:()=>{reset();setPaused(false);},onLook:(dx,dy,mode)=>{if(paused||overview)return;yaw-=dx*.0042;pitch=THREE.MathUtils.clamp(pitch-dy*.0042,flying?-1.35:-.9,1.43);},onMode:(mode)=>{inputMode=mode;resize();},isActive:()=>!paused&&world.status==='playing',isFlying:()=>flying});
+const audioForward=new THREE.Vector3(),audioUp=new THREE.Vector3();
 const target=new THREE.Vector3(),camTarget=new THREE.Vector3(),look=new THREE.Vector3(),eye=new THREE.Vector3(),offset=new THREE.Vector3(0,2.5,3.5);
 addEventListener('resize',resize);window.visualViewport?.addEventListener('resize',resize);new ResizeObserver(resize).observe(root);resize();
 function label(el,world){const local=world.clone().applyMatrix4(camera.matrixWorldInverse),v=world.clone().project(camera);el.style.display=(local.z>=0||Math.abs(v.x)>1||Math.abs(v.y)>1||v.z>1)?'none':'block';el.style.left=((v.x+1)*viewportWidth*.5)+'px';el.style.top=((1-v.y)*viewportHeight*.5)+'px';}
@@ -323,7 +328,7 @@ let prev=performance.now();function frame(now){
  }
  for(let i=0;i<models.length;i++){
   const n=world.npcs[i],step=models[i].tick(n,dt);
-  if(!paused&&step?.count)for(let j=0;j<step.count;j++)audioSystem.footstep(n,p,camYaw,step.running);
+  if(!paused&&step?.count)for(let j=0;j<step.count;j++)audioSystem.footstep(n,p,camYaw,step.running,models[i].contactPosition());
  }
  updateHUD(p);shadow.position.x=ring.position.x=roach.position.x;shadow.position.z=ring.position.z=roach.position.z;shadow.material.opacity=.12;shadow.scale.setScalar(.038);ring.scale.setScalar(.048);
  ceilingMesh.visible=!overview;roach.visible=overview;shadow.visible=overview;ring.visible=overview;viewmodel.visible=!overview;
@@ -334,6 +339,9 @@ let prev=performance.now();function frame(now){
  }
  // Reframe the physical first-person head on narrow screens so it doesn't cover the control area.
  const narrow=THREE.MathUtils.clamp((.90-camera.aspect)/.45,0,1);viewmodel.position.set(0,-.018*narrow,-.012*narrow);
+ camera.updateMatrixWorld();
+ camera.getWorldDirection(audioForward);audioUp.set(0,1,0).applyQuaternion(camera.quaternion);
+ audioSystem.spatialFrame(camera.position,audioForward,audioUp,models.map((m,i)=>[world.npcs[i].profile.id,m.voicePosition()]),!paused&&world.status==='playing');
  camera.updateProjectionMatrix();renderView();
  if(world.goalLatched){
  label(nestLabel,new THREE.Vector3(NEST.x,.20,NEST.z));

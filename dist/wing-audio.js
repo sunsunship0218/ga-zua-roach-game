@@ -5,8 +5,8 @@ export function wingMix({flying,gliding,flapping,speed=0}){
  if(!flying)return {buzz:0,flutter:0,rate:1};
  // Keep the quieter late-preview timbre in every flying state. Change
  // overall level with thrust rather than shifting to the heavier mix.
- if(gliding&&!flapping)return {buzz:.055,flutter:.035,rate:.90};
- return {buzz:flapping?.11:.083,flutter:flapping?.070:.053,rate:flapping?.92:.90};
+ if(gliding&&!flapping)return {buzz:.0275,flutter:.0175,rate:.90};
+ return {buzz:flapping?.055:.0415,flutter:flapping?.035:.0265,rate:flapping?.92:.90};
 }
 export function createWingMixer(){
  let sources=null;
@@ -18,7 +18,7 @@ export function createWingMixer(){
   }
   sources=null;
  }
- function update(ctx,buffers,enabled,state){
+ function update(ctx,buffers,enabled,state,output=ctx?.destination){
   if(!ctx)return;
   if(!enabled||!state.flying){stop(ctx,!enabled);return;}
   if(!sources){
@@ -26,7 +26,7 @@ export function createWingMixer(){
    if(available.some(b=>!b))return;
    sources=available.map((buffer,i)=>{
     const src=ctx.createBufferSource(),gain=ctx.createGain();src.buffer=buffer;src.loop=true;
-    gain.gain.value=0;src.connect(gain);gain.connect(ctx.destination);src.start(0,i*.28);
+    gain.gain.value=0;src.connect(gain);gain.connect(output);src.start(0,i*.28);
     return {src,gain};
    });
    console.info('WingAudio started: player flight');
