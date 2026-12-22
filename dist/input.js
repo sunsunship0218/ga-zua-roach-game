@@ -8,12 +8,11 @@ export function composeMove(keys,joyX=0,joyY=0){
  const len=Math.hypot(x,y);
  return len<.075?{x:0,y:0}:{x:x/Math.max(1,len),y:y/Math.max(1,len)};
 }
-// Airborne touch controls: left/right steers yaw, not sideways strafing.
-// Hold flight to use up/down for altitude; release to move forward/back.
-export function flightMove(move,flying,flightHeld,mode='desktop'){
- const steer=flying&&mode==='touch';
- return {x:steer?0:move.x,y:flightHeld?0:move.y,
-  vertical:flying&&flightHeld?move.y:0,yaw:steer?move.x:0};
+// Mobile flight keeps a stable, drone-like stick mapping. Holding the original
+// flight button supplies forward thrust; the stick controls altitude and yaw even when released.
+export function flightMove(move,flying,flightHeld,mode='desktop',sprint=false){
+ if(mode==='touch'&&flying)return {x:0,y:flightHeld||sprint?1:0,vertical:move.y,yaw:move.x};
+ return {x:move.x,y:flightHeld?0:move.y,vertical:flying&&flightHeld?move.y:0,yaw:0};
 }
 export const applyFlightYaw=(yaw,axis,dt)=>yaw-axis*2.8*dt;
 export function createInputRouter({root,canvas,onFlight,onView,onReset,onLook,onMode,isActive=()=>true,isFlying=()=>false}){

@@ -27,3 +27,8 @@ All game clips trimmed, mono converted and level-matched; two running reactions 
 Additional high-panic human reactions: Reitanna's surprised oh! (242677), recorded while playing games; Fabrizio84's Screaming "Fuck" (457964), CC0 https://freesound.org/people/Fabrizio84/sounds/457964/
 
 Edited reaction combinations: repeated Oh Fuck (SCICOFILMS.com 440011) with timing variations; startled breath sequences from Reitanna 242606/242677 and Drkvixn91 318077/Sadiquecat 801378. All are derived from the licensed human recordings above.
+
+Current revision uses spoken Taiwan Mandarin only; English dialogue assets have been retired. New B panic combination uses Klangkobold's human scream with the Common Voice Mandarin "快跑！" and previously credited human gasp.
+
+Footsteps (CC0, real recordings): IENBA — Footsteps On Tile (834027), https://freesound.org/people/IENBA/sounds/834027/ ; sturmankin — Running on ceramic tiles (272159), https://freesound.org/people/sturmankin/sounds/272159/ . Edited into single-step variations, gain matched and synchronized to UAL sprint/walk foot contacts.
+Mobile control references: Sky: Children of the Light flight help https://thatgamecompany.helpshift.com/hc/en/17-sky-children-of-the-light/faq/491-how-do-i-fly-with-my-character/ and Infinite Flight touch flight controls https://www.infiniteflight.com/guide/getting-started-guide/pilot-user-interface/flight-controls . Original UI and controls adapted for this game.

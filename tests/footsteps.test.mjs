@@ -1,0 +1,12 @@
+import assert from 'node:assert/strict';
+import {existsSync} from 'node:fs';
+import {footfallCount,STEP_CLIPS} from '../dist/footsteps.js';
+for(const key of [...STEP_CLIPS.run,...STEP_CLIPS.walk])assert.ok(existsSync(new URL('../dist/assets/steps/'+key+'.mp3',import.meta.url)));
+assert.equal(footfallCount(0,.67,2/3,'Sprint_Loop',true),2);
+assert.equal(footfallCount(.30,.40,2/3,'Sprint_Loop',true),1);
+assert.equal(footfallCount(.60,.70,2/3,'Sprint_Loop',true),1);
+assert.equal(footfallCount(0,4/3,4/3,'Walk_Loop',true),2);
+assert.equal(footfallCount(0,.7,2/3,'Sprint_Loop',false),0);
+assert.equal(footfallCount(0,2,1,'Idle_Loop',true),0);
+assert.equal(footfallCount(3,3,2/3,'Sprint_Loop',true),0);
+console.log('PASS: run/walk foot-contact sync, stop when NPC not moving, all footstep files available');
