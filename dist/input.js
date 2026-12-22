@@ -9,35 +9,19 @@ export function composeMove(keys,joyX=0,joyY=0){
  return len<.075?{x:0,y:0}:{x:x/Math.max(1,len),y:y/Math.max(1,len)};
 }
 export const applyFlightYaw=(yaw,axis,dt)=>yaw-axis*2.35*dt;
-export function createInputRouter({root,canvas,onFlight,onFlightMode=()=>{},onView,onReset,onLook,onMode,isActive=()=>true,isFlying=()=>false}){
+export function createInputRouter({root,canvas,onFlight,onView,onReset,onLook,onMode,isActive=()=>true,isFlying=()=>false}){
  const $=id=>document.getElementById(id),keys=new Set(),valid=new Set(['KeyW','KeyA','KeyS','KeyD','ArrowLeft','ArrowRight','ArrowUp','ArrowDown','ShiftLeft','ShiftRight']);
  const coarse=matchMedia('(pointer: coarse)'),noHover=matchMedia('(hover: none)');
- let manual=false,mode='desktop',joyX=0,joyY=0,joyId=null,lookId=null,sprintId=null,lastX=0,lastY=0;
- let flightPointer=null,touchFlap=false,keyFlap=false,joyOrigin=null;
- const flightButton=$('mobileFlight');
- function clearHold(){flightPointer=null;touchFlap=false;keyFlap=false;flightButton.classList.remove('held');}
+ let manual=false,mode='desktop',joyX=0,joyY=0,joyId=null,lookId=null,lastX=0,lastY=0;
+ let touchFlap=false,keyFlap=false,joyOrigin=null,joyRadius=36;
+ let holdTimer=null,lookStart=null;
+ const joystick=$('joystick'),knob=$('joystickKnob'),modeButton=$('inputMode');
+ function cancelHoldTimer(){if(holdTimer!==null){clearTimeout(holdTimer);holdTimer=null;}}
+ function clearHold(){cancelHoldTimer();touchFlap=false;keyFlap=false;lookStart=null;}
  function setFlap(active,type){
   if(type==='key')keyFlap=active;else touchFlap=active;
-  flightButton.classList.toggle?.('held',touchFlap||keyFlap);
   if(active&&isActive())onFlight();
  }
- flightButton.addEventListener('pointerdown',e=>{
-  if(!isActive()||flightPointer!==null)return;e.preventDefault();e.stopPropagation();
-  flightPointer=e.pointerId;flightButton.setPointerCapture(e.pointerId);setFlap(true,'touch');root.focus();
- });
- function endFlight(e){if(e.pointerId!==flightPointer)return;flightPointer=null;setFlap(false,'touch');}
- for(const ev of ['pointerup','pointercancel','lostpointercapture'])flightButton.addEventListener(ev,endFlight);
- flightButton.addEventListener('click',e=>{if(e.detail===0&&isActive()&&flightPointer===null){onFlight();root.focus();}});
- flightButton.addEventListener('contextmenu',e=>e.preventDefault());
- const joystick=$('joystick'),knob=$('joystickKnob'),modeButton=$('inputMode');
- const sprintButton=$('sprint');
- sprintButton.addEventListener('pointerdown',e=>{
-  if(!isActive()||sprintId!==null)return;e.preventDefault();e.stopPropagation();
-  if(isFlying()){onFlightMode();root.focus();return;}
-  sprintId=e.pointerId;sprintButton.setPointerCapture(e.pointerId);sprintButton.classList.add('active');
- });
- for(const ev of ['pointerup','pointercancel','lostpointercapture'])sprintButton.addEventListener(ev,e=>{if(e.pointerId===sprintId){sprintId=null;sprintButton.classList.remove('active');}});
- sprintButton.addEventListener('click',e=>{if(e.detail===0&&isActive()&&isFlying())onFlightMode();});
  function showMode(next){
   if(mode===next&&document.body.dataset.input===next)return;
   mode=next;document.body.dataset.input=next;
@@ -48,38 +32,55 @@ export function createInputRouter({root,canvas,onFlight,onFlightMode=()=>{},onVi
  function detect(){if(!manual)showMode(preferredMode(coarse.matches,navigator.maxTouchPoints||0,innerWidth,noHover.matches));}
  function press(k){keys.add(k);document.querySelector('[data-key="'+k+'"]')?.classList.add('active');}
  function release(k){keys.delete(k);document.querySelector('[data-key="'+k+'"]')?.classList.remove('active');}
- function clearJoy(){joyId=null;joyOrigin=null;joyX=joyY=0;joystick.style.transform='';knob.style.transform='translate(-50%, -50%)';}
- function clear(){for(const k of [...keys])release(k);clearJoy();clearHold();lookId=null;sprintId=null;$('sprint').classList.remove('active');}
- function moveJoy(e){
-  const rect=joystick.getBoundingClientRect(),r=Math.min(rect.width,rect.height)*.30;
-  let x=(e.clientX-(joyOrigin?.x??rect.x+rect.width/2))/r,y=(e.clientY-(joyOrigin?.y??rect.y+rect.height/2))/r;
-  const norm=Math.max(1,Math.hypot(x,y));x/=norm;y/=norm;joyX=x;joyY=-y;knob.style.transform='translate(calc(-50% + '+(x*r)+'px), calc(-50% + '+(y*r)+'px))';
+ // A floating stick uses a moving anchor: when the thumb travels beyond its
+ // radius, the centre follows it. Reversing direction doesn't require
+ // dragging all the way back to the original touch point.
+ function clearJoy(){joyId=null;joyOrigin=null;joyX=joyY=0;joystick.classList.remove('tracking');joystick.style.left='';joystick.style.top='';knob.style.transform='translate(-50%, -50%)';}
+ function clear(){for(const k of [...keys])release(k);clearJoy();clearHold();lookId=null;}
+ function renderJoy(dx,dy){
+  joystick.style.left=joyOrigin.x+'px';joystick.style.top=joyOrigin.y+'px';
+  knob.style.transform='translate(calc(-50% + '+dx+'px), calc(-50% + '+dy+'px))';
  }
- joystick.addEventListener('pointerdown',e=>{if(!isActive()||joyId!==null)return;e.preventDefault();e.stopPropagation();joyId=e.pointerId;joystick.setPointerCapture(joyId);moveJoy(e);});
- joystick.addEventListener('pointermove',e=>{if(e.pointerId===joyId){e.preventDefault();moveJoy(e);}});
- for(const ev of ['pointerup','pointercancel','lostpointercapture'])joystick.addEventListener(ev,e=>{if(e.pointerId===joyId)clearJoy();});
+ function moveJoy(e){
+  let dx=e.clientX-joyOrigin.x,dy=e.clientY-joyOrigin.y;
+  const dist=Math.hypot(dx,dy);
+  if(dist>joyRadius){
+   const scale=joyRadius/dist;
+   dx*=scale;dy*=scale;joyOrigin={x:e.clientX-dx,y:e.clientY-dy};
+  }
+  joyX=dx/joyRadius;joyY=-dy/joyRadius;renderJoy(dx,dy);
+ }
+ function beginJoy(e,owner){
+  joyId=e.pointerId;joyOrigin={x:e.clientX,y:e.clientY};
+  const rect=joystick.getBoundingClientRect();joyRadius=Math.max(24,Math.min(rect.width,rect.height)*.32);
+  joystick.classList.add('tracking');owner.setPointerCapture(joyId);moveJoy(e);
+ }
+ // The floating stick is visual only; the canvas owns pointer capture.
  canvas.addEventListener('pointerdown',e=>{
   if(!isActive())return;e.preventDefault();root.focus();
   const b=canvas.getBoundingClientRect();
-  if(mode==='touch'&&joyId===null&&e.clientX<b.x+b.width*.5&&e.clientY>b.y+b.height*.25){
-   const j=joystick.getBoundingClientRect();joyId=e.pointerId;joyOrigin={x:e.clientX,y:e.clientY};
-   joystick.style.transform='translate('+(e.clientX-j.x-j.width/2)+'px,'+(e.clientY-j.y-j.height/2)+'px)';
-   canvas.setPointerCapture(joyId);moveJoy(e);return;
+  if(mode==='touch'&&e.clientX<b.x+b.width*.5){
+   if(joyId===null)beginJoy(e,canvas);return;
   }
   if(lookId!==null)return;lookId=e.pointerId;lastX=e.clientX;lastY=e.clientY;canvas.setPointerCapture(lookId);
+  if(mode==='touch'){
+   lookStart={x:lastX,y:lastY};
+   // A short camera swipe never triggers takeoff. Holding the right half
+   // for a beat applies wing thrust; the same thumb can then steer.
+   holdTimer=setTimeout(()=>{holdTimer=null;if(lookId===e.pointerId&&isActive())setFlap(true,'touch');},170);
+  }
  });
  canvas.addEventListener('pointermove',e=>{
   if(!isActive())return;
   if(e.pointerId===joyId&&joyOrigin){e.preventDefault();moveJoy(e);return;}
   if(mode==='desktop'&&e.pointerType==='mouse'){onLook(e.movementX||0,e.movementY||0,mode);return;}
-  if(e.pointerId===lookId){onLook(e.clientX-lastX,e.clientY-lastY,mode);lastX=e.clientX;lastY=e.clientY;}
+  if(e.pointerId===lookId){if(lookStart&&Math.hypot(e.clientX-lookStart.x,e.clientY-lookStart.y)>9)cancelHoldTimer();onLook(e.clientX-lastX,e.clientY-lastY,mode);lastX=e.clientX;lastY=e.clientY;}
  });
- for(const ev of ['pointerup','pointercancel','lostpointercapture'])canvas.addEventListener(ev,e=>{if(e.pointerId===lookId)lookId=null;if(e.pointerId===joyId&&joyOrigin)clearJoy();});
+ for(const ev of ['pointerup','pointercancel','lostpointercapture'])canvas.addEventListener(ev,e=>{if(e.pointerId===lookId){lookId=null;lookStart=null;cancelHoldTimer();setFlap(false,'touch');}if(e.pointerId===joyId&&joyOrigin)clearJoy();});
  addEventListener('keydown',e=>{
   if(!isActive())return;
   if(valid.has(e.code)){e.preventDefault();if(!manual&&mode==='touch'&&!coarse.matches)showMode('desktop');press(e.code);}
   else if(e.code==='Space'&&!(typeof HTMLButtonElement!=='undefined'&&e.target instanceof HTMLButtonElement)){e.preventDefault();if(!e.repeat&&!keyFlap)setFlap(true,'key');}
-  else if(e.code==='Tab'&&isFlying()){e.preventDefault();if(!e.repeat)onFlightMode();}
   else if(e.code==='KeyV'&&!e.repeat){e.preventDefault();onView();}
  });
  addEventListener('keyup',e=>{if(e.code==='Space'){setFlap(false,'key');return;}if(valid.has(e.code)){e.preventDefault();release(e.code);}});
@@ -92,5 +93,5 @@ export function createInputRouter({root,canvas,onFlight,onFlightMode=()=>{},onVi
  document.addEventListener('pointerdown',e=>{if(!manual&&e.pointerType==='touch'&&mode!=='touch')showMode('touch');},{capture:true});
  for(const media of [coarse,noHover])media.addEventListener?.('change',detect);
  addEventListener('resize',detect);detect();
- return {move:()=>composeMove(keys,joyX,joyY),sprint:()=>sprintId!==null||keys.has('ShiftLeft')||keys.has('ShiftRight'),get flightHeld(){return touchFlap||keyFlap;},look:()=>({x:Number(keys.has('ArrowLeft'))-Number(keys.has('ArrowRight')),y:Number(keys.has('ArrowUp'))-Number(keys.has('ArrowDown'))}),clear,get mode(){return mode;}};
+ return {move:()=>composeMove(keys,joyX,joyY),sprint:()=>mode==='touch'&&Math.hypot(joyX,joyY)>.88||keys.has('ShiftLeft')||keys.has('ShiftRight'),get flightHeld(){return touchFlap||keyFlap;},look:()=>({x:Number(keys.has('ArrowLeft'))-Number(keys.has('ArrowRight')),y:Number(keys.has('ArrowUp'))-Number(keys.has('ArrowDown'))}),clear,get mode(){return mode;}};
 }

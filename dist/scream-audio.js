@@ -1,10 +1,12 @@
+import {WING_PATHS,createWingMixer} from './wing-audio.js';
 import {NPC_VOICE_CLIPS} from './npc-voices.js';
 import {STEP_CLIPS} from './footsteps.js';
 // Audio is a subscriber to gameplay events; hearing never depends on playback.
 export function createScreamAudio(button){
  let ctx=null,muted=false,epoch=0;
  const buffers=new Map(),decoding=new Map(),active=new Map(),activeSteps=new Set(),lastStep=new Map();
- const paths={scream:'./assets/scream.mp3',...Object.fromEntries(Object.keys(NPC_VOICE_CLIPS).map(k=>[k,'./assets/voices-real/'+k+'.mp3'])),...Object.fromEntries([...STEP_CLIPS.run,...STEP_CLIPS.walk].map(k=>[k,'./assets/steps/'+k+'.mp3']))};
+ const wingMixer=createWingMixer();
+ const paths={...WING_PATHS,scream:'./assets/scream.mp3',...Object.fromEntries(Object.keys(NPC_VOICE_CLIPS).map(k=>[k,'./assets/voices-real/'+k+'.mp3'])),...Object.fromEntries([...STEP_CLIPS.run,...STEP_CLIPS.walk].map(k=>[k,'./assets/steps/'+k+'.mp3']))};
  // Fetch small local files early. AudioContext still unlocks only on an actual gesture.
  const bytes=new Map(Object.entries(paths).map(([key,path])=>[key,fetch(path).then(r=>{if(!r.ok)throw Error('sound');return r.arrayBuffer();}).catch(()=>null)]));
  function decode(key){
@@ -23,7 +25,7 @@ export function createScreamAudio(button){
  function stopSource(source,fade=false){const old=active.get(source);if(old){try{
   if(fade){const t=ctx.currentTime;old.gain.gain.cancelScheduledValues(t);old.gain.gain.setValueAtTime(old.gain.gain.value,t);old.gain.gain.linearRampToValueAtTime(0,t+.06);old.src.stop(t+.065);}else old.src.stop();
  }catch{}active.delete(source);}}
- function stop(){epoch++;for(const source of [...active.keys()])stopSource(source);for(const s of activeSteps){try{s.stop()}catch{}}activeSteps.clear();lastStep.clear();}
+ function stop(){if(ctx)wingMixer.stop(ctx,true);epoch++;for(const source of [...active.keys()])stopSource(source);for(const s of activeSteps){try{s.stop()}catch{}}activeSteps.clear();lastStep.clear();}
  document.addEventListener('pointerdown',unlock,{passive:true});document.addEventListener('keydown',unlock);
  button.addEventListener('click',()=>{muted=!muted;button.textContent=muted?'開啟音效':'關閉音效';button.setAttribute('aria-pressed',String(muted));if(muted)stop();});
  function start(event,player,yaw,buffer){
@@ -55,7 +57,7 @@ export function createScreamAudio(button){
    activeSteps.add(src);src.onended=()=>activeSteps.delete(src);src.start();console.info('FootstepAudio started: NPC '+n.profile.id+' '+key);
   }catch{}
  }
- return {stop,footstep,syncActions(npcs){
+ return {stop,footstep,wing(state){wingMixer.update(ctx,buffers,!muted&&ctx?.state==='running',state);},syncActions(npcs){
   for(const n of npcs){const old=active.get(n.profile.id);if(!old)continue;
    const longPanic=['a_pant','b_pant'].includes(old.clip);
    if(n.state==='Daily Routine'||(longPanic&&n.action==='panicWait'&&old.level!=='pant')||(old.level==='pant'&&n.action==='flee'))stopSource(n.profile.id,true);

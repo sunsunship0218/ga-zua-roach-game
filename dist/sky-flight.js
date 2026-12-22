@@ -2,10 +2,19 @@ import {ROOM_FLIGHT_TOP} from './collision.js';
 const clamp=(n,min,max)=>Math.min(max,Math.max(min,n));
 // Unified intent for keyboard and touch, in metres/sec.
 // Closed wings = precise, camera-relative translation; open wings = forward glide.
-export function skyMove(move,flying,gliding,flap,sprint=false){
+// Hysteresis: actual forward speed, clearance and continuing movement
+// determine the flight state; no explicit mode toggle.
+export function autoGlide({flying,gliding,altitude,forwardSpeed,move}){
+ if(!flying||altitude<.12||move.y<.35)return false;
+ return gliding?forwardSpeed>.68:forwardSpeed>1.05&&move.y>.68&&altitude>.22;
+}
+export function skyMove(move,flying,gliding,flap,sprint=false,pitch=0){
  if(!flying)return {x:move.x,y:move.y,yaw:0,vertical:0,speed:.68*(sprint?1.6:1),response:15};
- if(!gliding)return {x:move.x,y:move.y,yaw:0,vertical:flap?1.9:-.56,speed:1.15*(sprint?1.4:1),response:9};
- return {x:0,y:1,yaw:move.x,vertical:clamp(-.40+move.y*1.45+(flap?1.25:0),-1.85,1.9),speed:1.65*(flap?1.30:1),response:5.5};
+ if(!gliding)return {x:move.x,y:move.y,yaw:0,vertical:flap?1.9:-.56,speed:1.28*(sprint?1.25:1),response:9};
+ // Carry momentum forward while actively moving; releasing the stick
+ // brings the player back to hover/descent, rather than forced drift.
+ const lift=clamp(Math.sin(pitch)*move.y*.9,-.85,.65);
+ return {x:move.x,y:move.y,yaw:0,vertical:clamp(-.40+lift+(flap?1.8:0),-1.85,1.9),speed:1.65*(flap?1.30:1),response:5.5};
 }
 export const TAKEOFF_VELOCITY=1.25;
 export function skyAltitude(height,velocity,targetVelocity,dt,floor=0,ceiling=ROOM_FLIGHT_TOP){

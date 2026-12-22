@@ -1,6 +1,6 @@
 import * as THREE from './vendor/three.module.min.js';
 import {createInputRouter,applyFlightYaw} from './input.js';
-import {skyMove,skyAltitude,smoothMotion,skyCameraPitch,TAKEOFF_VELOCITY} from './sky-flight.js';
+import {autoGlide,skyMove,skyAltitude,smoothMotion,skyCameraPitch,TAKEOFF_VELOCITY} from './sky-flight.js';
 import {moveHorizontal,verticalBounds,ROOM_HEIGHT,ROOM_FLIGHT_TOP} from './collision.js';
 import {createRound,updateRound,isHidden,isNest,NEST} from './npc-ai.js';
 import {createScreamAudio} from './scream-audio.js';
@@ -223,30 +223,14 @@ function renderView(){
  finally{camera.layers.set(0);scene.background=background;renderer.autoClear=autoClear;renderer.shadowMap.autoUpdate=shadowUpdate;}
 }
 let flying=false,gliding=false,altitude=0,verticalVelocity=0,velocityX=0,velocityZ=0,bank=0,groundPitch=.42,heading=0,clock=0,yaw=0,pitch=.42,camYaw=0,camPitch=.42,overview=false,flightID=0,flightAge=99,perchedOn=null,perchOffset=null;
-const mobileFlight=$('mobileFlight'),mobileMode=$('sprint');
 let started=false,paused=true;
-function updateMode(){
- mobileFlight.classList.toggle('active',flying);
- mobileFlight.setAttribute('aria-pressed',String(flying));
- putText($('flightAction'),flying?'振翅':'起飛');
- mobileFlight.setAttribute('aria-label',flying?'按住振翅':'按住起飛');
- mobileFlight.querySelector('svg').style.transform='';
- mobileMode.classList.toggle('mode-active',flying);
- mobileMode.setAttribute('aria-label',flying?(gliding?'切回懸停':'切換滑翔'):'按住衝刺');
- mobileMode.setAttribute('aria-pressed',String(flying&&gliding));
- putText($('modeAction'),flying?(gliding?'懸停':'滑翔'):'衝刺');
- mobileMode.querySelector('svg path').setAttribute('d',flying?(gliding?'M6 5v14M18 5v14M6 12h12':'M12 15 3 7l2 8 7 4 7-4 2-8-9 8z'):'M14 3 5 14h7l-2 7 9-11h-7z');
-}
+function updateMode(){document.body.dataset.flight=flying?(gliding?'glide':'hover'):'ground';}
 function flap(){
  if(paused||world.status!=='playing')return;
  if(!flying){
   flying=true;gliding=false;verticalVelocity=TAKEOFF_VELOCITY;groundPitch=pitch;pitch=Math.min(pitch,.06);
   flightID++;flightAge=0;perchedOn=null;perchOffset=null;updateMode();
  }else{verticalVelocity=Math.max(verticalVelocity,gliding?.70:1.02);}
-}
-function toggleGlide(){
- if(paused||!flying||world.status!=='playing')return;
- gliding=!gliding;updateMode();
 }
 function perch(n){
  const dx=roach.position.x-n.x,dz=roach.position.z-n.z,len=Math.hypot(dx,dz)||1,scale=Math.max(.12,len)/len;
@@ -278,7 +262,7 @@ function resize(){
  viewportWidth=w;viewportHeight=h;renderRatio=ratio;camera.aspect=w/h;camera.updateProjectionMatrix();
  renderer.setPixelRatio(ratio);renderer.setSize(w,h);
 }
-const input=createInputRouter({root,canvas:renderer.domElement,onFlight:flap,onFlightMode:toggleGlide,onView:toggleView,onReset:()=>{reset();setPaused(false);},onLook:(dx,dy,mode)=>{if(paused||overview)return;yaw-=dx*.0042;pitch=THREE.MathUtils.clamp(pitch-dy*.0042,flying?-1.35:-.9,1.43);},onMode:(mode)=>{inputMode=mode;resize();},isActive:()=>!paused&&world.status==='playing',isFlying:()=>flying});
+const input=createInputRouter({root,canvas:renderer.domElement,onFlight:flap,onView:toggleView,onReset:()=>{reset();setPaused(false);},onLook:(dx,dy,mode)=>{if(paused||overview)return;yaw-=dx*.0042;pitch=THREE.MathUtils.clamp(pitch-dy*.0042,flying?-1.35:-.9,1.43);},onMode:(mode)=>{inputMode=mode;resize();},isActive:()=>!paused&&world.status==='playing',isFlying:()=>flying});
 const target=new THREE.Vector3(),camTarget=new THREE.Vector3(),look=new THREE.Vector3(),eye=new THREE.Vector3(),offset=new THREE.Vector3(0,2.5,3.5);
 addEventListener('resize',resize);window.visualViewport?.addEventListener('resize',resize);new ResizeObserver(resize).observe(root);resize();
 function label(el,world){const local=world.clone().applyMatrix4(camera.matrixWorldInverse),v=world.clone().project(camera);el.style.display=(local.z>=0||Math.abs(v.x)>1||Math.abs(v.y)>1||v.z>1)?'none':'block';el.style.left=((v.x+1)*viewportWidth*.5)+'px';el.style.top=((1-v.y)*viewportHeight*.5)+'px';}
@@ -286,13 +270,16 @@ let prev=performance.now();function frame(now){
  const dt=paused?0:Math.max(0,Math.min((now-prev)/1000,.15));prev=now;clock+=dt;flightAge+=dt;
  const active=!paused&&world.status==='playing';
  const rawMove=active?input.move():{x:0,y:0};
- const moveInput=skyMove(rawMove,flying,gliding,active&&input.flightHeld,active&&input.sprint());
+ const forwardSpeed=-Math.sin(camYaw)*velocityX-Math.cos(camYaw)*velocityZ;
+ const nextGlide=autoGlide({flying,gliding,altitude,forwardSpeed,move:rawMove});
+ if(nextGlide!==gliding){gliding=nextGlide;updateMode();}
+ const moveInput=skyMove(rawMove,flying,gliding,active&&input.flightHeld,active&&input.sprint(),pitch);
  const lookInput=input.look();yaw=applyFlightYaw(yaw+lookInput.x*dt*1.9,active?moveInput.yaw:0,dt);
  pitch=THREE.MathUtils.clamp(pitch+lookInput.y*dt*1.5,flying?-1.35:-.9,1.43);
  camYaw+=Math.atan2(Math.sin(yaw-camYaw),Math.cos(yaw-camYaw))*(1-Math.exp(-dt*18));
  const targetPitch=flying?skyCameraPitch(pitch,altitude,gliding,moveInput.vertical):pitch;
  camPitch=THREE.MathUtils.lerp(camPitch,targetPitch,1-Math.exp(-dt*10));
- bank=THREE.MathUtils.lerp(bank,gliding?-moveInput.yaw*.075:0,1-Math.exp(-dt*7));
+ bank=THREE.MathUtils.lerp(bank,gliding?-rawMove.x*.075:0,1-Math.exp(-dt*7));
  if(active&&dt>0){
   const vel=smoothMotion(velocityX,velocityZ,moveInput,overview?0:camYaw,dt);velocityX=vel.x;velocityZ=vel.z;
   if(Math.hypot(velocityX,velocityZ)>.025){
@@ -328,6 +315,7 @@ let prev=performance.now();function frame(now){
  for(const {a,s} of fpAntennae){a.rotation.y=s*Math.sin(clock*5+s)*.19;a.rotation.z=s*Math.sin(clock*4+s*.4)*.075;}
  for(const {wing,s} of wings){wing.rotation.y=THREE.MathUtils.lerp(wing.rotation.y,s*(flying?.80:0),1-Math.exp(-dt*10));wing.rotation.z=s*(flying?.33:0);}
  for(const {f,s} of flyWings){f.visible=flying||altitude>landingHeight+.035;f.rotation.y=s*.78;f.rotation.z=s*Math.sin(clock*54)*(gliding&&!input.flightHeld?.12:.52);}
+ audioSystem.wing({flying:active&&flying,gliding,flapping:active&&input.flightHeld,speed:Math.hypot(velocityX,velocityZ)});
  const p=playerState();if(!paused&&world.status==='playing'){
  let remaining=dt;while(remaining>0&&world.status==='playing'){const step=Math.min(.025,remaining);updateRound(world,p,step);for(const e of world.events)if(e.type==='ScreamEvent'||e.type==='VoiceEvent')audioSystem.play(e,p,camYaw);remaining-=step;}
  audioSystem.syncActions(world.npcs);

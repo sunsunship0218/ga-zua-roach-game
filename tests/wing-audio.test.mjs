@@ -1,0 +1,15 @@
+import assert from 'node:assert/strict';
+import {wingMix,createWingMixer} from '../dist/wing-audio.js';
+const flap={flying:true,gliding:false,flapping:true},glide={flying:true,gliding:true,flapping:false};
+assert.ok(wingMix(flap).buzz>wingMix(glide).buzz);
+assert.ok(wingMix(flap).flutter>wingMix({...flap,flapping:false}).flutter);
+assert.equal(wingMix({flying:false}).buzz,0);
+let starts=0,stops=0;
+const param=()=>({value:0,setTargetAtTime(){},cancelScheduledValues(){}});
+const ctx={currentTime:1,destination:{},createGain(){return{gain:param(),connect(){}}},createBufferSource(){return{connect(){},playbackRate:param(),start(){starts++},stop(){stops++}}}};
+const b=new Map([['wingBuzz',{}],['wingFlutter',{}]]);
+const m=createWingMixer();
+m.update(ctx,b,true,flap);m.update(ctx,b,true,glide);assert.equal(starts,2);
+m.update(ctx,b,true,{flying:false});assert.equal(stops,2);
+m.update(ctx,b,true,flap);m.update(ctx,b,false,flap);assert.equal(starts,4);assert.equal(stops,4);
+console.log('PASS: continuous wing layers, boost/glide mix, landing and mute');

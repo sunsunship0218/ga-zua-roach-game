@@ -33,19 +33,13 @@ svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.8;stroke
 #nestPointer{display:inline-block;transform-origin:center;font-size:19px;line-height:1}
 .hide-state{font-size:13px;color:#b6eece;background:var(--glass);padding:4px 8px;border-radius:5px}
 .pause{position:absolute;top:var(--top);right:var(--right);width:46px;height:46px;display:grid;place-items:center;border:1px solid var(--line);border-radius:50%;background:var(--glass);pointer-events:auto}
-.pause:active,.control:active,.control.active{background:#eac078cc;color:#162027}
+.pause:active{background:#eac078cc;color:#162027}
 #touchControls{display:none}
-body[data-input="touch"]:not([data-paused="true"]) #touchControls{position:absolute;z-index:5;bottom:var(--bottom);left:var(--left);right:var(--right);display:flex;justify-content:space-between;align-items:flex-end;pointer-events:none;gap:12px}
-#joystick{width:clamp(100px,30vw,144px);aspect-ratio:1;border-radius:50%;position:relative;background:#16232b45;border:1.5px solid #e7e3d67a;pointer-events:auto;touch-action:none}
-.stick-grid{position:absolute;inset:14%;border:1px solid #e4ddd23a;border-radius:50%;pointer-events:none}
-#joystickKnob{position:absolute;left:50%;top:50%;width:42%;aspect-ratio:1;border-radius:50%;background:#f1e5ce8c;border:1.5px solid #f5ebd5b8;transform:translate(-50%,-50%);pointer-events:none;box-shadow:0 2px 8px #0006}
-.touch-right{display:flex;align-items:flex-end;gap:12px;pointer-events:none}
-.control{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;width:60px;height:60px;border-radius:50%;background:#16232b83;border:1.5px solid #ece5d5a1;color:#fff5e6;font-size:12px;font-weight:700;pointer-events:auto;touch-action:none;text-shadow:0 1px 3px #0009}
-.control svg{width:22px;height:22px}
-#mobileFlight{width:80px;height:80px;background:#b3803a9e;border-color:#f7d59a;color:#fff4db;font-size:14px}
-#mobileFlight.active{background:#3b7d96b0;border-color:#b9eeff}
-#sprint.mode-active{background:#3b7d9699;border-color:#b9eeff}
-#mobileFlight.held{background:#eac078c9;border-color:#ffe8b4;color:#1a252b}
+body[data-input="touch"]:not([data-paused="true"]) #touchControls{position:absolute;z-index:5;inset:0;display:block;pointer-events:none}
+#joystick{width:clamp(102px,30vw,132px);aspect-ratio:1;border-radius:50%;position:fixed;left:0;top:0;transform:translate(-50%,-50%);background:#f3f0e90d;border:1px solid #f8f2e47a;pointer-events:none;opacity:0;transition:opacity 90ms ease}
+#joystick.tracking{opacity:1}
+.stick-grid{position:absolute;inset:24%;border:1px solid #f1e9dc33;border-radius:50%;pointer-events:none}
+#joystickKnob{position:absolute;left:50%;top:50%;width:28%;aspect-ratio:1;border-radius:50%;background:#fff9e8bd;border:1px solid #fffbe5;transform:translate(-50%,-50%);pointer-events:none;box-shadow:0 1px 8px #0004}
 #flight{display:none}
 .nest-label{position:absolute;transform:translate(-50%,-100%);pointer-events:none;color:#b8ffd0;text-shadow:0 2px 5px #000;font-weight:700;font-size:13px;white-space:nowrap}
 .overlay{position:absolute;inset:0;z-index:20;display:grid;place-items:center;background:rgba(7,15,19,.66);padding:calc(var(--top) + 8px) calc(var(--right) + 8px) calc(var(--bottom) + 8px) calc(var(--left) + 8px)}
@@ -64,9 +58,6 @@ body[data-input="touch"] .help-desktop{display:none}
 @media (orientation:landscape) and (max-height:500px){
  :root{--top:max(8px,env(safe-area-inset-top));--bottom:max(8px,env(safe-area-inset-bottom));--left:max(12px,env(safe-area-inset-left));--right:max(12px,env(safe-area-inset-right))}
  #joystick{width:clamp(84px,28dvh,116px)}
- .control{width:52px;height:52px}
- #mobileFlight{width:66px;height:66px;font-size:13px}
- .touch-right{gap:9px}
  .objective{gap:5px}
  .fear{width:38px;height:32px}
  .panel{padding:12px 16px;width:min(100%,400px)}
@@ -75,7 +66,6 @@ body[data-input="touch"] .help-desktop{display:none}
  .options{display:grid;grid-template-columns:1fr 1fr;gap:0 8px}
  .help{margin-top:7px;line-height:1.4}
 }
-@media (max-width:350px){.control{width:52px;height:52px}#mobileFlight{width:68px;height:68px}.touch-right{gap:7px}}
 </style>
 </head>
 <body data-paused="true">
@@ -95,10 +85,7 @@ body[data-input="touch"] .help-desktop{display:none}
 </div>
 <div id="touchControls" aria-label="觸控操作">
  <div id="joystick" role="application" aria-label="移動搖桿"><div class="stick-grid"></div><div id="joystickKnob"></div></div>
- <div class="touch-right">
-  <button id="sprint" class="control" aria-label="按住衝刺"><svg viewBox="0 0 24 24"><path d="M14 3 5 14h7l-2 7 9-11h-7z"/></svg><span id="modeAction">衝刺</span></button>
-  <button id="mobileFlight" class="control" aria-label="按住起飛或振翅，放開下降"><svg viewBox="0 0 24 24"><path d="m6 12 6-7 6 7M12 5v14"/></svg><span id="flightAction">起飛</span></button>
- </div>
+
 </div>
 <button id="flight" hidden>起飛／降落</button>
 <div id="nestLabel" class="nest-label" hidden>巢穴</div>
@@ -106,8 +93,8 @@ body[data-input="touch"] .help-desktop{display:none}
  <div class="panel">
   <h1>蟑螂</h1>
   <button id="start" class="menu-button primary">開始遊戲</button>
-  <div class="help help-desktop">WASD 移動 · 滑鼠視角<br>Space 按住振翅 · 放開下降<br>Tab 切換滑翔／懸停 · Shift 衝刺</div>
-  <div class="help help-touch">左手搖桿移動 · 右手滑動視角<br>按住起飛／振翅 · 放開下降<br>空中點滑翔鍵切換飛行模式</div>
+  <div class="help help-desktop">WASD 移動 · 滑鼠視角<br>Space 按住振翅 · 放開下降<br>Shift 衝刺 · 自動滑翔</div>
+  <div class="help help-touch">左手拖曳移動 · 右手滑動視角<br>右手長按振翅 · 放開下降<br>快速向前飛行自動滑翔</div>
  </div>
 </div>
 <div id="pauseScreen" class="overlay" hidden>
@@ -121,8 +108,8 @@ body[data-input="touch"] .help-desktop{display:none}
    <button id="view" class="menu-button">俯視視角</button>
    <button id="full" class="menu-button">全螢幕</button>
   </div>
-  <div class="help help-desktop">WASD 移動 · 滑鼠視角<br>Space 按住振翅 · 放開下降<br>Tab 切換滑翔／懸停 · Shift 衝刺</div>
-  <div class="help help-touch">左手搖桿移動 · 右手滑動視角<br>按住起飛／振翅 · 放開下降<br>空中點滑翔鍵切換飛行模式</div>
+  <div class="help help-desktop">WASD 移動 · 滑鼠視角<br>Space 按住振翅 · 放開下降<br>Shift 衝刺 · 自動滑翔</div>
+  <div class="help help-touch">左手拖曳移動 · 右手滑動視角<br>右手長按振翅 · 放開下降<br>快速向前飛行自動滑翔</div>
  </div>
 </div>
 <div id="roundEnd" class="overlay" hidden>
