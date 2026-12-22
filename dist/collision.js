@@ -1,6 +1,8 @@
 // Lightweight 3D AABB collision for the existing room furniture.
 // Heights are metres from the floor; the roach's altitude is its foot level.
-export const BODY_RADIUS=.018, BODY_HEIGHT=.024, ROOM_LIMIT=2.92;
+export const BODY_RADIUS=.018, BODY_HEIGHT=.024, ROOM_LIMIT=2.92, ROOM_HEIGHT=2.70;
+// Leave clearance for the animated wings, head and camera at the ceiling.
+export const ROOM_FLIGHT_TOP=ROOM_HEIGHT-.04;
 const EPS=.0005;
 const solid=(x,z,w,d,bottom,top)=>({x,z,hw:w/2,hd:d/2,bottom,top});
 export const FURNITURE=[
@@ -27,7 +29,7 @@ export function moveHorizontal(x,z,height,dx,dz){
  return {x,z};
 }
 // Find the nearest solid floor and ceiling at this horizontal position.
-export function verticalBounds(x,z,height,max=2.54){
+export function verticalBounds(x,z,height,max=ROOM_FLIGHT_TOP){
  let floor=0,ceiling=max;
  for(const b of FURNITURE){
   if(!overlapsXZ(x,z,b))continue;

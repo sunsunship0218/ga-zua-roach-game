@@ -1,7 +1,7 @@
 import * as THREE from './vendor/three.module.min.js';
-import {createInputRouter,flightMove} from './input.js';
+import {createInputRouter,flightMove,applyFlightYaw} from './input.js';
 import {takeoffTarget,updateFlightHeight,mouseFlightTarget} from './flight.js';
-import {moveHorizontal,verticalBounds} from './collision.js';
+import {moveHorizontal,verticalBounds,ROOM_HEIGHT,ROOM_FLIGHT_TOP} from './collision.js';
 import {createRound,updateRound,isHidden,isNest,NEST} from './npc-ai.js';
 import {createScreamAudio} from './scream-audio.js';
 const $=id=>document.getElementById(id), root=$('game'), hint=$('hint');
@@ -75,15 +75,18 @@ function rod(p,m,a,b,r1,r2=r1){const A=new THREE.Vector3(...a),B=new THREE.Vecto
 box(scene,floorMat,0,-.04,0,6,.08,6).userData.floor=true;
 const grid=new THREE.GridHelper(6,20,0x536269,0x66767c);grid.position.y=.00035;scene.add(grid);
 for(const side of [-1,1]){
- box(scene,wall,side*3.08,1.35,0,.16,2.7,6.25).userData.floor=true;
+ box(scene,wall,side*3.08,ROOM_HEIGHT/2,0,.16,ROOM_HEIGHT,6.25).userData.floor=true;
  box(scene,dark,side*2.985,.045,0,.035,.09,6).userData.floor=true;
  box(scene,stripe,side*2.94,.0006,0,.025,.001,6).userData.floor=true;
  box(scene,dark,0,.045,side*2.985,6,.09,.035).userData.floor=true;
  box(scene,stripe,0,.0006,side*2.94,6,.001,.025).userData.floor=true;
 }
-box(scene,wall,0,1.35,-3.08,6.2,2.7,.16).userData.floor=true;
-box(scene,wall,0,1.35,3.08,6.2,2.7,.16).userData.floor=true;
-for(let x=-2.4;x<=2.5;x+=1.2)box(scene,dark,x,1.35,-2.99,.018,2.7,.012).userData.floor=true;
+box(scene,wall,0,ROOM_HEIGHT/2,-3.08,6.2,ROOM_HEIGHT,.16).userData.floor=true;
+box(scene,wall,0,ROOM_HEIGHT/2,3.08,6.2,ROOM_HEIGHT,.16).userData.floor=true;
+for(let x=-2.4;x<=2.5;x+=1.2)box(scene,dark,x,ROOM_HEIGHT/2,-2.99,.018,ROOM_HEIGHT,.012).userData.floor=true;
+// Actual ceiling shares the same height as the collision limit.
+const ceilingMesh=box(scene,wall,0,ROOM_HEIGHT+.04,0,6.16,.08,6.16);
+ceilingMesh.castShadow=false;ceilingMesh.userData.floor=true;
 // A standard work table, with 75 cm top, and a small box.
 box(scene,dark,-2.1,.75,-1.45,1.25,.045,.68);
 for(const x of [-2.63,-1.57])for(const z of [-1.72,-1.18])box(scene,wall,x,.36,z,.06,.72,.06);
@@ -221,7 +224,7 @@ let flying=false,altitude=0,desiredHeight=0,groundPitch=.42,heading=0,clock=0,ya
 const mobileFlight=$('mobileFlight');
 let started=false,paused=true;
 function updateMode(){mobileFlight.classList.toggle('active',flying);mobileFlight.setAttribute('aria-pressed',String(flying));putText($('flightAction'),flying?'降落':'起飛');mobileFlight.querySelector('svg').style.transform=flying?'rotate(180deg)':'';}
-function toggleFlight(){if(paused||world.status!=='playing')return;if(!flying){flying=true;desiredHeight=takeoffTarget(altitude);groundPitch=pitch;if(input.mode==='desktop')pitch=Math.min(pitch,.06);flightID++;flightAge=0;perchedOn=null;perchOffset=null;}else{flying=false;if(input.mode==='desktop')pitch=groundPitch;const n=world.npcs.find(n=>Math.hypot(n.x-roach.position.x,n.z-roach.position.z)<.20);if(n&&altitude>.35){perchedOn=n.profile.id;const dx=roach.position.x-n.x,dz=roach.position.z-n.z,len=Math.hypot(dx,dz)||1,scale=Math.max(.12,len)/len;perchOffset={x:(dx*Math.cos(n.yaw)-dz*Math.sin(n.yaw))*scale,z:(dx*Math.sin(n.yaw)+dz*Math.cos(n.yaw))*scale};if(Math.abs(dx)+Math.abs(dz)<.001)perchOffset={x:.12,z:0};}}updateMode();}
+function toggleFlight(){if(paused||world.status!=='playing')return;if(!flying){flying=true;desiredHeight=takeoffTarget(altitude);groundPitch=pitch;pitch=Math.min(pitch,.06);flightID++;flightAge=0;perchedOn=null;perchOffset=null;}else{flying=false;if(input.mode==='desktop')pitch=groundPitch;const n=world.npcs.find(n=>Math.hypot(n.x-roach.position.x,n.z-roach.position.z)<.20);if(n&&altitude>.35){perchedOn=n.profile.id;const dx=roach.position.x-n.x,dz=roach.position.z-n.z,len=Math.hypot(dx,dz)||1,scale=Math.max(.12,len)/len;perchOffset={x:(dx*Math.cos(n.yaw)-dz*Math.sin(n.yaw))*scale,z:(dx*Math.sin(n.yaw)+dz*Math.cos(n.yaw))*scale};if(Math.abs(dx)+Math.abs(dz)<.001)perchOffset={x:.12,z:0};}}updateMode();}
 function playerState(){return {x:roach.position.x,z:roach.position.z,y:altitude,flying,flightID,flightAge,perchedOn};}
 function toggleView(){overview=!overview;$('view').textContent=overview?'蟑螂視角':'俯視視角';if(!paused)root.focus();}
 function reset(){roach.position.set(0,.006,.80);flying=false;desiredHeight=altitude=heading=yaw=camYaw=0;pitch=camPitch=groundPitch=.42;flightID=0;flightAge=99;perchedOn=null;perchOffset=null;resetNPC();updateMode();}
@@ -248,18 +251,19 @@ addEventListener('resize',resize);window.visualViewport?.addEventListener('resiz
 function label(el,world){const local=world.clone().applyMatrix4(camera.matrixWorldInverse),v=world.clone().project(camera);el.style.display=(local.z>=0||Math.abs(v.x)>1||Math.abs(v.y)>1||v.z>1)?'none':'block';el.style.left=((v.x+1)*viewportWidth*.5)+'px';el.style.top=((1-v.y)*viewportHeight*.5)+'px';}
 let prev=performance.now();function frame(now){
  const dt=paused?0:Math.max(0,Math.min((now-prev)/1000,.15));prev=now;clock+=dt;flightAge+=dt;
- const lookInput=input.look();yaw+=lookInput.x*dt*1.9;
+ const rawMove=!paused&&world.status==='playing'?input.move():{x:0,y:0};
+ const moveInput=flightMove(rawMove,flying,input.flightHeld,input.mode);
+ const lookInput=input.look();yaw=applyFlightYaw(yaw+lookInput.x*dt*1.9,moveInput.yaw,dt);
  pitch=THREE.MathUtils.clamp(pitch+lookInput.y*dt*1.5,-.9,1.43);
  camYaw+=Math.atan2(Math.sin(yaw-camYaw),Math.cos(yaw-camYaw))*(1-Math.exp(-dt*15));camPitch=THREE.MathUtils.lerp(camPitch,pitch,1-Math.exp(-dt*12));
- const rawMove=!paused&&world.status==='playing'?input.move():{x:0,y:0};
- const moveInput=flightMove(rawMove,flying,input.flightHeld),strafe=moveInput.x,forward=moveInput.y,moving=!!(strafe||forward);
+ const strafe=moveInput.x,forward=moveInput.y,moving=!!(strafe||forward);
  if(moving){if(perchedOn){perchedOn=null;perchOffset=null;}const norm=Math.max(1,Math.hypot(strafe,forward)),angle=overview?0:camYaw;
  const x=(Math.cos(angle)*strafe-Math.sin(angle)*forward)/norm,z=(-Math.cos(angle)*forward-Math.sin(angle)*strafe)/norm;
  const speed=(flying?1.40:.50)*(input.sprint()?1.65:1);
  const next=moveHorizontal(roach.position.x,roach.position.z,altitude,x*speed*dt,z*speed*dt);
  roach.position.x=next.x;roach.position.z=next.z;}
  heading=overview&&moving?Math.atan2(-strafe,forward):camYaw;
- let landingHeight=0,ceiling=2.54;if(perchedOn&&perchOffset){const n=world.npcs.find(n=>n.profile.id===perchedOn);roach.position.x=n.x+perchOffset.x*Math.cos(n.yaw)+perchOffset.z*Math.sin(n.yaw);roach.position.z=n.z-perchOffset.x*Math.sin(n.yaw)+perchOffset.z*Math.cos(n.yaw);landingHeight=.70;}
+ let landingHeight=0,ceiling=ROOM_FLIGHT_TOP;if(perchedOn&&perchOffset){const n=world.npcs.find(n=>n.profile.id===perchedOn);roach.position.x=n.x+perchOffset.x*Math.cos(n.yaw)+perchOffset.z*Math.sin(n.yaw);roach.position.z=n.z-perchOffset.x*Math.sin(n.yaw)+perchOffset.z*Math.cos(n.yaw);landingHeight=.70;}
  else{const bounds=verticalBounds(roach.position.x,roach.position.z,altitude);landingHeight=bounds.floor;ceiling=bounds.ceiling;}
  if(flying){
   const vertical=paused?0:moveInput.vertical;
@@ -279,7 +283,7 @@ let prev=performance.now();function frame(now){
  }
  for(let i=0;i<models.length;i++)models[i].tick(world.npcs[i],dt);
  updateHUD(p);shadow.position.x=ring.position.x=roach.position.x;shadow.position.z=ring.position.z=roach.position.z;shadow.material.opacity=.12;shadow.scale.setScalar(.038);ring.scale.setScalar(.048);
- roach.visible=overview;shadow.visible=overview;ring.visible=overview;viewmodel.visible=!overview;
+ ceilingMesh.visible=!overview;roach.visible=overview;shadow.visible=overview;ring.visible=overview;viewmodel.visible=!overview;
  if(overview){camera.fov=camera.aspect<.9?Math.min(100,THREE.MathUtils.radToDeg(2*Math.atan(Math.tan(THREE.MathUtils.degToRad(26))/camera.aspect))):60;camera.position.set(roach.position.x*.4,3.4,roach.position.z*.4+3.1);camera.lookAt(0,.55,0);}
  else{
  camera.fov=camera.aspect<.9?Math.min(108,Math.max(81,THREE.MathUtils.radToDeg(2*Math.atan(Math.tan(THREE.MathUtils.degToRad(28))/camera.aspect)))):73;eye.set(roach.position.x-.018*Math.sin(camYaw),roach.position.y+.007+(moving&&!flying?Math.sin(clock*23)*.00065:0),roach.position.z-.018*Math.cos(camYaw));camera.position.copy(eye);

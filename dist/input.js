@@ -8,10 +8,14 @@ export function composeMove(keys,joyX=0,joyY=0){
  const len=Math.hypot(x,y);
  return len<.075?{x:0,y:0}:{x:x/Math.max(1,len),y:y/Math.max(1,len)};
 }
-// The original joystick doubles as the vertical axis only during a flight hold.
-export function flightMove(move,flying,flightHeld){
- return flightHeld?{x:move.x,y:0,vertical:flying?move.y:0}:{x:move.x,y:move.y,vertical:0};
+// Airborne touch controls: left/right steers yaw, not sideways strafing.
+// Hold flight to use up/down for altitude; release to move forward/back.
+export function flightMove(move,flying,flightHeld,mode='desktop'){
+ const steer=flying&&mode==='touch';
+ return {x:steer?0:move.x,y:flightHeld?0:move.y,
+  vertical:flying&&flightHeld?move.y:0,yaw:steer?move.x:0};
 }
+export const applyFlightYaw=(yaw,axis,dt)=>yaw-axis*2.8*dt;
 export function createInputRouter({root,canvas,onFlight,onView,onReset,onLook,onMode,isActive=()=>true,isFlying=()=>false}){
  const $=id=>document.getElementById(id),keys=new Set(),valid=new Set(['KeyW','KeyA','KeyS','KeyD','ArrowLeft','ArrowRight','ArrowUp','ArrowDown','ShiftLeft','ShiftRight']);
  const coarse=matchMedia('(pointer: coarse)'),noHover=matchMedia('(hover: none)');

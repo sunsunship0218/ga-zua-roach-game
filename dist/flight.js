@@ -1,5 +1,6 @@
+import {ROOM_FLIGHT_TOP} from './collision.js';
 // Metres above the floor. A short takeoff then manual vertical input.
-export const FLIGHT = Object.freeze({min:.04,max:2.54,takeoff:.88,verticalSpeed:1.35});
+export const FLIGHT = Object.freeze({min:.04,max:ROOM_FLIGHT_TOP,takeoff:.88,verticalSpeed:1.35});
 const clamp=(n,min,max)=>Math.min(max,Math.max(min,n));
 export function takeoffTarget(height){return clamp(Math.max(FLIGHT.takeoff,height+.16),FLIGHT.min,FLIGHT.max);}
 // Mouse delta in CSS pixels; moving up reduces screen Y and raises the roach.
