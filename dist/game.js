@@ -1,6 +1,12 @@
 import * as THREE from './vendor/three.module.min.js';
 const $=id=>document.getElementById(id), root=$('game'), hint=$('hint');
 const scene=new THREE.Scene();scene.background=new THREE.Color(0x65757e);scene.fog=new THREE.Fog(0x65757e,6,18);
+const lighting={
+ horror:{name:'微距恐怖喜劇',sky:0x354958,floor:0x546269,wall:0x5a737d,key:0xffd2a0,fill:0x77bdda,hemi:0xadc8de,ground:0x454650,keyPower:3.5,fillPower:.85,ambient:1.2,exposure:1.08,dir:[-3,4,-2],shadow:.40},
+ warm:{name:'深夜暖光',sky:0x4e4647,floor:0x766b5f,wall:0xb4a18d,key:0xffc084,fill:0x8d9dbb,hemi:0xffd7ab,ground:0x51443b,keyPower:3.8,fillPower:.65,ambient:1.4,exposure:1.05,dir:[-2,6,1],shadow:.26},
+ lab:{name:'冷色實驗室',sky:0x788c9c,floor:0x8398a6,wall:0xa5bcca,key:0xd7eaff,fill:0xabc8ee,hemi:0xd7efff,ground:0x667982,keyPower:2.8,fillPower:1.7,ambient:2.1,exposure:1.18,dir:[-4,7,4],shadow:.18}
+};
+let style=lighting.horror;
 const camera=new THREE.PerspectiveCamera(73,1,.0006,35);scene.add(camera);
 // CPU 3D renderer for environments without GPU/WebGL support.
 function softwareRenderer(){
@@ -11,24 +17,32 @@ function softwareRenderer(){
  const drawPoly=(pts,color,alpha)=>{ctx.globalAlpha=alpha;ctx.fillStyle=color;ctx.beginPath();ctx.moveTo(pts[0][0],pts[0][1]);for(let i=1;i<pts.length;i++)ctx.lineTo(pts[i][0],pts[i][1]);ctx.closePath();ctx.fill();if(alpha===1){ctx.strokeStyle=color;ctx.lineWidth=.55;ctx.stroke();}};
  const render=(scene,camera)=>{
   camera.updateMatrixWorld();scene.updateMatrixWorld(true);camera.getWorldPosition(cameraPos);proj.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
-  ctx.globalAlpha=1;ctx.fillStyle='#65757e';ctx.fillRect(0,0,w,h);
-  const polys=[],lines=[];
+  ctx.globalAlpha=1;ctx.fillStyle='#'+scene.background.getHexString();ctx.fillRect(0,0,w,h);
+  const polys=[],lines=[],shadows=[];const keyDir=new THREE.Vector3(...style.dir).normalize(),ambientColor=new THREE.Color(style.hemi),keyColor=new THREE.Color(style.key),fillColor=new THREE.Color(style.fill),lit=new THREE.Color(),secondary=new THREE.Vector3(.6,.4,.5).normalize();fog.set(style.sky);
   scene.traverseVisible(o=>{
    if(!(o.isMesh||o.isLineSegments))return;
    const pos=o.geometry.attributes.position,index=o.geometry.index,mt=o.material,world=o.matrixWorld,view=new THREE.Matrix4().multiplyMatrices(camera.matrixWorldInverse,world);
    if(o.isLineSegments){for(let i=0;i<pos.count;i+=2){let a=new THREE.Vector3().fromBufferAttribute(pos,i).applyMatrix4(view),b=new THREE.Vector3().fromBufferAttribute(pos,i+1).applyMatrix4(view);if(a.z>-camera.near&&b.z>-camera.near)continue;if(a.z>-camera.near)a.lerp(b,(-camera.near-a.z)/(b.z-a.z));if(b.z>-camera.near)b.lerp(a,(-camera.near-b.z)/(a.z-b.z));const p=projectView(a,camera),q=projectView(b,camera);lines.push({p,q});}return;}
    const len=index?index.count:pos.count,pr=[],wr=[];
    for(let i=0;i<pos.count;i++){pr.push(new THREE.Vector3().fromBufferAttribute(pos,i).applyMatrix4(view));wr.push(new THREE.Vector3().fromBufferAttribute(pos,i).applyMatrix4(world));}
-   for(let i=0;i<len;i+=3){const ia=index?index.getX(i):i,ib=index?index.getX(i+1):i+1,ic=index?index.getX(i+2):i+2;const clipped=clipNear([pr[ia],pr[ib],pr[ic]],camera.near);if(clipped.length<3)continue;
+   for(let i=0;i<len;i+=3){const ia=index?index.getX(i):i,ib=index?index.getX(i+1):i+1,ic=index?index.getX(i+2):i+2;if(o.userData.npcShadow){const shadowPoints=[wr[ia],wr[ib],wr[ic]].map(p=>new THREE.Vector3(p.x-keyDir.x*p.y/keyDir.y,.0007,p.z-keyDir.z*p.y/keyDir.y));if(shadowPoints.every(p=>Math.abs(p.x)<3&&Math.abs(p.z)<3)){const q=clipNear(shadowPoints.map(p=>p.applyMatrix4(camera.matrixWorldInverse)),camera.near);if(q.length>=3)shadows.push(q.map(p=>projectView(p,camera)));}}
+   const clipped=clipNear([pr[ia],pr[ib],pr[ic]],camera.near);if(clipped.length<3)continue;
     a.copy(wr[ia]);b.copy(wr[ib]);c.copy(wr[ic]);ab.subVectors(b,a);ac.subVectors(c,a);n.crossVectors(ab,ac).normalize();toCamera.subVectors(cameraPos,a);
     if(mt.side!==THREE.DoubleSide&&n.dot(toCamera)<=0)continue;
-    const shade=mt.isMeshBasicMaterial?1:.70+.44*Math.max(0,n.dot(light));rgb.copy(mt.color).multiplyScalar(shade).lerp(fog,THREE.MathUtils.clamp((toCamera.length()-6)/12,0,.6));const points=clipped.map(p=>projectView(p,camera));polys.push({pts:points,z:-clipped.reduce((sum,p)=>sum+p.z,0)/clipped.length,color:'#'+rgb.getHexString(),alpha:mt.opacity??1,floor:o.userData.floor});
+    if(mt.isMeshBasicMaterial)rgb.copy(mt.color);else{
+    lit.copy(ambientColor).multiplyScalar(.15+.24*style.ambient);
+    // Color is linear; combine the real 3D face normal with key and fill directions.
+    const key=.28*style.keyPower*Math.max(0,n.dot(keyDir)),fill=.22*style.fillPower*Math.max(0,n.dot(secondary));lit.r+=keyColor.r*key+fillColor.r*fill;lit.g+=keyColor.g*key+fillColor.g*fill;lit.b+=keyColor.b*key+fillColor.b*fill;
+    rgb.copy(mt.color).multiply(lit).multiplyScalar(style.exposure);
+    if(mt.roughness<.5){const half=keyDir.clone().add(toCamera.clone().normalize()).normalize(),spec=Math.pow(Math.max(0,n.dot(half)),30)*.26;rgb.r+=spec*keyColor.r;rgb.g+=spec*keyColor.g;rgb.b+=spec*keyColor.b;}
+   }rgb.lerp(fog,THREE.MathUtils.clamp((toCamera.length()-6)/12,0,.6));const points=clipped.map(p=>projectView(p,camera));polys.push({pts:points,z:-clipped.reduce((sum,p)=>sum+p.z,0)/clipped.length,color:'#'+rgb.getHexString(),alpha:mt.opacity??1,floor:o.userData.floor});
    }
   });
   // Ground precedes grid; remaining geometry uses camera depth.
   polys.sort((a,b)=>b.z-a.z);
   for(const p of polys)if(p.floor)drawPoly(p.pts,p.color,p.alpha);
   ctx.globalAlpha=.55;ctx.strokeStyle='#53656d';ctx.lineWidth=.85;ctx.beginPath();for(const {p,q} of lines){ctx.moveTo(p[0],p[1]);ctx.lineTo(q[0],q[1]);}ctx.stroke();
+  ctx.globalAlpha=style.shadow;ctx.fillStyle='#080e15';ctx.beginPath();for(const pts of shadows){ctx.moveTo(pts[0][0],pts[0][1]);for(let i=1;i<pts.length;i++)ctx.lineTo(pts[i][0],pts[i][1]);ctx.closePath();}ctx.fill('nonzero');
   for(const p of polys)if(!p.floor)drawPoly(p.pts,p.color,p.alpha);ctx.globalAlpha=1;
  };
  return {domElement:canvas,setPixelRatio(r){pixelRatio=Math.min(r,1.25);},setSize(W,H){w=W;h=H;canvas.width=Math.round(W*pixelRatio);canvas.height=Math.round(H*pixelRatio);ctx.setTransform(pixelRatio,0,0,pixelRatio,0,0);canvas.style.width=W+'px';canvas.style.height=H+'px';},render,shadowMap:{}};
@@ -36,11 +50,20 @@ function softwareRenderer(){
 let renderer,software=false;
 try{renderer=new THREE.WebGLRenderer({antialias:true});}catch(e){software=true;renderer=softwareRenderer();}
 renderer.setPixelRatio(Math.min(devicePixelRatio,1.75));renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.2;root.append(renderer.domElement);
-scene.add(new THREE.HemisphereLight(0xdfefff,0x6b6456,2.0));
+const ambient=new THREE.HemisphereLight(0xdfefff,0x6b6456,2.0);scene.add(ambient);
 const sun=new THREE.DirectionalLight(0xfff1dc,3.0);sun.position.set(-7,12,8);sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);Object.assign(sun.shadow.camera,{left:-13,right:13,top:13,bottom:-13,near:.2,far:32});sun.shadow.normalBias=.025;scene.add(sun);sun.shadow.camera.left=-5;sun.shadow.camera.right=5;sun.shadow.camera.top=5;sun.shadow.camera.bottom=-5;sun.shadow.camera.updateProjectionMatrix();sun.shadow.normalBias=.003;sun.shadow.bias=-.00015;
 const fill=new THREE.DirectionalLight(0xa8d2f9,1);fill.position.set(8,5,-6);scene.add(fill);
 const mat=(color,roughness=.75,metalness=0)=>new THREE.MeshStandardMaterial({color,roughness,metalness});
 const gray=mat(0xb3b8bd), joint=mat(0x92999e), floorMat=mat(0x78868b), wall=mat(0x9da8aa), stripe=mat(0xe7bd6c), dark=mat(0x434e55), brown=mat(0x5c2617,.42), shell=mat(0xa4572b,.34), headmat=mat(0x361b13,.5), black=mat(0x140d0c,.5);
+function applyLighting(name){
+ style=lighting[name]||lighting.horror;
+ scene.background.set(style.sky);scene.fog.color.set(style.sky);floorMat.color.set(style.floor);wall.color.set(style.wall);
+ ambient.color.set(style.hemi);ambient.groundColor.set(style.ground);ambient.intensity=style.ambient;
+ sun.color.set(style.key);sun.intensity=style.keyPower;sun.position.set(...style.dir);sun.shadow.radius=3;
+ fill.color.set(style.fill);fill.intensity=style.fillPower;renderer.toneMappingExposure=style.exposure;
+}
+$('lighting').addEventListener('change',e=>{applyLighting(e.target.value);root.focus();});applyLighting('horror');
+$('renderBackend').textContent=software?'CPU 3D 相容模式':'GPU WebGL 3D';
 const sphere=new THREE.SphereGeometry(1,software?12:24,software?8:16), cube=new THREE.BoxGeometry(1,1,1);
 function mesh(parent,geo,m,x,y,z,sx=1,sy=1,sz=1){const o=new THREE.Mesh(geo,m);o.position.set(x,y,z);o.scale.set(sx,sy,sz);o.castShadow=true;o.receiveShadow=true;parent.add(o);return o;}
 const ball=(p,m,x,y,z,sx,sy,sz)=>mesh(p,sphere,m,x,y,z,sx,sy,sz);
@@ -98,6 +121,7 @@ function applyPose(){
  segment(p.upperArm,sh,el,.136,.132,.025);segment(p.lowerArm,el,ha,.105,.095,.02);segment(p.thigh,hi,kn,.171,.158,.035);segment(p.calf,kn,an,.125,.115,.027);segment(p.foot,an,toe,.122,.105,.09);
  }
 }
+human.traverse(o=>{if(o.isMesh)o.userData.npcShadow=true;});
 let npcMode='idle',npcAngle=0,npcAlert=0,npcCalm=0,npcAnim=0,npcBlend=0;
 const npcState=$('npcState'),humanLabel=$('humanLabel');
 function npcSet(s){if(npcMode===s)return;npcMode=s;const names={idle:'待機',alert:'發現蟑螂！',run:'逃跑中！'};npcState.textContent=names[s];humanLabel.textContent='人類 · '+names[s];npcState.style.color=s==='idle'?'#c5d4d9':'#ffb969';}
@@ -152,9 +176,16 @@ const shadow=new THREE.Mesh(new THREE.CircleGeometry(0.65,48),new THREE.MeshBasi
 const ring=new THREE.Mesh(new THREE.RingGeometry(.73,.76,56),new THREE.MeshBasicMaterial({color:0xe9b86d,transparent:true,opacity:.65,side:THREE.DoubleSide}));ring.rotation.x=-Math.PI/2;ring.position.y=.0009;scene.add(ring);
 const viewmodel=new THREE.Group();camera.add(viewmodel);
 const fpAntennae=[];
+const chitin=mat(0x4d2115,.28,.08),chitinRim=mat(0x69351c,.38,.04),eyeMat=mat(0x140e10,.17,.16);
+const fpHead=ball(viewmodel,chitin,0,-.0205,-.0188,.0092,.0071,.0104);fpHead.castShadow=false;fpHead.receiveShadow=false;
+const fpPlate=ball(viewmodel,chitinRim,0,-.023,-.0115,.012,.006,.011);fpPlate.castShadow=false;fpPlate.receiveShadow=false;
+for(const sign of [-1,1]){
+ const compound=ball(viewmodel,eyeMat,sign*.0074,-.0183,-.0218,.0032,.0034,.0035);compound.castShadow=false;compound.receiveShadow=false;
+ const socket=ball(viewmodel,chitinRim,sign*.0037,-.0146,-.023,.00135,.001,.0013);socket.castShadow=false;socket.receiveShadow=false;
+}
 for(const s of [-1,1]){
- const a=new THREE.Group();a.position.set(s*.0034,-.0085,-.0045);viewmodel.add(a);
- const points=[[0,0,0],[s*.002,.002,-.004],[s*.004,.005,-.012],[s*.010,.008,-.023],[s*.017,.009,-.034],[s*.023,.007,-.043]].map(p=>new THREE.Vector3(...p));
+ const a=new THREE.Group();a.position.set(s*.0037,-.0146,-.023);viewmodel.add(a);
+ const points=[[0,0,0],[s*.004,.004,-.004],[s*.010,.010,-.012],[s*.020,.015,-.023],[s*.028,.017,-.034],[s*.033,.014,-.043]].map(p=>new THREE.Vector3(...p));
  const curve=new THREE.CatmullRomCurve3(points);const geo=new THREE.TubeGeometry(curve,32,.00025,7,false);const attr=geo.attributes.position;const cv=new THREE.Vector3(),vv=new THREE.Vector3();for(let i=0;i<=32;i++){curve.getPointAt(i/32,cv);for(let j=0;j<=7;j++){const k=i*8+j;vv.fromBufferAttribute(attr,k).sub(cv).multiplyScalar(1-.72*i/32).add(cv);attr.setXYZ(k,vv.x,vv.y,vv.z);}}geo.computeVertexNormals();
  const antenna=mesh(a,geo,headmat,0,0,0);antenna.castShadow=false;antenna.receiveShadow=false;fpAntennae.push({a,s});
 }
