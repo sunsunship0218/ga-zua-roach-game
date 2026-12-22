@@ -1,0 +1,5 @@
+Animation source: Quaternius Universal Animation Library
+https://quaternius.com/packs/universalanimationlibrary.html
+CC0 1.0 Universal: https://creativecommons.org/publicdomain/zero/1.0/
+Source GLB: UAL1_Standard.glb, in-place version. SHA-256 69591853d817488edaa8fd9bf8fc1d821eaeaf789f8627b3cd23b41c4ed67997.
+Used Idle_Loop and Sprint_Loop. Extracted joint positions and applied to the game's untextured mannequin. No Mixamo files are included.

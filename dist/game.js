@@ -53,15 +53,68 @@ box(scene,wall,0,1,-10.7,22,2,.45);
 for(let x=-8;x<=8;x+=4){box(scene,dark,x,.57,-10.4,.07,1.1,.06);}
 for(let i=0;i<3;i++){box(scene,wall,-6.5+i*1.25,.25+i*.24,-4,1.15,.5+i*.48,1.5);}
 box(scene,wall,6,.5,-5,2,1,1.8);box(scene,dark,6,1.03,-5,2.1,.08,1.9);
-// Monochrome, untextured engine-like mannequin.
-const human=new THREE.Group();human.position.set(1.25,0,-1.75);human.rotation.y=Math.PI;scene.add(human);
-ball(human,gray,0,3.0,0,.25,.32,.245);
-rod(human,joint,[0,2.53,0],[0,2.77,0],.13,.14);
-const torso=ball(human,gray,0,2.17,0,.43,.55,.235);ball(human,gray,0,1.66,0,.34,.27,.22);
-for(const s of [-1,1]){
- ball(human,joint,s*.41,2.39,0,.14,.15,.15);rod(human,gray,[s*.43,2.35,0],[s*.59,1.94,0],.145,.11);
- ball(human,joint,s*.59,1.94,0,.11,.11,.11);rod(human,gray,[s*.59,1.94,0],[s*.66,1.54,-.03],.105,.075);ball(human,gray,s*.66,1.43,-.03,.09,.13,.07);
- rod(human,gray,[s*.18,1.58,0],[s*.2,.91,0],.18,.125);ball(human,joint,s*.2,.91,0,.125,.12,.12);rod(human,gray,[s*.2,.91,0],[s*.22,.22,0],.118,.085);ball(human,gray,s*.22,.13,-.095,.13,.115,.24);
+// Existing CC0 humanoid animation, sampled from Quaternius UAL Idle_Loop / Sprint_Loop.
+const animationData=await fetch('./assets/ual-poses.json').then(r=>{if(!r.ok)throw Error('Animation not available');return r.json();});
+const human=new THREE.Group();human.position.set(1.25,0,-1.75);scene.add(human);
+const joints=Object.fromEntries(animationData.joints.map((j,i)=>[j,i]));
+const pose=animationData.joints.map(()=>new THREE.Vector3());
+const idlePose=pose.map(()=>new THREE.Vector3()),runPose=pose.map(()=>new THREE.Vector3());
+function clipPose(name,time,out){const clip=animationData.clips[name],sample=(time%clip.duration)/clip.duration*(clip.frames.length-1),i=Math.floor(sample),j=Math.min(i+1,clip.frames.length-1),t=sample-i;
+ for(let n=0;n<out.length;n++){const a=clip.frames[i][n],b=clip.frames[j][n];out[n].set(THREE.MathUtils.lerp(a[0],b[0],t),THREE.MathUtils.lerp(a[1],b[1],t),THREE.MathUtils.lerp(a[2],b[2],t)).multiplyScalar(1.9);}
+}
+const head=ball(human,gray,0,0,0,.245,.30,.235);
+const neckPart=ball(human,joint,0,0,0,.13,.14,.13);
+const chest=ball(human,gray,0,0,0,.37,.45,.22);
+const abdomen=ball(human,gray,0,0,0,.30,.29,.19);
+const pelvis=ball(human,gray,0,0,0,.31,.23,.22);
+const limbs=[];
+for(const side of ['l','r']){
+ const parts={side};
+ for(const [name,material,radius] of [['shoulder',joint,.14],['elbow',joint,.115],['hand',gray,.10],['hip',joint,.14],['knee',joint,.13],['ankle',joint,.095]])parts[name]=ball(human,material,0,0,0,radius,radius,radius);
+ for(const [name,radius,depth] of [['upperArm',.136,.132],['lowerArm',.105,.095],['thigh',.171,.158],['calf',.125,.115],['foot',.122,.105]])parts[name]=ball(human,gray,0,0,0,radius,.3,depth);
+ limbs.push(parts);
+}
+const up=new THREE.Vector3(0,1,0),dir=new THREE.Vector3(),center=new THREE.Vector3();
+function segment(o,a,b,radius,depth,extra=0){dir.subVectors(b,a);const len=dir.length();o.position.copy(a).add(b).multiplyScalar(.5);o.quaternion.setFromUnitVectors(up,dir.normalize());o.scale.set(radius,len*.5+extra,depth);}
+function applyPose(){
+ const J=name=>pose[joints[name]],pel=J('pelvis'),sp=J('spine_02'),neck=J('neck_01'),h=J('Head');dir.subVectors(h,neck).normalize();head.position.copy(h).addScaledVector(dir,.145);head.quaternion.setFromUnitVectors(up,dir);neckPart.position.copy(neck).lerp(h,.35);pelvis.position.copy(pel);pelvis.position.y-=.04;
+ segment(chest,sp,neck,.36,.225,.16);segment(abdomen,pel,sp,.29,.20,.12);
+ for(const p of limbs){
+ const s=p.side,sh=J('upperarm_'+s),el=J('lowerarm_'+s),ha=J('hand_'+s),hi=J('thigh_'+s),kn=J('calf_'+s),an=J('foot_'+s),toe=J('ball_'+s);
+ for(const [o,v] of [[p.shoulder,sh],[p.elbow,el],[p.hip,hi],[p.knee,kn],[p.ankle,an]])o.position.copy(v);
+ dir.subVectors(ha,el).normalize();p.hand.position.copy(ha).addScaledVector(dir,.07);p.hand.quaternion.setFromUnitVectors(up,dir);p.hand.scale.set(.09,.13,.08);
+ segment(p.upperArm,sh,el,.136,.132,.025);segment(p.lowerArm,el,ha,.105,.095,.02);segment(p.thigh,hi,kn,.171,.158,.035);segment(p.calf,kn,an,.125,.115,.027);segment(p.foot,an,toe,.122,.105,.09);
+ }
+}
+let npcMode='idle',npcAngle=0,npcAlert=0,npcCalm=0,npcAnim=0,npcBlend=0;
+const npcState=$('npcState'),humanLabel=$('humanLabel');
+function npcSet(s){if(npcMode===s)return;npcMode=s;const names={idle:'待機',alert:'發現蟑螂！',run:'逃跑中！'};npcState.textContent=names[s];humanLabel.textContent='人類 · '+names[s];npcState.style.color=s==='idle'?'#c5d4d9':'#ffb969';}
+function resetNPC(){human.position.set(1.25,0,-1.75);npcAngle=0;human.rotation.y=0;npcAlert=npcCalm=npcAnim=npcBlend=0;npcSet('idle');}
+function npcFree(x,z){return Math.abs(x)<9.1&&Math.abs(z)<9.1&&!(x>-7.55&&x<-3.0&&z>-5.25&&z<-2.75)&&!(x>4.55&&x<7.45&&z>-6.3&&z<-3.7);}
+function updateNPC(dt){
+ const dx=roach.position.x-human.position.x,dz=roach.position.z-human.position.z,dist=Math.hypot(dx,dz),toRoach=Math.atan2(dx,dz),facing=Math.cos(toRoach-npcAngle);
+ if(npcMode==='idle' && (dist<1.35 || dist<3.4 && facing>-.30)){npcAlert=0;npcSet('alert');}
+ if(npcMode==='alert'){
+   npcAlert+=dt;if(npcAlert>.33){npcSet('run');npcCalm=0;}
+ }
+ if(npcMode==='run'){
+   npcCalm=dist>5.2?npcCalm+dt:0;
+   if(npcCalm>1.0){npcSet('idle');}
+   else {
+     const away=toRoach+Math.PI,step=4.2*dt;
+     let choice=npcAngle,best=-Infinity,canMove=false;
+     for(const off of [0,.35,-.35,.8,-.8,1.35,-1.35,1.9,-1.9,2.6,-2.6,Math.PI]){
+       const a=away+off,vx=Math.sin(a),vz=Math.cos(a),x=human.position.x+vx*step,z=human.position.z+vz*step;
+       if(!npcFree(x,z))continue;
+       const horizonX=human.position.x+vx*1.2,horizonZ=human.position.z+vz*1.2;
+       const score=Math.cos(off)*2.0+Math.cos(a-npcAngle)*.7+(npcFree(horizonX,horizonZ)?1.5:-2.5)+Math.min(2,9.1-Math.max(Math.abs(x),Math.abs(z)))*.45;
+       if(score>best){best=score;choice=a;canMove=true;}
+     }
+     if(canMove){human.position.x+=Math.sin(choice)*step;human.position.z+=Math.cos(choice)*step;}
+     npcAngle+=Math.atan2(Math.sin(choice-npcAngle),Math.cos(choice-npcAngle))*Math.min(1,dt*12);human.rotation.y=npcAngle;
+   }
+ }
+ npcBlend=THREE.MathUtils.lerp(npcBlend,npcMode==='run'?1:0,1-Math.exp(-dt*10));npcAnim+=dt;clipPose('Idle_Loop',npcAnim,idlePose);clipPose('Sprint_Loop',npcAnim*1.08,runPose);for(let i=0;i<pose.length;i++)pose[i].copy(idlePose[i]).lerp(runPose[i],npcBlend);applyPose();
 }
 const roach=new THREE.Group();roach.position.set(-.8,.18,1.5);scene.add(roach);
 const body=new THREE.Group();roach.add(body);
@@ -95,14 +148,14 @@ addEventListener('keyup',e=>{if(valid.has(e.code)){e.preventDefault();release(e.
 addEventListener('blur',()=>{for(const k of [...keys])release(k);});
 document.querySelectorAll('[data-key]').forEach(b=>{const k=b.dataset.key;b.addEventListener('pointerdown',e=>{e.preventDefault();b.setPointerCapture(e.pointerId);press(k);root.focus();});for(const event of ['pointerup','pointercancel','lostpointercapture'])b.addEventListener(event,()=>release(k));});
 flight.addEventListener('click',()=>{toggleFlight();root.focus();});
-$('reset').addEventListener('click',()=>{roach.position.set(-.8,.18,1.5);flying=false;altitude=heading=0;for(const k of [...keys])release(k);updateMode();root.focus();});
+$('reset').addEventListener('click',()=>{roach.position.set(-.8,.18,1.5);flying=false;altitude=heading=0;resetNPC();for(const k of [...keys])release(k);updateMode();root.focus();});
 $('full').addEventListener('click',async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen();}catch{}root.focus();});
 renderer.domElement.addEventListener('pointerdown',()=>root.focus());
 const target=new THREE.Vector3(),camTarget=new THREE.Vector3(0,0,0),offset=new THREE.Vector3(0,6.0,8.9);
 function resize(){camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);offset.set(0,innerWidth<600?7.9:6,innerWidth<600?10.9:8.9);}addEventListener('resize',resize);resize();
 function label(el,world){const v=world.clone().project(camera);el.style.display=(Math.abs(v.x)>1||Math.abs(v.y)>1||v.z>1)?'none':'block';el.style.left=((v.x+1)*innerWidth*.5)+'px';el.style.top=((1-v.y)*innerHeight*.5)+'px';}
 let prev=performance.now();function frame(now){
- const dt=Math.min((now-prev)/1000,.05);prev=now;clock+=dt;
+ const dt=Math.max(0,Math.min((now-prev)/1000,.05));prev=now;clock+=dt;
  let x=Number(keys.has('KeyD'))-Number(keys.has('KeyA')),z=Number(keys.has('KeyS'))-Number(keys.has('KeyW'));const moving=!!(x||z);
  if(moving){const norm=Math.hypot(x,z);x/=norm;z/=norm;const speed=flying?4.6:3.1;const nx=THREE.MathUtils.clamp(roach.position.x+x*speed*dt,-9.6,9.6),nz=THREE.MathUtils.clamp(roach.position.z+z*speed*dt,-9.6,9.6);if(flying||Math.hypot(nx-human.position.x,nz-human.position.z)>.65){roach.position.x=nx;roach.position.z=nz;}const desired=Math.atan2(-x,-z),diff=Math.atan2(Math.sin(desired-heading),Math.cos(desired-heading));heading+=diff*Math.min(1,dt*14);}
  altitude=THREE.MathUtils.lerp(altitude,flying?1.8:0,1-Math.exp(-dt*5));if(!flying&&altitude<.005)altitude=0;
@@ -111,9 +164,10 @@ let prev=performance.now();function frame(now){
  for(const {a,s} of antennae)a.rotation.y=s*Math.sin(clock*4)*.09;
  for(const {wing,s} of wings){wing.rotation.y=THREE.MathUtils.lerp(wing.rotation.y,s*(flying?.80:0),1-Math.exp(-dt*10));wing.rotation.z=s*(flying?.33:0);}
  for(const {f,s} of flyWings){f.visible=flying||altitude>.2;f.rotation.y=s*.78;f.rotation.z=s*Math.sin(clock*54)*.52;}
+ updateNPC(dt);
  shadow.position.x=ring.position.x=roach.position.x;shadow.position.z=ring.position.z=roach.position.z;shadow.material.opacity=.17-altitude*.045;shadow.scale.setScalar(1+altitude*.13);
  target.set(roach.position.x*.70,.65+altitude*.3,roach.position.z*.70);camTarget.lerp(target,1-Math.exp(-dt*3));camera.position.copy(camTarget).add(offset);camera.lookAt(camTarget);
- renderer.render(scene,camera);label($('humanLabel'),new THREE.Vector3(human.position.x,3.42,human.position.z));label($('roachLabel'),roach.position.clone().add(new THREE.Vector3(0,.70,0)));
+ renderer.render(scene,camera);label($('humanLabel'),new THREE.Vector3(human.position.x,3.35,human.position.z));label($('roachLabel'),roach.position.clone().add(new THREE.Vector3(0,.70,0)));
  $('alt').textContent=altitude.toFixed(2);$('coords').textContent=roach.position.x.toFixed(1)+', '+roach.position.z.toFixed(1);requestAnimationFrame(frame);
 }
 hint.hidden=true;root.focus();updateMode();requestAnimationFrame(frame);
