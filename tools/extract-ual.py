@@ -34,7 +34,7 @@ def sample(clip):
  frames=np.array(frames)
  # The model faces +Z, which is also the mannequin's local direction.
  return {'duration':float(duration),'frames':np.round(frames,5).tolist()}
-result={'source':'Quaternius Universal Animation Library (CC0 1.0)','joints':joint_names,'clips':{k:sample(next(a for a in g['animations'] if a['name']==k)) for k in ['Idle_Loop','Sprint_Loop']}}
+result={'source':'Quaternius Universal Animation Library (CC0 1.0)','joints':joint_names,'clips':{k:sample(next(a for a in g['animations'] if a['name']==k)) for k in ['Idle_Loop','Sprint_Loop','Walk_Loop','Sitting_Idle_Loop','Hit_Chest','Punch_Jab']}}
 with open(sys.argv[2],'w') as f:json.dump(result,f,separators=(',',':'))
 for k,v in result['clips'].items():
  print(k,v['duration'],len(v['frames']), 'first frame')

@@ -1,5 +1,7 @@
 import * as THREE from './vendor/three.module.min.js';
 import {createInputRouter} from './input.js';
+import {createRound,updateRound,isHidden,isNest,NEST} from './npc-ai.js';
+import {createScreamAudio} from './scream-audio.js';
 const $=id=>document.getElementById(id), root=$('game'), hint=$('hint');
 const scene=new THREE.Scene();scene.background=new THREE.Color(0x65757e);scene.fog=new THREE.Fog(0x65757e,6,18);
 const style={name:'微距恐怖喜劇',sky:0x354958,floor:0x546269,wall:0x5a737d,key:0xffd2a0,fill:0x77bdda,hemi:0xadc8de,ground:0x454650,keyPower:3.5,fillPower:.85,ambient:1.2,exposure:1.08,dir:[-3,4,-2],shadow:.40};
@@ -19,10 +21,12 @@ function softwareRenderer(){
    if(!(o.isMesh||o.isLineSegments))return;
    const pos=o.geometry.attributes.position,index=o.geometry.index,mt=o.material,world=o.matrixWorld,view=new THREE.Matrix4().multiplyMatrices(camera.matrixWorldInverse,world);
    if(o.isLineSegments){for(let i=0;i<pos.count;i+=2){let a=new THREE.Vector3().fromBufferAttribute(pos,i).applyMatrix4(view),b=new THREE.Vector3().fromBufferAttribute(pos,i+1).applyMatrix4(view);if(a.z>-camera.near&&b.z>-camera.near)continue;if(a.z>-camera.near)a.lerp(b,(-camera.near-a.z)/(b.z-a.z));if(b.z>-camera.near)b.lerp(a,(-camera.near-b.z)/(a.z-b.z));const p=projectView(a,camera),q=projectView(b,camera);lines.push({p,q});}return;}
+   if(o.userData.npcShadow&&camera.position.y>.08){const center=o.getWorldPosition(new THREE.Vector3()),scale=o.getWorldScale(new THREE.Vector3()),sx=center.x-keyDir.x*center.y/keyDir.y,sz=center.z-keyDir.z*center.y/keyDir.y;
+   const points=Array.from({length:8},(_,i)=>{const a=i*Math.PI/4;return new THREE.Vector3(sx+Math.cos(a)*Math.max(scale.x,scale.z),.0007,sz+Math.sin(a)*Math.max(scale.x,scale.z,scale.y*.7));});
+   const clipped=clipNear(points.map(p=>p.applyMatrix4(camera.matrixWorldInverse)),camera.near);if(clipped.length>=3)shadows.push(clipped.map(p=>projectView(p,camera)));}
    const len=index?index.count:pos.count,pr=[],wr=[];
    for(let i=0;i<pos.count;i++){pr.push(new THREE.Vector3().fromBufferAttribute(pos,i).applyMatrix4(view));wr.push(new THREE.Vector3().fromBufferAttribute(pos,i).applyMatrix4(world));}
-   for(let i=0;i<len;i+=3){const ia=index?index.getX(i):i,ib=index?index.getX(i+1):i+1,ic=index?index.getX(i+2):i+2;if(o.userData.npcShadow){const shadowPoints=[wr[ia],wr[ib],wr[ic]].map(p=>new THREE.Vector3(p.x-keyDir.x*p.y/keyDir.y,.0007,p.z-keyDir.z*p.y/keyDir.y));if(shadowPoints.every(p=>Math.abs(p.x)<3&&Math.abs(p.z)<3)){const q=clipNear(shadowPoints.map(p=>p.applyMatrix4(camera.matrixWorldInverse)),camera.near);if(q.length>=3)shadows.push(q.map(p=>projectView(p,camera)));}}
-   const clipped=clipNear([pr[ia],pr[ib],pr[ic]],camera.near);if(clipped.length<3)continue;
+   for(let i=0;i<len;i+=3){const ia=index?index.getX(i):i,ib=index?index.getX(i+1):i+1,ic=index?index.getX(i+2):i+2;const clipped=clipNear([pr[ia],pr[ib],pr[ic]],camera.near);if(clipped.length<3)continue;
     a.copy(wr[ia]);b.copy(wr[ib]);c.copy(wr[ic]);ab.subVectors(b,a);ac.subVectors(c,a);n.crossVectors(ab,ac).normalize();toCamera.subVectors(cameraPos,a);
     if(mt.side!==THREE.DoubleSide&&n.dot(toCamera)<=0)continue;
     if(mt.isMeshBasicMaterial)rgb.copy(mt.color);else{
@@ -59,7 +63,7 @@ function applyLighting(){
 }
 applyLighting();
 $('renderBackend').textContent=software?'CPU 3D 相容模式':'GPU WebGL 3D';
-const sphere=new THREE.SphereGeometry(1,software?12:24,software?8:16), cube=new THREE.BoxGeometry(1,1,1);
+const sphere=new THREE.SphereGeometry(1,software?9:24,software?6:16), cube=new THREE.BoxGeometry(1,1,1);
 function mesh(parent,geo,m,x,y,z,sx=1,sy=1,sz=1){const o=new THREE.Mesh(geo,m);o.position.set(x,y,z);o.scale.set(sx,sy,sz);o.castShadow=true;o.receiveShadow=true;parent.add(o);return o;}
 const ball=(p,m,x,y,z,sx,sy,sz)=>mesh(p,sphere,m,x,y,z,sx,sy,sz);
 const box=(p,m,x,y,z,sx,sy,sz)=>mesh(p,cube,m,x,y,z,sx,sy,sz);
@@ -81,27 +85,35 @@ for(let x=-2.4;x<=2.5;x+=1.2)box(scene,dark,x,1.35,-2.99,.018,2.7,.012).userData
 box(scene,dark,-2.1,.75,-1.45,1.25,.045,.68);
 for(const x of [-2.63,-1.57])for(const z of [-1.72,-1.18])box(scene,wall,x,.36,z,.06,.72,.06);
 box(scene,wall,1.9,.20,-1.45,.64,.40,.55);box(scene,dark,1.9,.41,-1.45,.67,.025,.58);
+const nestMat=mat(0x304044),nestGlow=new THREE.MeshBasicMaterial({color:0x91d79e,transparent:true,opacity:.72,side:THREE.DoubleSide});
+box(scene,nestMat,NEST.x,.13,NEST.z+.08,.58,.04,.48);
+box(scene,nestMat,NEST.x-.27,.065,NEST.z+.08,.035,.13,.48);box(scene,nestMat,NEST.x+.27,.065,NEST.z+.08,.035,.13,.48);
+const nestRing=new THREE.Mesh(new THREE.RingGeometry(.19,.24,48),nestGlow);nestRing.rotation.x=-Math.PI/2;nestRing.position.set(NEST.x,.0015,NEST.z-.03);scene.add(nestRing);
+box(scene,dark,.8,.45,-1.55,.42,.045,.42);for(const x of [.64,.96])for(const z of [-1.71,-1.39])box(scene,wall,x,.22,z,.045,.44,.045);
 const fleckMat=mat(0x879597);
 for(let i=0;i<65;i++){const x=Math.sin(i*127.1)*2.75,z=Math.sin(i*311.7)*2.75;if(Math.abs(x)>.15||Math.abs(z)>.2)box(scene,fleckMat,x,.0006,z,.003+(i%3)*.001,.001,.004);}
 // Existing CC0 humanoid animation, sampled from Quaternius UAL Idle_Loop / Sprint_Loop.
 const animationData=await fetch('./assets/ual-poses.json').then(r=>{if(!r.ok)throw Error('Animation not available');return r.json();});
-const human=new THREE.Group();human.position.set(.15,0,-.80);human.scale.setScalar(.53);scene.add(human);
+
 const joints=Object.fromEntries(animationData.joints.map((j,i)=>[j,i]));
-const pose=animationData.joints.map(()=>new THREE.Vector3());
-const idlePose=pose.map(()=>new THREE.Vector3()),runPose=pose.map(()=>new THREE.Vector3());
 function clipPose(name,time,out){const clip=animationData.clips[name],sample=(time%clip.duration)/clip.duration*(clip.frames.length-1),i=Math.floor(sample),j=Math.min(i+1,clip.frames.length-1),t=sample-i;
  for(let n=0;n<out.length;n++){const a=clip.frames[i][n],b=clip.frames[j][n];out[n].set(THREE.MathUtils.lerp(a[0],b[0],t),THREE.MathUtils.lerp(a[1],b[1],t),THREE.MathUtils.lerp(a[2],b[2],t)).multiplyScalar(1.9);}
 }
-const head=ball(human,gray,0,0,0,.245,.30,.235);
-const neckPart=ball(human,joint,0,0,0,.13,.14,.13);
-const chest=ball(human,gray,0,0,0,.37,.45,.22);
-const abdomen=ball(human,gray,0,0,0,.30,.29,.19);
-const pelvis=ball(human,gray,0,0,0,.31,.23,.22);
+
+function makeHuman(npc){
+ const human=new THREE.Group();human.position.set(npc.x,0,npc.z);human.scale.setScalar(.53);scene.add(human);
+ const bodyMat=npc.profile.id==='A'?mat(0xb5b9c0):mat(0xb6b3ad),jointMat=mat(npc.profile.id==='A'?0x798b9b:0x9b8879);
+ const pose=animationData.joints.map(()=>new THREE.Vector3()),sample=pose.map(()=>new THREE.Vector3());
+const head=ball(human,bodyMat,0,0,0,.245,.30,.235);
+const neckPart=ball(human,jointMat,0,0,0,.13,.14,.13);
+const chest=ball(human,bodyMat,0,0,0,.37,.45,.22);
+const abdomen=ball(human,bodyMat,0,0,0,.30,.29,.19);
+const pelvis=ball(human,bodyMat,0,0,0,.31,.23,.22);
 const limbs=[];
 for(const side of ['l','r']){
  const parts={side};
- for(const [name,material,radius] of [['shoulder',joint,.14],['elbow',joint,.115],['hand',gray,.10],['hip',joint,.14],['knee',joint,.13],['ankle',joint,.095]])parts[name]=ball(human,material,0,0,0,radius,radius,radius);
- for(const [name,radius,depth] of [['upperArm',.136,.132],['lowerArm',.105,.095],['thigh',.171,.158],['calf',.125,.115],['foot',.122,.105]])parts[name]=ball(human,gray,0,0,0,radius,.3,depth);
+ for(const [name,material,radius] of [['shoulder',jointMat,.14],['elbow',jointMat,.115],['hand',bodyMat,.10],['hip',jointMat,.14],['knee',jointMat,.13],['ankle',jointMat,.095]])parts[name]=ball(human,material,0,0,0,radius,radius,radius);
+ for(const [name,radius,depth] of [['upperArm',.136,.132],['lowerArm',.105,.095],['thigh',.171,.158],['calf',.125,.115],['foot',.122,.105]])parts[name]=ball(human,bodyMat,0,0,0,radius,.3,depth);
  limbs.push(parts);
 }
 const up=new THREE.Vector3(0,1,0),dir=new THREE.Vector3(),center=new THREE.Vector3();
@@ -116,37 +128,42 @@ function applyPose(){
  segment(p.upperArm,sh,el,.136,.132,.025);segment(p.lowerArm,el,ha,.105,.095,.02);segment(p.thigh,hi,kn,.171,.158,.035);segment(p.calf,kn,an,.125,.115,.027);segment(p.foot,an,toe,.122,.105,.09);
  }
 }
-human.traverse(o=>{if(o.isMesh)o.userData.npcShadow=true;});
-let npcMode='idle',npcAngle=0,npcAlert=0,npcCalm=0,npcAnim=0,npcBlend=0;
-const npcState=$('npcState'),humanLabel=$('humanLabel');
-function npcSet(s){if(npcMode===s)return;npcMode=s;const names={idle:'待機',alert:'發現蟑螂！',run:'逃跑中！'};npcState.textContent=names[s];humanLabel.textContent='人類 · '+names[s];npcState.style.color=s==='idle'?'#c5d4d9':'#ffb969';}
-function resetNPC(){human.position.set(.15,0,-.80);npcAngle=0;human.rotation.y=0;npcAlert=npcCalm=npcAnim=npcBlend=0;npcSet('idle');}
-function npcFree(x,z){return Math.abs(x)<2.70&&Math.abs(z)<2.70&&!(x>-2.84&&x<-1.37&&z>-2.01&&z<-.91)&&!(x>1.41&&x<2.39&&z>-1.93&&z<-.97);}
-function updateNPC(dt){
- const dx=roach.position.x-human.position.x,dz=roach.position.z-human.position.z,dist=Math.hypot(dx,dz),toRoach=Math.atan2(dx,dz),facing=Math.cos(toRoach-npcAngle);
- if(npcMode==='idle' && (dist<.18 || dist<(flying?1.35:1.05) && facing>-.30)){npcAlert=0;npcSet('alert');}
- if(npcMode==='alert'){
-   npcAlert+=dt;if(npcAlert>.33){npcSet('run');npcCalm=0;}
+
+ human.traverse(o=>{if(o.isMesh)o.userData.npcShadow=true;});
+ let initialized=false;
+ function tick(n,dt){
+  human.position.set(n.x,0,n.z);human.rotation.y=n.yaw;
+  let clip='Idle_Loop',speed=1;
+  if(n.action==='flee'||n.action==='chase'){clip='Sprint_Loop';speed=n.action==='flee'?1.05:.83;}
+  else if(['walk','search','investigate'].includes(n.action)){clip='Walk_Loop';speed=.85;}
+  else if(n.action==='sit')clip='Sitting_Idle_Loop';
+  else if(n.action==='attack'){clip='Punch_Jab';speed=1.5;}
+  else if(n.action==='alert'||n.action==='panicWait')clip='Hit_Chest';
+  n.animTime+=dt*speed;
+  clipPose(clip,n.animTime,sample);
+  const blend=initialized?1-Math.exp(-dt*13):1;initialized=true;
+  for(let i=0;i<pose.length;i++)pose[i].lerp(sample[i],blend);
+  // Attack windup: raise one leg for a stomp if the insect is on the floor.
+  if(n.action==='attack'){const lift=.30*Math.sin(Math.PI*THREE.MathUtils.clamp((n.bb.attackAt-world.time)/.46,0,1));for(const j of ['foot_r','ball_r','calf_r'])pose[joints[j]].y+=lift;}
+  applyPose();
  }
- if(npcMode==='run'){
-   npcCalm=dist>1.9?npcCalm+dt:0;
-   if(npcCalm>.6){npcSet('idle');}
-   else {
-     const away=toRoach+Math.PI,step=1.8*dt;
-     let choice=npcAngle,best=-Infinity,canMove=false;
-     for(const off of [0,.35,-.35,.8,-.8,1.35,-1.35,1.9,-1.9,2.6,-2.6,Math.PI]){
-       const a=away+off,vx=Math.sin(a),vz=Math.cos(a),x=human.position.x+vx*step,z=human.position.z+vz*step;
-       if(!npcFree(x,z))continue;
-       const horizonX=human.position.x+vx*.5,horizonZ=human.position.z+vz*.5;
-       const score=Math.cos(off)*2.0+Math.cos(a-npcAngle)*.7+(npcFree(horizonX,horizonZ)?1.5:-2.5)+Math.min(.75,2.70-Math.max(Math.abs(x),Math.abs(z)))*.45;
-       if(score>best){best=score;choice=a;canMove=true;}
-     }
-     if(canMove){human.position.x+=Math.sin(choice)*step;human.position.z+=Math.cos(choice)*step;}
-     npcAngle+=Math.atan2(Math.sin(choice-npcAngle),Math.cos(choice-npcAngle))*Math.min(1,dt*12);human.rotation.y=npcAngle;
-   }
- }
- npcBlend=THREE.MathUtils.lerp(npcBlend,npcMode==='run'?1:0,1-Math.exp(-dt*10));npcAnim+=dt;clipPose('Idle_Loop',npcAnim,idlePose);clipPose('Sprint_Loop',npcAnim*1.08,runPose);for(let i=0;i<pose.length;i++)pose[i].copy(idlePose[i]).lerp(runPose[i],npcBlend);applyPose();
+ return {human,tick};
 }
+let world=createRound();
+const models=world.npcs.map(makeHuman);
+const npcState=$('npcState'),npcStateB=$('npcStateB'),humanLabel=$('humanLabel'),humanLabelB=$('humanLabelB'),goal=$('goal'),eventFeed=$('eventFeed'),audioSystem=createScreamAudio($('mute'));
+const stateName=n=>({flee:'恐慌逃跑',panicWait:'恐慌',alert:'發現蟑螂',chase:'追趕',attack:'攻擊！',investigate:'調查尖叫',search:'搜尋',lookAround:'查看四周',walk:'走動',sit:'坐著',wait:'待機'}[n.action]||n.state);
+const npcName=id=>id==='A'?'膽小 NPC':'勇敢 NPC';
+const eventText=e=>({ScreamEvent:()=>npcName(e.source)+' 尖叫！',HeardScreamEvent:()=>npcName(e.target)+' 聽到 '+npcName(e.source)+' 的尖叫',BothPanicEvent:()=> '兩個 NPC 同時恐慌！快逃回巢穴！',AttackEvent:()=>npcName(e.source)+' 準備攻擊',HitEvent:()=> '蟑螂被擊中！',WinEvent:()=> '成功逃回巢穴！'}[e.type]?.()||'');
+const putText=(el,t)=>{if(el.textContent!==t)el.textContent=t;};
+function updateHUD(p){
+ for(const [i,el] of [npcState,npcStateB].entries()){const n=world.npcs[i];putText(el,stateName(n)+' · '+Math.round(n.bb.fear)+'%');el.style.color=n.state==='Panic'?'#ffb267':n.action==='attack'?'#ff8279':'#d0dde2';putText([humanLabel,humanLabelB][i],n.profile.name+' · '+stateName(n));}
+ $('fearA').style.width=world.npcs[0].bb.fear+'%';$('fearB').style.width=world.npcs[1].bb.fear+'%';
+ $('hideState').textContent=isHidden(p)?'躲藏中':'暴露';
+ putText(goal,world.goalLatched?'✓ 兩個 NPC 已同時恐慌！逃回巢穴':'任務：讓兩個 NPC 同時恐慌');
+ if(world.history.length){const recent=world.history.filter(e=>e.type==='ScreamEvent'||e.type==='HeardScreamEvent').slice(0,4).reverse().map(eventText);const latest=world.history[0];putText(eventFeed,world.goalLatched&&world.status==='playing'&&recent.length?recent.join(' → '):[eventText(latest),...recent.slice(-1)].filter((s,i,a)=>s&&a.indexOf(s)===i).join('　│　'));}
+}
+function resetNPC(){world=createRound();for(let i=0;i<models.length;i++){models[i].human.position.set(world.npcs[i].x,0,world.npcs[i].z);models[i].human.rotation.y=0;}eventFeed.textContent='靠近人類，再突然起飛！';$('roundEnd').hidden=true;}
 const roach=new THREE.Group();roach.position.set(0,.006,.80);roach.scale.setScalar(.034);scene.add(roach);
 const body=new THREE.Group();roach.add(body);
 ball(body,brown,0,0,.15,.31,.16,.61);
@@ -184,36 +201,47 @@ for(const s of [-1,1]){
  const curve=new THREE.CatmullRomCurve3(points);const geo=new THREE.TubeGeometry(curve,32,.00025,7,false);const attr=geo.attributes.position;const cv=new THREE.Vector3(),vv=new THREE.Vector3();for(let i=0;i<=32;i++){curve.getPointAt(i/32,cv);for(let j=0;j<=7;j++){const k=i*8+j;vv.fromBufferAttribute(attr,k).sub(cv).multiplyScalar(1-.72*i/32).add(cv);attr.setXYZ(k,vv.x,vv.y,vv.z);}}geo.computeVertexNormals();
  const antenna=mesh(a,geo,headmat,0,0,0);antenna.castShadow=false;antenna.receiveShadow=false;fpAntennae.push({a,s});
 }
-let flying=false,altitude=0,heading=0,clock=0,yaw=0,pitch=.42,camYaw=0,camPitch=.42,overview=false;
+let flying=false,altitude=0,heading=0,clock=0,yaw=0,pitch=.42,camYaw=0,camPitch=.42,overview=false,flightID=0,flightAge=99,perchedOn=null,perchOffset=null;
 const mode=$('mode'),flight=$('flight'),mobileFlight=$('mobileFlight');
-function updateMode(){mode.textContent=flying?'飛行模式':'地面模式';mode.classList.toggle('flying',flying);for(const b of [flight,mobileFlight]){b.classList.toggle('active',flying);b.setAttribute('aria-pressed',String(flying));}mobileFlight.textContent=flying?'降落':'起飛';$('flightLabel').textContent=flying?'按一下降落':'起飛 / 降落';}
-function toggleFlight(){flying=!flying;updateMode();}
+function updateMode(){mode.textContent=flying?'飛行模式':perchedOn?'停在人類身上':altitude>.10?'降落中':'地面模式';mode.classList.toggle('flying',flying);for(const b of [flight,mobileFlight]){b.classList.toggle('active',flying);b.setAttribute('aria-pressed',String(flying));}mobileFlight.textContent=flying?'降落':'起飛';$('flightLabel').textContent=flying?'按一下降落':'起飛 / 降落';}
+function toggleFlight(){if(world.status!=='playing')return;if(!flying){flying=true;flightID++;flightAge=0;perchedOn=null;perchOffset=null;}else{flying=false;const n=world.npcs.find(n=>Math.hypot(n.x-roach.position.x,n.z-roach.position.z)<.20);if(n&&altitude>.35){perchedOn=n.profile.id;const dx=roach.position.x-n.x,dz=roach.position.z-n.z,len=Math.hypot(dx,dz)||1,scale=Math.max(.12,len)/len;perchOffset={x:(dx*Math.cos(n.yaw)-dz*Math.sin(n.yaw))*scale,z:(dx*Math.sin(n.yaw)+dz*Math.cos(n.yaw))*scale};if(Math.abs(dx)+Math.abs(dz)<.001)perchOffset={x:.12,z:0};}}updateMode();}
+function furnitureHeight(x,z){if(Math.abs(x+2.1)<.625&&Math.abs(z+1.45)<.34)return .775;if(Math.abs(x-1.9)<.335&&Math.abs(z+1.45)<.29)return .423;if(Math.abs(x-.8)<.21&&Math.abs(z+1.55)<.21)return .473;return 0;}
+function playerState(){return {x:roach.position.x,z:roach.position.z,y:altitude,flying,flightID,flightAge,perchedOn};}
 function toggleView(){overview=!overview;$('view').textContent=overview?'蟑螂視角':'比例俯視圖';$('viewmode').textContent=overview?'比例俯視':'第一人稱';root.focus();}
-function reset(){roach.position.set(0,.006,.80);flying=false;altitude=heading=yaw=camYaw=0;pitch=camPitch=.42;resetNPC();updateMode();}
+function reset(){roach.position.set(0,.006,.80);flying=false;altitude=heading=yaw=camYaw=0;pitch=camPitch=.42;flightID=0;flightAge=99;perchedOn=null;perchOffset=null;resetNPC();updateMode();}
 $('full').addEventListener('click',async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen();}catch{}root.focus();});
+$('retry').addEventListener('click',()=>{reset();input.clear();root.focus();});
 const input=createInputRouter({root,canvas:renderer.domElement,onFlight:toggleFlight,onView:toggleView,onReset:reset,onLook:(dx,dy)=>{if(overview)return;yaw-=dx*.004;pitch=THREE.MathUtils.clamp(pitch-dy*.004,-.9,1.43);},onMode:(mode)=>{renderer.setPixelRatio(Math.min(devicePixelRatio,mode==='touch'?1.35:1.75));renderer.setSize(innerWidth,innerHeight);}});
 const target=new THREE.Vector3(),camTarget=new THREE.Vector3(),look=new THREE.Vector3(),eye=new THREE.Vector3(),offset=new THREE.Vector3(0,2.5,3.5);
 function resize(){camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);}addEventListener('resize',resize);resize();
 function label(el,world){const local=world.clone().applyMatrix4(camera.matrixWorldInverse),v=world.clone().project(camera);el.style.display=(local.z>=0||Math.abs(v.x)>1||Math.abs(v.y)>1||v.z>1)?'none':'block';el.style.left=((v.x+1)*innerWidth*.5)+'px';el.style.top=((1-v.y)*innerHeight*.5)+'px';}
 let prev=performance.now();function frame(now){
- const dt=Math.max(0,Math.min((now-prev)/1000,.05));prev=now;clock+=dt;
+ const dt=Math.max(0,Math.min((now-prev)/1000,.15));prev=now;clock+=dt;flightAge+=dt;
  const lookInput=input.look();yaw+=lookInput.x*dt*1.9;
  pitch=THREE.MathUtils.clamp(pitch+lookInput.y*dt*1.5,-.9,1.43);
  camYaw+=Math.atan2(Math.sin(yaw-camYaw),Math.cos(yaw-camYaw))*(1-Math.exp(-dt*15));camPitch=THREE.MathUtils.lerp(camPitch,pitch,1-Math.exp(-dt*12));
- const moveInput=input.move(),strafe=moveInput.x,forward=moveInput.y,moving=!!(strafe||forward);
- if(moving){const norm=Math.max(1,Math.hypot(strafe,forward)),angle=overview?0:camYaw;
+ const moveInput=world.status==='playing'?input.move():{x:0,y:0},strafe=moveInput.x,forward=moveInput.y,moving=!!(strafe||forward);
+ if(moving){if(perchedOn){perchedOn=null;perchOffset=null;}const norm=Math.max(1,Math.hypot(strafe,forward)),angle=overview?0:camYaw;
  const x=(Math.cos(angle)*strafe-Math.sin(angle)*forward)/norm,z=(-Math.cos(angle)*forward-Math.sin(angle)*strafe)/norm;
- const speed=flying?1.22:.48,nx=THREE.MathUtils.clamp(roach.position.x+x*speed*dt,-2.92,2.92),nz=THREE.MathUtils.clamp(roach.position.z+z*speed*dt,-2.92,2.92);
- if(altitude>.43||!(Math.abs(nx-1.9)<.35&&Math.abs(nz+1.45)<.30)){roach.position.x=nx;roach.position.z=nz;}}
+ const speed=(flying?1.40:.50)*(input.sprint()?1.65:1),nx=THREE.MathUtils.clamp(roach.position.x+x*speed*dt,-2.92,2.92),nz=THREE.MathUtils.clamp(roach.position.z+z*speed*dt,-2.92,2.92);
+ const support=furnitureHeight(nx,nz);if(flying||support===0||altitude>=support-.06||(support===.775&&altitude<.15)){roach.position.x=nx;roach.position.z=nz;}}
  heading=overview&&moving?Math.atan2(-strafe,forward):camYaw;
- altitude=THREE.MathUtils.lerp(altitude,flying?.55:0,1-Math.exp(-dt*3.7));if(!flying&&altitude<.001)altitude=0;
+ let landingHeight=0;if(perchedOn&&perchOffset){const n=world.npcs.find(n=>n.profile.id===perchedOn);roach.position.x=n.x+perchOffset.x*Math.cos(n.yaw)+perchOffset.z*Math.sin(n.yaw);roach.position.z=n.z-perchOffset.x*Math.sin(n.yaw)+perchOffset.z*Math.cos(n.yaw);landingHeight=.70;}
+ else{const candidate=furnitureHeight(roach.position.x,roach.position.z);if(candidate&&altitude>candidate-.08)landingHeight=candidate;}
+ altitude=THREE.MathUtils.lerp(altitude,flying?Math.max(.88,landingHeight+.12):landingHeight,1-Math.exp(-dt*3.7));if(!flying&&altitude<.001)altitude=0;
+ if(!flying){const label=perchedOn?'停在人類身上':altitude>landingHeight+.035?'降落中':landingHeight>.10?'停在家具上':'地面模式';if(mode.textContent!==label)mode.textContent=label;}
  roach.position.y=.006+altitude+(flying?Math.sin(clock*8)*.008:0);roach.rotation.y=heading;body.rotation.x=flying?-.06:0;
  for(const {g,s,i} of legs){g.rotation.y=moving&&!flying?Math.sin(clock*22+i*Math.PI+s*Math.PI*.5)*.37:0;g.rotation.z=flying?-s*.40:(moving?Math.max(0,Math.sin(clock*22+i*Math.PI+s*Math.PI*.5))*s*.18:0);}
  for(const {a,s} of antennae)a.rotation.y=s*Math.sin(clock*4)*.09;
  for(const {a,s} of fpAntennae){a.rotation.y=s*Math.sin(clock*5+s)*.19;a.rotation.z=s*Math.sin(clock*4+s*.4)*.075;}
  for(const {wing,s} of wings){wing.rotation.y=THREE.MathUtils.lerp(wing.rotation.y,s*(flying?.80:0),1-Math.exp(-dt*10));wing.rotation.z=s*(flying?.33:0);}
- for(const {f,s} of flyWings){f.visible=flying||altitude>.03;f.rotation.y=s*.78;f.rotation.z=s*Math.sin(clock*54)*.52;}
- updateNPC(dt);shadow.position.x=ring.position.x=roach.position.x;shadow.position.z=ring.position.z=roach.position.z;shadow.material.opacity=.12;shadow.scale.setScalar(.038);ring.scale.setScalar(.048);
+ for(const {f,s} of flyWings){f.visible=flying||altitude>landingHeight+.035;f.rotation.y=s*.78;f.rotation.z=s*Math.sin(clock*54)*.52;}
+ const p=playerState();if(world.status==='playing'){
+ let remaining=dt;while(remaining>0&&world.status==='playing'){const step=Math.min(.025,remaining);updateRound(world,p,step);for(const e of world.events)if(e.type==='ScreamEvent')audioSystem.play(e,p,camYaw);remaining-=step;}
+ if(world.status!=='playing'){$('roundEnd').hidden=false;$('roundTitle').textContent=world.status==='won'?'惡作劇成功！':'被抓到了！';$('roundText').textContent=world.status==='won'?'兩個巨人同時陷入恐慌，你安全逃回巢穴。':'勇敢的人類擊中了你，再試一次！';input.clear();}
+ }
+ for(let i=0;i<models.length;i++)models[i].tick(world.npcs[i],dt);
+ updateHUD(p);shadow.position.x=ring.position.x=roach.position.x;shadow.position.z=ring.position.z=roach.position.z;shadow.material.opacity=.12;shadow.scale.setScalar(.038);ring.scale.setScalar(.048);
  roach.visible=overview;shadow.visible=overview;ring.visible=overview;viewmodel.visible=!overview;
  if(overview){camera.fov=60;camera.position.set(roach.position.x*.4,3.4,roach.position.z*.4+3.1);camera.lookAt(0,.55,0);}
  else{
@@ -221,7 +249,9 @@ let prev=performance.now();function frame(now){
  look.set(-Math.sin(camYaw)*Math.cos(camPitch),Math.sin(camPitch),-Math.cos(camYaw)*Math.cos(camPitch));camera.lookAt(eye.clone().add(look));
  }
  camera.updateProjectionMatrix();renderer.render(scene,camera);
- label(humanLabel,new THREE.Vector3(human.position.x,1.83,human.position.z));if(overview)label($('roachLabel'),roach.position.clone().add(new THREE.Vector3(0,.08,0)));else $('roachLabel').style.display='none';
+ for(const [i,m] of models.entries())label([humanLabel,humanLabelB][i],new THREE.Vector3(m.human.position.x,world.npcs[i].action==='sit'?1.35:1.83,m.human.position.z));label($('nestLabel'),new THREE.Vector3(NEST.x,.20,NEST.z));
+ const dx=NEST.x-roach.position.x,dz=NEST.z-roach.position.z;const relative=Math.atan2(-dx,-dz)-camYaw;const arrow=THREE.MathUtils.euclideanModulo(relative+Math.PI,Math.PI*2)-Math.PI;$('nestPointer').style.transform='rotate('+(-arrow)+'rad)';$('nestDist').textContent=Math.hypot(dx,dz).toFixed(1)+' m';
+ if(overview)label($('roachLabel'),roach.position.clone().add(new THREE.Vector3(0,.08,0)));else $('roachLabel').style.display='none';
  $('alt').textContent=(altitude*100).toFixed(1);$('coords').textContent=roach.position.x.toFixed(2)+', '+roach.position.z.toFixed(2);requestAnimationFrame(frame);
 }
 hint.hidden=true;root.focus();updateMode();requestAnimationFrame(frame);

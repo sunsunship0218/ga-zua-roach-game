@@ -1,0 +1,14 @@
+import assert from 'node:assert/strict';
+import {createRound,updateRound,isHidden,NEST} from '../dist/npc-ai.js';
+function simulate(w,p,seconds,change=()=>{}){for(let i=0;i<Math.round(seconds*60);i++){change(i);updateRound(w,p,1/60);}}
+let w=createRound(),p={x:0,z:.8,y:0,flying:false,flightAge:99,flightID:0};
+simulate(w,p,1.25,()=>p.z-=.5/60);
+p.flying=true;p.flightID=1;p.flightAge=0;p.y=.6;simulate(w,p,.7,()=>{p.flightAge+=1/60;});
+assert.ok(w.goalLatched);assert.equal(w.history.filter(e=>e.type==='ScreamEvent').length,2);assert.ok(w.history.some(e=>e.type==='HeardScreamEvent'&&e.source==='A'&&e.target==='B'));
+p={...p,x:NEST.x,z:NEST.z,y:0,flying:false};simulate(w,p,.2);assert.equal(w.status,'won');
+w=createRound();p={x:1.00,z:-.65,y:0,flying:false,flightAge:99,flightID:0};simulate(w,p,1);assert.equal(w.status,'lost');assert.ok(w.history.some(e=>e.type==='HitEvent'));
+w=createRound();p={x:-2.1,z:-1.45,y:.01,flying:false,flightAge:99,flightID:0};assert.ok(isHidden(p));simulate(w,p,1);assert.equal(w.status,'playing');assert.ok(w.npcs.every(n=>!n.bb.seen));
+w=createRound();p={x:-.15,z:.4,y:.4,flying:true,flightAge:0,flightID:1};w.npcs[1].yaw=Math.PI;simulate(w,p,1/60,()=>p.flightAge+=1/60);assert.ok(w.history.some(e=>e.type==='HeardScreamEvent'));p={x:0,z:1.85,y:0,flying:false,flightAge:99,flightID:1};simulate(w,p,.2);assert.ok(['Investigate','Panic'].includes(w.npcs[1].state)); 
+console.log('PASS: simultaneous panic, event propagation, win, hit/loss, hidden state, investigation');
+w=createRound();p={x:-.15,z:.40,y:0,flying:false,flightAge:99,flightID:0};simulate(w,p,.3);assert.equal(w.npcs[0].state,'React to Cockroach');p={x:-2.1,z:-1.45,y:.01,flying:false,flightAge:99,flightID:0};simulate(w,p,.3);assert.equal(w.npcs[0].state,'Search');simulate(w,p,8);assert.equal(w.npcs[0].state,'Daily Routine');
+w=createRound();p={x:0,z:.2,y:.65,flying:true,flightAge:0,flightID:1};simulate(w,p,.7,()=>p.flightAge+=1/60);assert.ok(w.goalLatched);p={x:-2.1,z:-1.45,y:.01,flying:false,flightAge:99,flightID:1};simulate(w,p,25);assert.ok(w.npcs.every(n=>n.state==='Daily Routine'&&n.bb.fear===0));assert.equal(w.status,'playing');console.log('PASS: last-seen search and recovery to routine');
