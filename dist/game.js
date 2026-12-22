@@ -1,5 +1,6 @@
 import * as THREE from './vendor/three.module.min.js';
 import {createCinematicCamera,baseFov,chooseFocus} from './cinematic-camera.js';
+import {CAMERA_PROFILES,chooseCameraMode,nextCameraMode,cameraEffects} from './camera-comfort.js';
 import {createMacroDOF} from './macro-dof.js';
 import {createFlightCinema} from './flight-cinema.js';
 import {createFlightStreaks} from './flight-streaks.js';
@@ -69,7 +70,8 @@ try{renderer=new THREE.WebGLRenderer({antialias:true});}catch(e){software=true;r
 let macroDOF=null;if(!software){try{macroDOF=createMacroDOF(renderer);}catch(e){console.warn('Macro DOF unavailable',e);}}
 const cinematic=createCinematicCamera(),flightCinema=createFlightCinema();
 let flightShot={flow:0,roll:0,pitch:0,bodyRoll:0,bodyPitch:0,surge:0};
-let cinematicEnabled=!matchMedia('(prefers-reduced-motion: reduce)').matches;
+let storedCamera=null;try{storedCamera=localStorage.getItem('roach-camera-v25');}catch{}
+let cameraMode=chooseCameraMode(storedCamera,matchMedia('(prefers-reduced-motion: reduce)').matches), cameraProfile=CAMERA_PROFILES[cameraMode];
 renderer.setPixelRatio(Math.min(devicePixelRatio,1.75));renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.2;root.append(renderer.domElement);const flightStreaks=createFlightStreaks(root);
 const ambient=new THREE.HemisphereLight(0xdfefff,0x6b6456,2.0);scene.add(ambient);
 const sun=new THREE.DirectionalLight(0xfff1dc,3.0);sun.position.set(-7,12,8);sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);Object.assign(sun.shadow.camera,{left:-13,right:13,top:13,bottom:-13,near:.2,far:32});sun.shadow.normalBias=.025;scene.add(sun);sun.shadow.camera.left=-5;sun.shadow.camera.right=5;sun.shadow.camera.top=5;sun.shadow.camera.bottom=-5;sun.shadow.camera.updateProjectionMatrix();sun.shadow.normalBias=.003;sun.shadow.bias=-.00015;
@@ -275,7 +277,7 @@ function perch(n){
  if(Math.abs(dx)+Math.abs(dz)<.001)perchOffset={x:.12,z:0};
 }
 function land(n=null){
- flying=false;gliding=false;verticalVelocity=0;velocityX=velocityZ=airSpeed=blockedFor=0;yaw=camYaw=airHeading;pitch=groundPitch;
+ flying=false;gliding=false;verticalVelocity=0;velocityX=velocityZ=airSpeed=blockedFor=0;yaw=camYaw=airHeading;pitch=cameraProfile.cinematic?groundPitch:THREE.MathUtils.clamp(pitch,-.9,1.43);
  if(n)perch(n);updateMode();
 }
 function playerState(){return {x:roach.position.x,z:roach.position.z,y:altitude,flying,flightID,flightAge,perchedOn};}
@@ -286,8 +288,15 @@ function begin(){started=true;$('startScreen').hidden=true;reset();setPaused(fal
 $('start').addEventListener('click',begin);
 $('pause').addEventListener('click',()=>{if(started&&world.status==='playing')setPaused(true);});
 $('resume').addEventListener('click',()=>setPaused(false));
-function showCinematicToggle(){$('cinematic').textContent=cinematicEnabled?'鏡頭特效：開':'鏡頭特效：關';$('cinematic').setAttribute('aria-pressed',String(cinematicEnabled));}
-$('cinematic').addEventListener('click',()=>{cinematicEnabled=!cinematicEnabled;if(!cinematicEnabled){cinematic.reset();flightCinema.reset();}showCinematicToggle();});showCinematicToggle();
+function showCinematicToggle(){
+ $('cinematic').textContent='鏡頭：'+cameraProfile.label;
+ document.body.dataset.camera=cameraMode;
+}
+$('cinematic').addEventListener('click',()=>{
+ cameraMode=nextCameraMode(cameraMode);cameraProfile=CAMERA_PROFILES[cameraMode];
+ try{localStorage.setItem('roach-camera-v25',cameraMode);}catch{}
+ cinematic.reset();flightCinema.reset();showCinematicToggle();
+});showCinematicToggle();
 $('full').addEventListener('click',async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen();}catch{}});
 if(!document.fullscreenEnabled)$('full').hidden=true;
 $('retry').addEventListener('click',begin);
@@ -300,7 +309,7 @@ function resize(){
  viewportWidth=w;viewportHeight=h;renderRatio=ratio;camera.aspect=w/h;camera.updateProjectionMatrix();
  renderer.setPixelRatio(ratio);renderer.setSize(w,h);
 }
-const input=createInputRouter({root,canvas:renderer.domElement,onFlight:flap,onView:toggleView,onReset:()=>{reset();setPaused(false);},onLook:(dx,dy,mode)=>{if(paused||overview)return;yaw-=dx*.0042;pitch=THREE.MathUtils.clamp(pitch-dy*.0042,flying?-1.35:-.9,1.43);},onMode:(mode)=>{inputMode=mode;resize();},isActive:()=>!paused&&world.status==='playing',isFlying:()=>flying});
+const input=createInputRouter({root,canvas:renderer.domElement,onFlight:flap,onView:toggleView,onReset:()=>{reset();setPaused(false);},onLook:(dx,dy,mode)=>{if(paused||overview)return;yaw-=dx*cameraProfile.lookSensitivity;pitch=THREE.MathUtils.clamp(pitch-dy*cameraProfile.lookSensitivity,flying?-1.35:-.9,1.43);},onMode:(mode)=>{inputMode=mode;resize();},isActive:()=>!paused&&world.status==='playing',isFlying:()=>flying});
 const audioForward=new THREE.Vector3(),audioUp=new THREE.Vector3();
 const target=new THREE.Vector3(),camTarget=new THREE.Vector3(),look=new THREE.Vector3(),eye=new THREE.Vector3(),offset=new THREE.Vector3(0,2.5,3.5);
 addEventListener('resize',resize);window.visualViewport?.addEventListener('resize',resize);new ResizeObserver(resize).observe(root);resize();
@@ -310,7 +319,7 @@ let prev=performance.now();function frame(now){
  const active=!paused&&world.status==='playing';
  const rawMove=active?input.move():{x:0,y:0};
  const flapping=active&&input.flightHeld;
- const lookInput=input.look();yaw+=lookInput.x*dt*1.9;
+ const lookInput=input.look();yaw+=lookInput.x*dt*cameraProfile.keyboardLook;
  if(active&&flying)yaw=steerInput(yaw,rawMove.x,dt);
  pitch=THREE.MathUtils.clamp(pitch+lookInput.y*dt*1.5,flying?-1.35:-.9,1.43);
  let verticalTarget=0;
@@ -342,7 +351,7 @@ let prev=performance.now();function frame(now){
  if(nextGlide!==gliding){gliding=nextGlide;updateMode();}
  const viewYaw=flying?airHeading:yaw;
  camYaw+=Math.atan2(Math.sin(viewYaw-camYaw),Math.cos(viewYaw-camYaw))*(1-Math.exp(-dt*18));
- const targetPitch=flying?flightViewPitch(pitch,verticalVelocity,airSpeed,altitude):pitch;
+ const targetPitch=flying&&cameraProfile.cinematic?flightViewPitch(pitch,verticalVelocity,airSpeed,altitude):pitch;
  camPitch=THREE.MathUtils.lerp(camPitch,targetPitch,1-Math.exp(-dt*10));
  bank=THREE.MathUtils.lerp(bank,flying?-rawMove.x*.075:0,1-Math.exp(-dt*7));
  const moving=Math.hypot(velocityX,velocityZ)>.025;
@@ -366,7 +375,7 @@ let prev=performance.now();function frame(now){
  roach.position.y=.006+altitude+(flying?Math.sin(clock*8)*.008:0);roach.rotation.y=heading;body.rotation.x=flying?Math.atan2(verticalVelocity,Math.max(.35,airSpeed))*.55:0;
  for(const {g,s,i} of legs){g.rotation.y=moving&&!flying?Math.sin(clock*22+i*Math.PI+s*Math.PI*.5)*.37:0;g.rotation.z=flying?-s*.40:(moving?Math.max(0,Math.sin(clock*22+i*Math.PI+s*Math.PI*.5))*s*.18:0);}
  for(const {a,s} of antennae)a.rotation.y=s*Math.sin(clock*4)*.09;
- for(const {a,s} of fpAntennae){a.rotation.y=s*Math.sin(clock*5+s)*.19;a.rotation.z=s*Math.sin(clock*4+s*.4)*.075;}
+ for(const {a,s} of fpAntennae){a.rotation.y=s*Math.sin(clock*5+s)*.19*cameraProfile.antennaMotion;a.rotation.z=s*Math.sin(clock*4+s*.4)*.075*cameraProfile.antennaMotion;}
  for(const {wing,s} of wings){wing.rotation.y=THREE.MathUtils.lerp(wing.rotation.y,s*(flying?.80:0),1-Math.exp(-dt*10));wing.rotation.z=s*(flying?.33:0);}
  for(const {f,s} of flyWings){f.visible=flying||altitude>landingHeight+.035;f.rotation.y=s*.78;f.rotation.z=s*Math.sin(clock*54)*(gliding&&!input.flightHeld?.12:.52);}
  audioSystem.wing({flying:active&&flying,gliding,flapping:active&&input.flightHeld,speed:Math.hypot(velocityX,velocityZ)});
@@ -380,34 +389,37 @@ let prev=performance.now();function frame(now){
   if(!paused)for(const contact of step.contacts){
    const position=models[i].contactPosition(contact.side);
    audioSystem.footstep(n,contact.speed,position);
-   if(cinematicEnabled&&!overview)cinematic.footstep({distance:Math.hypot(position.x-p.x,position.z-p.z),altitude:p.y,speed:contact.speed,side:contact.side});
+   if(cameraProfile.cinematic&&!overview)cinematic.footstep({distance:Math.hypot(position.x-p.x,position.z-p.z),altitude:p.y,speed:contact.speed,side:contact.side});
   }
  }
  updateHUD(p);shadow.position.x=ring.position.x=roach.position.x;shadow.position.z=ring.position.z=roach.position.z;shadow.material.opacity=.12;shadow.scale.setScalar(.038);ring.scale.setScalar(.048);
  ceilingMesh.visible=!overview;roach.visible=overview;shadow.visible=overview;ring.visible=overview;viewmodel.visible=!overview;
- flightShot=flightCinema.tick(dt,{enabled:cinematicEnabled,flying,overview:false,mobile:inputMode==='touch',yaw:camYaw,vx:velocityX,vz:velocityZ,vy:verticalVelocity});
+ flightShot=flightCinema.tick(dt,{enabled:true,flying,overview:false,mobile:inputMode==='touch',yaw:camYaw,vx:velocityX,vz:velocityZ,vy:verticalVelocity});
  // Apply visual attitude to the actual roach model in the overview as well.
- body.rotation.z=cinematicEnabled?flightShot.roll:0;if(flying&&cinematicEnabled)body.rotation.x+=flightShot.pitch*.75;
+ body.rotation.z=flightShot.roll;if(flying)body.rotation.x+=flightShot.pitch*.75;
  if(overview){camera.fov=baseFov(camera.aspect,true);camera.userData.macroLens={blur:0,focus:2};camera.position.set(roach.position.x*.4,3.4,roach.position.z*.4+3.1);camera.lookAt(0,.55,0);}
  else{
- eye.set(roach.position.x-.018*Math.sin(camYaw),roach.position.y+.007+(moving&&!flying?Math.sin(clock*23)*.00065:0),roach.position.z-.018*Math.cos(camYaw));camera.position.copy(eye);
+ const eyeHeight=altitude+.013+(cameraProfile.cinematic?((flying?Math.sin(clock*8)*.008:0)+(moving&&!flying?Math.sin(clock*23)*.00065:0)):0);
+ eye.set(roach.position.x-.018*Math.sin(camYaw),eyeHeight,roach.position.z-.018*Math.cos(camYaw));camera.position.copy(eye);
  look.set(-Math.sin(camYaw)*Math.cos(camPitch),Math.sin(camPitch),-Math.cos(camYaw)*Math.cos(camPitch));
  const focusPoints=[];for(const m of models){const head=m.voicePosition();focusPoints.push(head,{x:head.x,y:head.y-.47,z:head.z},{x:head.x,y:.18,z:head.z});}
  const focusTarget=chooseFocus(eye,look,focusPoints,altitude);
- const lens=cinematic.tick(dt,{enabled:cinematicEnabled,overview:false,mobile:inputMode==='touch',flying,speed:Math.hypot(velocityX,velocityZ),vertical:verticalVelocity,flightAge,focusTarget});
- camera.userData.macroLens=lens;camera.fov=baseFov(camera.aspect)+lens.fov+flightShot.surge*(inputMode==='touch'?1.2:2.0);
+ const lens=cinematic.tick(dt,{enabled:cameraProfile.cinematic,overview:false,mobile:inputMode==='touch',flying,speed:Math.hypot(velocityX,velocityZ),vertical:verticalVelocity,flightAge,focusTarget});
+ const effect=cameraEffects(cameraProfile,flightShot,lens);
+ camera.userData.macroLens={focus:lens.focus,blur:effect.blur};
+ camera.fov=baseFov(camera.aspect)+effect.fov+(cameraProfile.cinematic?flightShot.surge*(inputMode==='touch'?1.2:2.0):0);
  // A clipped vertical impulse never pushes the physical camera through the floor.
- camera.position.y=Math.max(.007,camera.position.y+lens.shakeY);
+ camera.position.y=Math.max(.007,camera.position.y+effect.shakeY);
  camera.lookAt(camera.position.clone().add(look));
- camera.rotateX(lens.shakePitch+flightShot.pitch);camera.rotateZ((cinematicEnabled?flightShot.roll:(flying?bank:0))+lens.shakeRoll);
+ camera.rotateX(effect.pitch);camera.rotateZ(effect.roll);
  }
  // Reframe the physical first-person head on narrow screens so it doesn't cover the control area.
- const narrow=THREE.MathUtils.clamp((.90-camera.aspect)/.45,0,1);viewmodel.position.set(0,-.018*narrow,-.012*narrow);viewmodel.rotation.set(flightShot.bodyPitch,0,flightShot.bodyRoll);
+ const narrow=THREE.MathUtils.clamp((.90-camera.aspect)/.45,0,1);viewmodel.position.set(0,-.018*narrow,-.012*narrow);viewmodel.rotation.set(flightShot.bodyPitch*cameraProfile.headMotion,0,flightShot.bodyRoll*cameraProfile.headMotion);
  camera.updateMatrixWorld();
  camera.getWorldDirection(audioForward);audioUp.set(0,1,0).applyQuaternion(camera.quaternion);
  audioSystem.spatialFrame(camera.position,audioForward,audioUp,models.map((m,i)=>[world.npcs[i].profile.id,m.voicePosition()]),!paused&&world.status==='playing');
  camera.updateProjectionMatrix();renderView();
- flightStreaks.draw(overview||!cinematicEnabled?0:flightShot.flow,clock,flightShot.roll,inputMode==='touch');
+ flightStreaks.draw(overview||!cameraProfile.cinematic?0:flightShot.flow,clock,flightShot.roll,inputMode==='touch');
  if(world.goalLatched){
  label(nestLabel,new THREE.Vector3(NEST.x,.20,NEST.z));
  const dx=NEST.x-roach.position.x,dz=NEST.z-roach.position.z;const relative=Math.atan2(-dx,-dz)-camYaw;const arrow=THREE.MathUtils.euclideanModulo(relative+Math.PI,Math.PI*2)-Math.PI;$('nestPointer').style.transform='rotate('+(-arrow)+'rad)';putText($('nestDist'),Math.hypot(dx,dz).toFixed(1)+' m');
