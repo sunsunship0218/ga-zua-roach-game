@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {moveHorizontal,blocked,verticalBounds,BODY_HEIGHT} from '../dist/collision.js';
-import {skyAltitude,TAKEOFF_VELOCITY} from '../dist/sky-flight.js';
+import {skyAltitude} from '../dist/sky-flight.js';
+import {TAKEOFF_VERTICAL as TAKEOFF_VELOCITY} from '../dist/air-flight.js';
 const checked=(x,z,y,dx,dz)=>{const p=moveHorizontal(x,z,y,dx,dz);assert.ok(!blocked(p.x,p.z,y));return p;};
 let p=checked(1.9,-.9,0,0,-.8);
 assert.ok(p.z> -1.15,'ground movement cannot pass into box');

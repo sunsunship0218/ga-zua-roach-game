@@ -3,8 +3,9 @@ import {createCinematicCamera,baseFov,chooseFocus} from './cinematic-camera.js';
 import {createMacroDOF} from './macro-dof.js';
 import {createFlightCinema} from './flight-cinema.js';
 import {createFlightStreaks} from './flight-streaks.js';
-import {createInputRouter,applyFlightYaw} from './input.js';
-import {autoGlide,skyMove,skyAltitude,smoothMotion,skyCameraPitch,TAKEOFF_VELOCITY} from './sky-flight.js';
+import {createInputRouter} from './input.js';
+import {groundMove,skyAltitude,smoothMotion} from './sky-flight.js';
+import {TAKEOFF_SPEED,TAKEOFF_VERTICAL,steerInput,advanceAirMotion,flightViewPitch,wingState} from './air-flight.js';
 import {moveHorizontal,verticalBounds,ROOM_HEIGHT,ROOM_FLIGHT_TOP} from './collision.js';
 import {createRound,updateRound,isHidden,isNest,NEST} from './npc-ai.js';
 import {createScreamAudio} from './scream-audio.js';
@@ -254,14 +255,18 @@ function renderView(){
  finally{camera.layers.set(0);scene.background=background;renderer.autoClear=autoClear;renderer.shadowMap.autoUpdate=shadowUpdate;}
 }
 let flying=false,gliding=false,altitude=0,verticalVelocity=0,velocityX=0,velocityZ=0,bank=0,groundPitch=.42,heading=0,clock=0,yaw=0,pitch=.42,camYaw=0,camPitch=.42,overview=false,flightID=0,flightAge=99,perchedOn=null,perchOffset=null;
+let airHeading=0,airSpeed=0,blockedFor=0;
 let started=false,paused=true;
-function updateMode(){document.body.dataset.flight=flying?(gliding?'glide':'hover'):'ground';}
+function updateMode(){document.body.dataset.flight=flying?(gliding?'glide':'powered'):'ground';}
 function flap(){
  if(paused||world.status!=='playing')return;
  if(!flying){
-  flying=true;gliding=false;verticalVelocity=TAKEOFF_VELOCITY;groundPitch=pitch;pitch=Math.min(pitch,.06);
+  flying=true;gliding=false;verticalVelocity=TAKEOFF_VERTICAL;groundPitch=pitch;pitch=Math.min(pitch,.18);
+  // Diagonal launch: carry ground speed forward; never lift in place.
+  airHeading=camYaw;airSpeed=Math.max(TAKEOFF_SPEED,Math.hypot(velocityX,velocityZ));blockedFor=0;
+  velocityX=-Math.sin(airHeading)*airSpeed;velocityZ=-Math.cos(airHeading)*airSpeed;
   flightID++;flightAge=0;perchedOn=null;perchOffset=null;updateMode();
- }else{verticalVelocity=Math.max(verticalVelocity,gliding?.70:1.02);}
+ } // Wing hold now produces continuous lift/forward thrust, not a vertical jump impulse.
 }
 function perch(n){
  const dx=roach.position.x-n.x,dz=roach.position.z-n.z,len=Math.hypot(dx,dz)||1,scale=Math.max(.12,len)/len;
@@ -270,12 +275,12 @@ function perch(n){
  if(Math.abs(dx)+Math.abs(dz)<.001)perchOffset={x:.12,z:0};
 }
 function land(n=null){
- flying=false;gliding=false;verticalVelocity=0;velocityX=velocityZ=0;pitch=groundPitch;
+ flying=false;gliding=false;verticalVelocity=0;velocityX=velocityZ=airSpeed=blockedFor=0;yaw=camYaw=airHeading;pitch=groundPitch;
  if(n)perch(n);updateMode();
 }
 function playerState(){return {x:roach.position.x,z:roach.position.z,y:altitude,flying,flightID,flightAge,perchedOn};}
 function toggleView(){overview=!overview;cinematic.reset();flightCinema.reset();$('view').textContent=overview?'蟑螂視角':'俯視視角';if(!paused)root.focus();}
-function reset(){audioSystem.stop();cinematic.reset();flightCinema.reset();roach.position.set(0,.006,.80);flying=gliding=false;altitude=verticalVelocity=velocityX=velocityZ=bank=heading=yaw=camYaw=0;pitch=camPitch=groundPitch=.42;flightID=0;flightAge=99;perchedOn=null;perchOffset=null;resetNPC();updateMode();}
+function reset(){audioSystem.stop();cinematic.reset();flightCinema.reset();roach.position.set(0,.006,.80);flying=gliding=false;altitude=verticalVelocity=velocityX=velocityZ=bank=heading=yaw=camYaw=airHeading=airSpeed=blockedFor=0;pitch=camPitch=groundPitch=.42;flightID=0;flightAge=99;perchedOn=null;perchOffset=null;resetNPC();updateMode();}
 function setPaused(value){paused=value;if(value)audioSystem.stop();document.body.dataset.paused=String(value);$('pauseScreen').hidden=!value||!started||world.status!=='playing';input.clear();if(!paused)root.focus();}
 function begin(){started=true;$('startScreen').hidden=true;reset();setPaused(false);}
 $('start').addEventListener('click',begin);
@@ -304,29 +309,44 @@ let prev=performance.now();function frame(now){
  const dt=paused?0:Math.max(0,Math.min((now-prev)/1000,.15));prev=now;clock+=dt;flightAge+=dt;
  const active=!paused&&world.status==='playing';
  const rawMove=active?input.move():{x:0,y:0};
- const forwardSpeed=-Math.sin(camYaw)*velocityX-Math.cos(camYaw)*velocityZ;
- const nextGlide=autoGlide({flying,gliding,altitude,forwardSpeed,move:rawMove});
- if(nextGlide!==gliding){gliding=nextGlide;updateMode();}
- const moveInput=skyMove(rawMove,flying,gliding,active&&input.flightHeld,active&&input.sprint(),pitch);
- const lookInput=input.look();yaw=applyFlightYaw(yaw+lookInput.x*dt*1.9,active?moveInput.yaw:0,dt);
+ const flapping=active&&input.flightHeld;
+ const lookInput=input.look();yaw+=lookInput.x*dt*1.9;
+ if(active&&flying)yaw=steerInput(yaw,rawMove.x,dt);
  pitch=THREE.MathUtils.clamp(pitch+lookInput.y*dt*1.5,flying?-1.35:-.9,1.43);
- camYaw+=Math.atan2(Math.sin(yaw-camYaw),Math.cos(yaw-camYaw))*(1-Math.exp(-dt*18));
- const targetPitch=flying?skyCameraPitch(pitch,altitude,gliding,moveInput.vertical):pitch;
- camPitch=THREE.MathUtils.lerp(camPitch,targetPitch,1-Math.exp(-dt*10));
- bank=THREE.MathUtils.lerp(bank,gliding?-rawMove.x*.075:0,1-Math.exp(-dt*7));
+ let verticalTarget=0;
  if(active&&dt>0){
-  const vel=smoothMotion(velocityX,velocityZ,moveInput,overview?0:camYaw,dt);velocityX=vel.x;velocityZ=vel.z;
+  if(flying){
+   const air=advanceAirMotion({heading:airHeading,speed:airSpeed,desiredYaw:yaw,throttle:rawMove.y,pitch,flapping,blocked:blockedFor>.085},dt);
+   airHeading=air.heading;airSpeed=air.speed;velocityX=air.x;velocityZ=air.z;verticalTarget=air.vertical;
+  }else{
+   const vel=smoothMotion(velocityX,velocityZ,groundMove(rawMove,input.sprint()),overview?0:camYaw,dt);velocityX=vel.x;velocityZ=vel.z;
+  }
   if(Math.hypot(velocityX,velocityZ)>.025){
    if(perchedOn){perchedOn=null;perchOffset=null;}
-   const next=moveHorizontal(roach.position.x,roach.position.z,altitude,velocityX*dt,velocityZ*dt);
-   // Blocked axes lose their velocity instead of storing momentum against furniture.
-   if(Math.abs(next.x-roach.position.x)<Math.abs(velocityX*dt)*.1)velocityX=0;
-   if(Math.abs(next.z-roach.position.z)<Math.abs(velocityZ*dt)*.1)velocityZ=0;
+   const x0=roach.position.x,z0=roach.position.z,requested=Math.hypot(velocityX,velocityZ)*dt;
+   const next=moveHorizontal(x0,z0,altitude,velocityX*dt,velocityZ*dt);
+   // Measure actual displacement after collision, not requested thrust.
+   const dx=next.x-x0,dz=next.z-z0,covered=Math.hypot(dx,dz);
+   if(flying){
+    velocityX=dx/dt;velocityZ=dz/dt;airSpeed=covered/dt;
+    blockedFor=covered<requested*.40?blockedFor+dt:Math.max(0,blockedFor-dt*3);
+    if(blockedFor>.085)verticalTarget=Math.min(verticalTarget,-.46);
+   }else{
+    if(Math.abs(dx)<Math.abs(velocityX*dt)*.1)velocityX=0;
+    if(Math.abs(dz)<Math.abs(velocityZ*dt)*.1)velocityZ=0;
+   }
    roach.position.x=next.x;roach.position.z=next.z;
   }
  }
+ const nextGlide=wingState({flying,gliding,altitude,speed:airSpeed,flapping});
+ if(nextGlide!==gliding){gliding=nextGlide;updateMode();}
+ const viewYaw=flying?airHeading:yaw;
+ camYaw+=Math.atan2(Math.sin(viewYaw-camYaw),Math.cos(viewYaw-camYaw))*(1-Math.exp(-dt*18));
+ const targetPitch=flying?flightViewPitch(pitch,verticalVelocity,airSpeed,altitude):pitch;
+ camPitch=THREE.MathUtils.lerp(camPitch,targetPitch,1-Math.exp(-dt*10));
+ bank=THREE.MathUtils.lerp(bank,flying?-rawMove.x*.075:0,1-Math.exp(-dt*7));
  const moving=Math.hypot(velocityX,velocityZ)>.025;
- heading=overview&&moving?Math.atan2(-velocityX,-velocityZ):camYaw;
+ heading=flying?airHeading:overview&&moving?Math.atan2(-velocityX,-velocityZ):camYaw;
  let landingHeight=0,ceiling=ROOM_FLIGHT_TOP,candidate=null;
  if(perchedOn&&perchOffset){
   const n=world.npcs.find(n=>n.profile.id===perchedOn);
@@ -339,11 +359,11 @@ let prev=performance.now();function frame(now){
   }
  }
  if(flying&&active){
-  const next=skyAltitude(altitude,verticalVelocity,moveInput.vertical,dt,landingHeight,ceiling);
+  const next=skyAltitude(altitude,verticalVelocity,verticalTarget,dt,landingHeight,ceiling);
   altitude=next.height;verticalVelocity=next.velocity;
   if(next.landed)land(candidate);
  }else if(!flying){altitude=THREE.MathUtils.lerp(altitude,landingHeight,1-Math.exp(-dt*7));if(Math.abs(altitude-landingHeight)<.001)altitude=landingHeight;}
- roach.position.y=.006+altitude+(flying?Math.sin(clock*8)*.008:0);roach.rotation.y=heading;body.rotation.x=flying?(gliding?-.17:-.04):0;
+ roach.position.y=.006+altitude+(flying?Math.sin(clock*8)*.008:0);roach.rotation.y=heading;body.rotation.x=flying?Math.atan2(verticalVelocity,Math.max(.35,airSpeed))*.55:0;
  for(const {g,s,i} of legs){g.rotation.y=moving&&!flying?Math.sin(clock*22+i*Math.PI+s*Math.PI*.5)*.37:0;g.rotation.z=flying?-s*.40:(moving?Math.max(0,Math.sin(clock*22+i*Math.PI+s*Math.PI*.5))*s*.18:0);}
  for(const {a,s} of antennae)a.rotation.y=s*Math.sin(clock*4)*.09;
  for(const {a,s} of fpAntennae){a.rotation.y=s*Math.sin(clock*5+s)*.19;a.rotation.z=s*Math.sin(clock*4+s*.4)*.075;}
@@ -379,7 +399,7 @@ let prev=performance.now();function frame(now){
  // A clipped vertical impulse never pushes the physical camera through the floor.
  camera.position.y=Math.max(.007,camera.position.y+lens.shakeY);
  camera.lookAt(camera.position.clone().add(look));
- camera.rotateX(lens.shakePitch+flightShot.pitch);camera.rotateZ((cinematicEnabled?flightShot.roll:(gliding?bank:0))+lens.shakeRoll);
+ camera.rotateX(lens.shakePitch+flightShot.pitch);camera.rotateZ((cinematicEnabled?flightShot.roll:(flying?bank:0))+lens.shakeRoll);
  }
  // Reframe the physical first-person head on narrow screens so it doesn't cover the control area.
  const narrow=THREE.MathUtils.clamp((.90-camera.aspect)/.45,0,1);viewmodel.position.set(0,-.018*narrow,-.012*narrow);viewmodel.rotation.set(flightShot.bodyPitch,0,flightShot.bodyRoll);
