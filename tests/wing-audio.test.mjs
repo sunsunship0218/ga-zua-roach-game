@@ -4,6 +4,9 @@ const flap={flying:true,gliding:false,flapping:true},glide={flying:true,gliding:
 assert.ok(wingMix(flap).buzz>wingMix(glide).buzz);
 assert.ok(wingMix(flap).flutter>wingMix({...flap,flapping:false}).flutter);
 assert.equal(wingMix({flying:false}).buzz,0);
+assert.equal(wingMix(flap).buzz/wingMix(glide).buzz,2);
+assert.equal(wingMix(flap).flutter/wingMix(glide).flutter,2);
+assert.ok(wingMix(flap).rate-wingMix(glide).rate<.03);
 let starts=0,stops=0;
 const param=()=>({value:0,setTargetAtTime(){},cancelScheduledValues(){}});
 const ctx={currentTime:1,destination:{},createGain(){return{gain:param(),connect(){}}},createBufferSource(){return{connect(){},playbackRate:param(),start(){starts++},stop(){stops++}}}};

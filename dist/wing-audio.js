@@ -3,8 +3,10 @@
 export const WING_PATHS={wingBuzz:'./assets/wing-buzz.wav',wingFlutter:'./assets/wing-flutter.wav'};
 export function wingMix({flying,gliding,flapping,speed=0}){
  if(!flying)return {buzz:0,flutter:0,rate:1};
- if(gliding&&!flapping)return {buzz:.055,flutter:.035,rate:.85+Math.min(speed,2)*.03};
- return {buzz:flapping?.20:.13,flutter:flapping?.23:.11,rate:flapping?1.09:.96};
+ // Keep the quieter late-preview timbre in every flying state. Change
+ // overall level with thrust rather than shifting to the heavier mix.
+ if(gliding&&!flapping)return {buzz:.055,flutter:.035,rate:.90};
+ return {buzz:flapping?.11:.083,flutter:flapping?.070:.053,rate:flapping?.92:.90};
 }
 export function createWingMixer(){
  let sources=null;
