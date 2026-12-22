@@ -8,3 +8,8 @@ Human scream: Klangkobold — Panic-stricken screaming #1, CC0 1.0 Universal.
 https://freesound.org/people/Klangkobold/sounds/547961/
 Public HQ preview, normalized to modest volume; playback rates differ by NPC.
 Additional animations: Walk_Loop, Sitting_Idle_Loop, Hit_Chest, Punch_Jab (Quaternius UAL, CC0).
+
+Taiwan Mandarin NPC dialogue: newly synthesized clips using PrimeTTS v2.1 (Luigi/PrimeTTS, Apache-2.0), via PrismVoice-TW ONNX distribution (Apache-2.0). No model or player data is bundled; clips are pre-rendered.
+https://huggingface.co/Luigi/PrimeTTS
+https://huggingface.co/PrismLive/PrismVoice-TW
+https://www.apache.org/licenses/LICENSE-2.0

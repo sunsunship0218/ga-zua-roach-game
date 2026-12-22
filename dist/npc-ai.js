@@ -1,3 +1,4 @@
+import {nextNpcVoice} from './npc-voices.js';
 // Shared Behavior Tree + per-NPC Blackboard. Units: meters, seconds, fear 0..100.
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const dist=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
@@ -11,7 +12,7 @@ export const NPC_PROFILES=[
 ];
 export function createRound(){return {status:'playing',time:0,goalLatched:false,npcs:NPC_PROFILES.map(profile=>({
  profile,x:profile.start.x,z:profile.start.z,yaw:0,state:'Daily Routine',action:'wait',speed:0,
- bb:{fear:0,seen:false,lastSeen:null,lastSeenAt:-100,heard:null,heardUntil:0,lastFlight:-1,panicUntil:0,attackAt:0,attackReady:0,patrolIndex:0,waitUntil:3.5,searchArrivedAt:0},animTime:0
+ bb:{fear:0,seen:false,lastSeen:null,lastSeenAt:-100,heard:null,heardUntil:0,lastFlight:-1,panicUntil:0,attackAt:0,attackReady:0,patrolIndex:0,waitUntil:3.5,searchArrivedAt:0,nextVoiceAt:0,recentVoices:[]},animTime:0
  })),events:[],history:[],seq:0};}
 export function isNest(p){return dist(p,NEST)<NEST.r&&p.y<.07;}
 export function isHidden(p){return !p.flying&&(isNest(p)||(p.y<.12&&p.x>-2.69&&p.x<-1.51&&p.z>-1.79&&p.z<-1.11));}
@@ -35,7 +36,7 @@ function navigate(world,n,target,speed,dt,away=false){
 function emit(world,type,payload){const e={type,id:++world.seq,time:world.time,...payload};world.events.push(e);world.history.unshift(e);world.history=world.history.slice(0,10);return e;}
 function change(n,state,action){n.state=state;n.action=action;}
 function panic(world,n,p,dt){const bb=n.bb;
- if(n.state!=='Panic'){bb.panicUntil=world.time+7.5;bb.attackAt=0;emit(world,'ScreamEvent',{source:n.profile.id,x:n.x,z:n.z,radius:3.5,intensity:1});}
+ if(n.state!=='Panic'){bb.panicUntil=world.time+7.5;bb.attackAt=0;bb.nextVoiceAt=world.time+(n.profile.id==='A'?1.45:1.75);emit(world,'ScreamEvent',{source:n.profile.id,x:n.x,z:n.z,radius:3.5,intensity:1});}
  change(n,'Panic','flee');const target=bb.lastSeen||bb.heard||p;
  if(dist(n,p)>1.8&&!bb.seen){n.action='panicWait';turn(n,angle(n,p),dt*.5);}else navigate(world,n,target,n.profile.run,dt,true);
 }
@@ -69,6 +70,8 @@ export function updateRound(world,p,dt){
   bb.fear=clamp(bb.fear,0,100);
  }
  for(const n of world.npcs){const selected=PRIORITY_SELECTOR.find(node=>node.condition(world,n,p));selected.tick(world,n,p,dt);}
+ // A sustained reaction may emit additional voice lines. These do not feed fear back into the BT.
+ for(const n of world.npcs){const voice=nextNpcVoice(n,p,world.time);if(voice)emit(world,'VoiceEvent',{source:n.profile.id,x:n.x,z:n.z,...voice});}
  // Deliver each scream event independently of sound playback. One event per panic entry.
  for(const e of [...world.events])if(e.type==='ScreamEvent'){
   for(const n of world.npcs)if(n.profile.id!==e.source&&dist(n,e)<=Math.min(n.profile.hearing,e.radius)){

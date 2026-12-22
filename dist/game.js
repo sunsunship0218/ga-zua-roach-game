@@ -227,8 +227,8 @@ function updateMode(){mobileFlight.classList.toggle('active',flying);mobileFligh
 function toggleFlight(){if(paused||world.status!=='playing')return;if(!flying){flying=true;desiredHeight=takeoffTarget(altitude);groundPitch=pitch;pitch=Math.min(pitch,.06);flightID++;flightAge=0;perchedOn=null;perchOffset=null;}else{flying=false;if(input.mode==='desktop')pitch=groundPitch;const n=world.npcs.find(n=>Math.hypot(n.x-roach.position.x,n.z-roach.position.z)<.20);if(n&&altitude>.35){perchedOn=n.profile.id;const dx=roach.position.x-n.x,dz=roach.position.z-n.z,len=Math.hypot(dx,dz)||1,scale=Math.max(.12,len)/len;perchOffset={x:(dx*Math.cos(n.yaw)-dz*Math.sin(n.yaw))*scale,z:(dx*Math.sin(n.yaw)+dz*Math.cos(n.yaw))*scale};if(Math.abs(dx)+Math.abs(dz)<.001)perchOffset={x:.12,z:0};}}updateMode();}
 function playerState(){return {x:roach.position.x,z:roach.position.z,y:altitude,flying,flightID,flightAge,perchedOn};}
 function toggleView(){overview=!overview;$('view').textContent=overview?'蟑螂視角':'俯視視角';if(!paused)root.focus();}
-function reset(){roach.position.set(0,.006,.80);flying=false;desiredHeight=altitude=heading=yaw=camYaw=0;pitch=camPitch=groundPitch=.42;flightID=0;flightAge=99;perchedOn=null;perchOffset=null;resetNPC();updateMode();}
-function setPaused(value){paused=value;document.body.dataset.paused=String(value);$('pauseScreen').hidden=!value||!started||world.status!=='playing';input.clear();if(!paused)root.focus();}
+function reset(){audioSystem.stop();roach.position.set(0,.006,.80);flying=false;desiredHeight=altitude=heading=yaw=camYaw=0;pitch=camPitch=groundPitch=.42;flightID=0;flightAge=99;perchedOn=null;perchOffset=null;resetNPC();updateMode();}
+function setPaused(value){paused=value;if(value)audioSystem.stop();document.body.dataset.paused=String(value);$('pauseScreen').hidden=!value||!started||world.status!=='playing';input.clear();if(!paused)root.focus();}
 function begin(){started=true;$('startScreen').hidden=true;reset();setPaused(false);}
 $('start').addEventListener('click',begin);
 $('pause').addEventListener('click',()=>{if(started&&world.status==='playing')setPaused(true);});
@@ -278,7 +278,7 @@ let prev=performance.now();function frame(now){
  for(const {wing,s} of wings){wing.rotation.y=THREE.MathUtils.lerp(wing.rotation.y,s*(flying?.80:0),1-Math.exp(-dt*10));wing.rotation.z=s*(flying?.33:0);}
  for(const {f,s} of flyWings){f.visible=flying||altitude>landingHeight+.035;f.rotation.y=s*.78;f.rotation.z=s*Math.sin(clock*54)*.52;}
  const p=playerState();if(!paused&&world.status==='playing'){
- let remaining=dt;while(remaining>0&&world.status==='playing'){const step=Math.min(.025,remaining);updateRound(world,p,step);for(const e of world.events)if(e.type==='ScreamEvent')audioSystem.play(e,p,camYaw);remaining-=step;}
+ let remaining=dt;while(remaining>0&&world.status==='playing'){const step=Math.min(.025,remaining);updateRound(world,p,step);for(const e of world.events)if(e.type==='ScreamEvent'||e.type==='VoiceEvent')audioSystem.play(e,p,camYaw);remaining-=step;}
  if(world.status!=='playing'){$('roundEnd').hidden=false;$('roundTitle').textContent=world.status==='won'?'成功！':'被抓到了！';$('roundText').textContent=world.status==='won'?'安全逃回巢穴':'挑戰失敗';setPaused(true);}
  }
  for(let i=0;i<models.length;i++)models[i].tick(world.npcs[i],dt);
