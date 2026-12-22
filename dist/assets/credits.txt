@@ -9,7 +9,17 @@ https://freesound.org/people/Klangkobold/sounds/547961/
 Public HQ preview, normalized to modest volume; playback rates differ by NPC.
 Additional animations: Walk_Loop, Sitting_Idle_Loop, Hit_Chest, Punch_Jab (Quaternius UAL, CC0).
 
-Taiwan Mandarin NPC dialogue: newly synthesized clips using PrimeTTS v2.1 (Luigi/PrimeTTS, Apache-2.0), via PrismVoice-TW ONNX distribution (Apache-2.0). No model or player data is bundled; clips are pre-rendered.
-https://huggingface.co/Luigi/PrimeTTS
-https://huggingface.co/PrismLive/PrismVoice-TW
-https://www.apache.org/licenses/LICENSE-2.0
+
+NPC human recordings (CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/).
+Reitanna — gasp HOH! (242606), surprised oh! (242677), big scream, big gasp (343879), scared and then scream (344015), screamy scream (343915), GET OOOOOFF!!! (343965), what the hell (232471).
+https://freesound.org/people/Reitanna/
+Klangkobold — Panic-stricken screaming #2 (547964), https://freesound.org/people/Klangkobold/sounds/547964/
+Sadiquecat — Fear - Gasp2 (801378), https://freesound.org/people/Sadiquecat/sounds/801378/
+Drkvixn91 — Whimper_Gasp_1_Male (318077), https://freesound.org/people/Drkvixn91/sounds/318077/
+jackieAZ — Oh Shit (395828), https://freesound.org/people/jackieAZ/sounds/395828/
+SCICOFILMS.com — Oh Fuck (440011), https://freesound.org/people/SCICOFILMS.com/sounds/440011/
+Arturelmas314ola — no no no no (539221), https://freesound.org/people/Arturelmas314ola/sounds/539221/
+Taiwan Mandarin phrases: volunteer-recorded Common Voice 25 zh-TW (CC0), Taiwan-accent-filtered edition, selected short phrases adapted as game reactions, not a dataset redistribution. Scripted genuine human recordings, not captured fear or voice cloning. No speaker identities or demographics included.
+https://huggingface.co/datasets/JacobLinCool/common_voice_25_zh-TW_taiwan_accent
+https://huggingface.co/datasets/OpenFormosa/common_voice_25_zh-TW
+All game clips trimmed, mono converted and level-matched; two running reactions incorporate separately licensed real gasps. No simulated speech remains.

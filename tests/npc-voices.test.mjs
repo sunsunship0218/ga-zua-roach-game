@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {existsSync} from 'node:fs';
 import {createRound,updateRound} from '../dist/npc-ai.js';
 import {NPC_VOICE_CLIPS,voicePool,nextNpcVoice} from '../dist/npc-voices.js';
-for(const clip of Object.keys(NPC_VOICE_CLIPS))assert.ok(existsSync(new URL('../dist/assets/voices/'+clip+'.mp3',import.meta.url)));
+for(const clip of Object.keys(NPC_VOICE_CLIPS))assert.ok(existsSync(new URL('../dist/assets/voices-real/'+clip+'.mp3',import.meta.url)));
 const w=createRound();let p={x:-.15,z:.1,y:1.4,flying:true,flightID:1,flightAge:0};
 const events=[];
 for(let i=0;i<60*14;i++){
@@ -28,7 +28,7 @@ for(const n of createRound().npcs){
  n.state='Panic';n.bb.fear=95;n.bb.seen=true;
  assert.equal(voicePool(n,{x:n.x,z:n.z,y:1.5,flying:true},1),'high');
  const first=nextNpcVoice(n,{x:n.x,z:n.z,y:1.5,flying:true},1,()=>0);
- assert.equal(first.clip,n.profile.id==='A'?'a_fuck':'b_fuck');
+ assert.equal(first.clip,n.profile.id==='A'?'a_scream2':'b_ohshit');
  const second=nextNpcVoice(n,{x:n.x,z:n.z,y:1.5,flying:true},4,()=>0);
  assert.notEqual(second.clip,first.clip);
 }

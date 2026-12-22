@@ -1,15 +1,24 @@
 // Dialogue is a separate gameplay event, not an additional fear stimulus.
+// Human recordings; Taiwanese Mandarin clips are mixed with real startled voices.
 export const NPC_VOICE_CLIPS=Object.freeze({
- a_spot:'欸！有蟑螂！',a_no:'不要過來啦！',a_fly:'靠腰！牠會飛！',
- a_help:'救命啊！',a_fuck:'幹幹幹幹幹！',a_away:'快把牠弄走！',a_gross:'好噁喔！',
- b_where:'欸？在哪裡？',b_swat:'我來打牠！',b_fly:'等等，牠會飛喔！',
- b_run:'靠北！不要飛過來！',b_fuck:'幹！離我遠一點！',b_help:'快打牠啦！',b_gross:'太噁了啦！'
+ a_entry:'驚嚇尖叫',a_gasp:'倒抽一口氣',a_shriek:'短尖叫',a_scream2:'驚慌尖叫',
+ a_what:'What the hell?',a_getoff:'Get off!',a_heavens:'天啊！',
+ a_run:'快跑！',a_panic:'怎麼辦？',a_scared:'你真的嚇到我了',a_shocked:'就真的嚇到了',
+ b_gasp:'短促吸氣',b_gasp2:'驚慌吸氣',b_scream2:'驚慌尖叫',b_ohshit:'Oh shit!',
+ b_ohfuck:'Oh fuck!',b_no:'No no no no!',b_wrong:'不太對啊！',b_run:'快跑！',
+ b_panic:'怎麼辦？',b_please:'是要不要放過我啊',b_brave:'你不要逼我解除封印',
+ b_meme:'嚇到我吃手手',b_damn:'可惡',b_investigate:'先不要去那裡'
 });
 const pools={
- A:{spot:['a_spot','a_gross'],alert:['a_no','a_away','a_gross'],fly:['a_fly','a_no','a_away'],
-    panic:['a_no','a_help','a_away','a_gross'],high:['a_fuck','a_fly','a_help','a_no']},
- B:{spot:['b_swat','b_gross','b_where'],alert:['b_swat','b_help','b_gross'],fly:['b_fly','b_help','b_run'],
-    panic:['b_run','b_help','b_gross','b_fuck'],high:['b_fuck','b_run','b_fly','b_help'],investigate:['b_where']}
+ A:{spot:['a_gasp','a_heavens','a_scared'],alert:['a_panic','a_scared','a_what','a_shocked'],
+    fly:['a_heavens','a_run','a_shriek','a_panic'],
+    panic:['a_panic','a_run','a_scared','a_shocked','a_heavens','a_shriek'],
+    high:['a_scream2','a_run','a_heavens','a_panic','a_getoff','a_shriek']},
+ B:{spot:['b_wrong','b_damn','b_gasp','b_investigate'],alert:['b_damn','b_brave','b_wrong'],
+    fly:['b_wrong','b_ohshit','b_gasp2','b_run'],
+    panic:['b_please','b_panic','b_meme','b_run','b_no','b_scream2'],
+    high:['b_ohshit','b_please','b_run','b_scream2','b_no','b_ohfuck','b_panic','b_meme'],
+    investigate:['b_investigate','b_wrong']}
 };
 export function voicePool(n,p,now){
  const bb=n.bb,d=Math.hypot(n.x-p.x,n.z-p.z);

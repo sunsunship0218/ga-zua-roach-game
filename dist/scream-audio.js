@@ -3,7 +3,7 @@ import {NPC_VOICE_CLIPS} from './npc-voices.js';
 export function createScreamAudio(button){
  let ctx=null,muted=false,epoch=0;
  const buffers=new Map(),decoding=new Map(),active=new Map();
- const paths={scream:'./assets/scream.mp3',...Object.fromEntries(Object.keys(NPC_VOICE_CLIPS).map(k=>[k,'./assets/voices/'+k+'.mp3']))};
+ const paths={scream:'./assets/scream.mp3',...Object.fromEntries(Object.keys(NPC_VOICE_CLIPS).map(k=>[k,'./assets/voices-real/'+k+'.mp3']))};
  // Fetch small local files early. AudioContext still unlocks only on an actual gesture.
  const bytes=new Map(Object.entries(paths).map(([key,path])=>[key,fetch(path).then(r=>{if(!r.ok)throw Error('sound');return r.arrayBuffer();}).catch(()=>null)]));
  function decode(key){
@@ -30,9 +30,9 @@ export function createScreamAudio(button){
   if(active.has(event.source)){if(!scream)return;stopSource(event.source);}
   try{
    const src=ctx.createBufferSource();src.buffer=buffer;
-   src.playbackRate.value=scream?(event.source==='A'?1.17:.90):(event.level==='high'?1.10:1.01)+(Math.random()-.5)*.08;
+   src.playbackRate.value=1+(Math.random()-.5)*.045;
    const gain=ctx.createGain(),distance=Math.hypot(event.x-player.x,event.z-player.z);
-   gain.gain.value=(scream?.38:.52)/(1+distance*.60);
+   gain.gain.value=(scream?.54:.64)/(1+distance*.60);
    src.connect(gain);
    if(ctx.createStereoPanner){const pan=ctx.createStereoPanner();pan.pan.value=Math.max(-1,Math.min(1,((event.x-player.x)*Math.cos(yaw)-(event.z-player.z)*Math.sin(yaw))/2));gain.connect(pan);pan.connect(ctx.destination);}else gain.connect(ctx.destination);
    active.set(event.source,src);src.onended=()=>{if(active.get(event.source)===src)active.delete(event.source);};src.start();
@@ -41,7 +41,7 @@ export function createScreamAudio(button){
  }
  return {stop,play(event,player,yaw){
   if(muted||!ctx||ctx.state!=='running')return;
-  const key=event.type==='ScreamEvent'?'scream':event.clip;
+  const key=event.type==='ScreamEvent'?(event.source==='A'?'a_entry':'scream'):event.clip;
   if(buffers.has(key)){start(event,player,yaw,buffers.get(key));return;}
   // Initial download/decode may finish just after the first encounter.
   const current=epoch,at=performance.now();decode(key).then(b=>{if(epoch===current&&performance.now()-at<650)start(event,player,yaw,b);});
