@@ -1,26 +1,137 @@
-<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover"><title>蟑螂 3D 沙盒</title><style>
-:root{color-scheme:dark;font-family:Inter,system-ui,"Noto Sans TC",sans-serif;color:#eef1ec}*{box-sizing:border-box}body{margin:0;background:#20262b;overflow:hidden;overscroll-behavior:none}#game{position:fixed;inset:0;outline:none}canvas{display:block;width:100%;height:100%;touch-action:none}.hud{position:fixed;inset:0;pointer-events:none;display:flex;flex-direction:column;justify-content:space-between;padding:clamp(16px,3vw,34px)}.top{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}.brand{background:#152027e8;border:1px solid #75868a55;padding:16px 20px;border-radius:12px;box-shadow:0 10px 30px #0003}.kicker{font:600 11px monospace;letter-spacing:.16em;color:#dfb86b}.title{font-size:25px;font-weight:800;letter-spacing:.04em;margin:5px 0}.sub{font-size:13px;color:#b4c0c4}.status{background:#152027e8;padding:14px 18px;border:1px solid #75868a55;border-radius:12px;min-width:140px;font-size:13px;box-shadow:0 10px 30px #0003}.mode{font-weight:700;color:#b4e7a6;font-size:17px;margin-bottom:5px}.mode.flying{color:#ffca76}.num{font-family:monospace;color:#c5d4d9}.bottom{display:flex;justify-content:space-between;align-items:flex-end;gap:12px}.controls{pointer-events:auto;display:flex;gap:18px;align-items:center;background:#152027e8;border:1px solid #75868a55;border-radius:12px;padding:13px;box-shadow:0 10px 30px #0003}.dpad{display:grid;grid-template-columns:repeat(3,42px);grid-template-rows:repeat(2,38px);gap:5px}.dpad button:first-child{grid-column:2}.dpad button:nth-child(2){grid-column:1}.key{font:700 17px monospace;color:#f0f5f2;background:#34434b;border:1px solid #83939999;border-radius:6px;box-shadow:0 3px 0 #111b20;cursor:pointer;touch-action:none;user-select:none}.key:active,.key.active{background:#e9bc68;color:#172024;transform:translateY(2px);box-shadow:0 1px 0 #111b20}.space{min-width:92px;height:37px;font-size:14px}.label{font-size:12px;color:#c2cdd1;text-align:center;margin-top:7px}.right{pointer-events:auto;display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}.action{cursor:pointer;background:#152027e8;border:1px solid #75868a88;border-radius:8px;color:#e5edee;padding:11px 14px;font-size:14px}.lighting-select{background:#152027e8;border:1px solid #75868a88;border-radius:8px;padding:5px 8px;color:#ccd8d9;font-size:12px;display:flex;align-items:center;gap:8px}.lighting-select select{background:#34434b;border:1px solid #83939999;border-radius:5px;font-size:13px;padding:6px;color:#eef1ec}.render-backend{color:#dfb86b;font:11px monospace;margin-top:6px}.action:hover{background:#34434b}.hint{position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);background:#17232de8;padding:18px;border-radius:10px;text-align:center;max-width:85%;pointer-events:none}.hint[hidden]{display:none}.center-label{position:fixed;pointer-events:none;transform:translate(-50%,-100%);background:#14212bdc;border:1px solid #ffffff30;border-radius:5px;color:#eef6f4;padding:4px 9px;font-size:13px;white-space:nowrap}
-@media(max-width:600px){.hud{padding:12px}.brand{padding:12px}.title{font-size:21px}.sub{font-size:11px}.status{padding:10px;min-width:98px}.controls{gap:10px;padding:9px}.dpad{grid-template-columns:repeat(3,36px);grid-template-rows:repeat(2,34px)}.space{min-width:76px}.right{flex-direction:column}.action{font-size:12px;padding:9px}.center-label{font-size:11px}}
-
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#142129">
+<title>蟑螂 3D 沙盒</title>
+<style>
+:root{color-scheme:dark;font-family:system-ui,"Noto Sans TC",sans-serif;color:#f5f1e7;--gold:#eac078;--glass:rgba(12,20,24,.58);--line:rgba(245,241,231,.29);--top:max(10px,env(safe-area-inset-top));--left:max(12px,env(safe-area-inset-left));--right:max(12px,env(safe-area-inset-right));--bottom:max(14px,env(safe-area-inset-bottom))}
+*{box-sizing:border-box}
+html,body{margin:0;width:100%;height:100%;overflow:hidden;overscroll-behavior:none;background:#17262d}
+body{touch-action:none;user-select:none;-webkit-user-select:none}
+[hidden]{display:none!important}
+#stage{position:fixed;inset:0;width:100%;height:100%;height:100dvh;overflow:hidden;isolation:isolate}
+#game{position:absolute;inset:0;outline:none;touch-action:none}
+canvas{display:block;width:100%;height:100%;touch-action:none}
+button{font:inherit;color:inherit;cursor:pointer;border:0;touch-action:manipulation}
+button:focus-visible{outline:2px solid #fff4d9;outline-offset:3px}
+svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;pointer-events:none;flex-shrink:0}
+.hud{position:absolute;inset:0;pointer-events:none;z-index:2}
+.objective{position:absolute;top:var(--top);left:var(--left);max-width:calc(100% - var(--left) - var(--right) - 60px);display:flex;flex-direction:column;align-items:flex-start;gap:7px;text-shadow:0 2px 5px #000,0 1px 2px #000}
+.goal{font-weight:700;font-size:clamp(14px,2.4vw,19px);line-height:1.25;letter-spacing:.015em}
+.objective-row{display:flex;align-items:center;gap:8px}
+.fear{width:43px;height:38px;display:grid;place-items:center;position:relative;overflow:hidden;border:1px solid var(--line);border-radius:8px;background:var(--glass);color:#deded6}
+.fear svg{width:19px;height:19px;margin-bottom:4px}
+.fear-track{height:4px;position:absolute;bottom:0;left:0;right:0;background:#162129}
+.fear-fill{height:100%;width:0;background:var(--gold);transition:width .10s linear}
+.fear.panic{color:#ffe0a5;border-color:#e9b160;background:#50301aaf}
+.fear.panic .fear-fill{background:#ff795a}
+.fear.done{color:#b8fad0;border-color:#9ee6b0;background:#234832bb}
+.fear.done .fear-fill{background:#a1e8b3;width:100%!important}
+.nest-way{display:flex;align-items:center;gap:6px;color:#bbfbd0;font-size:14px;font-weight:700}
+#nestPointer{display:inline-block;transform-origin:center;font-size:19px;line-height:1}
+.hide-state{font-size:13px;color:#b6eece;background:var(--glass);padding:4px 8px;border-radius:5px}
+.pause{position:absolute;top:var(--top);right:var(--right);width:46px;height:46px;display:grid;place-items:center;border:1px solid var(--line);border-radius:50%;background:var(--glass);pointer-events:auto}
+.pause:active,.control:active,.control.active{background:#eac078cc;color:#162027}
 #touchControls{display:none}
-body[data-input="touch"] #touchControls{position:fixed;z-index:5;bottom:max(16px,env(safe-area-inset-bottom));left:max(15px,env(safe-area-inset-left));right:max(15px,env(safe-area-inset-right));display:flex;justify-content:space-between;align-items:flex-end;pointer-events:none;gap:12px}
-.joy-wrap,.touch-right{pointer-events:auto;touch-action:none;user-select:none}
-.joystick{width:clamp(106px,23vw,148px);aspect-ratio:1;border-radius:50%;position:relative;background:#152027b8;box-shadow:0 6px 24px #0005;border:2px solid #9aabb487;touch-action:none}
-.stick-grid{position:absolute;inset:16%;border:1px dashed #c8d5dc40;border-radius:50%;pointer-events:none}
-.joystick-knob{position:absolute;left:50%;top:50%;width:42%;aspect-ratio:1;border-radius:50%;background:#eac078;box-shadow:0 4px 16px #0005,inset 0 0 0 2px #ffe4a0;transform:translate(-50%,-50%);pointer-events:none}
-.touch-label{text-align:center;font-size:13px;font-weight:600;color:#f2e6cc;margin-top:6px;text-shadow:0 2px 5px #000;pointer-events:none}
-.touch-right{display:flex;flex-direction:column;align-items:center;gap:12px}
-.look-guide{font-size:13px;font-weight:600;text-align:center;color:#d9e6ed;background:#152027af;border-radius:8px;padding:6px 10px;pointer-events:none}
-.mobile-flight{width:86px;aspect-ratio:1;border-radius:50%;background:#eac078;color:#1c252a;border:2px solid #f5d9a6;font-size:21px;font-weight:800;line-height:1;touch-action:none;box-shadow:0 6px 24px #0005;cursor:pointer}
-.mobile-flight.active{background:#8ccbeb;border-color:#c6ecfa}
-body[data-input="touch"] .controls{display:none}
-body[data-input="touch"] .bottom{position:absolute;bottom:calc(max(16px,env(safe-area-inset-bottom)) + clamp(110px,24vw,156px) + 22px);left:10px;right:10px;justify-content:center}
-body[data-input="touch"] .right{display:flex;flex-flow:row wrap;justify-content:center;gap:7px;pointer-events:auto}
-body[data-input="touch"] .action{min-height:44px;padding:9px 10px}
-@media(max-width:600px){body[data-input="touch"] .brand{padding:10px 11px;max-width:55vw}.sub{font-size:11px}.title{font-size:19px}.status{font-size:12px;padding:8px 10px;min-width:108px}.top{gap:8px}.render-backend{font-size:10px}body[data-input="touch"] .right{gap:5px}body[data-input="touch"] .action{font-size:11px;padding:8px;}body[data-input="touch"] .bottom{bottom:calc(max(16px,env(safe-area-inset-bottom)) + 138px)}}
-@media(max-height:500px) and (orientation:landscape){body[data-input="touch"] .hud{padding:8px 12px}.brand{padding:8px 12px}.title{font-size:17px}.status{padding:8px 12px;font-size:12px}body[data-input="touch"] .bottom{position:absolute;bottom:9px;left:122px;right:122px}.joystick{width:104px}.mobile-flight{width:68px;font-size:18px}.look-guide{display:none}}
-
-.npc-row{font-size:12px;margin-top:8px;white-space:nowrap}.npc-row .num{display:block;font-size:12px;line-height:1.2;margin-top:3px}.fear-track{height:4px;border-radius:4px;background:#364b55;overflow:hidden;margin-top:4px}.fear-fill{height:100%;width:0;background:linear-gradient(90deg,#e3ba74,#ff704a);transition:width .1s linear}.hide-line{font-size:12px;margin-top:7px}.mission{position:fixed;z-index:2;left:50%;top:20px;transform:translateX(-50%);max-width:42vw;background:#152027d9;border-radius:10px;pointer-events:none;text-align:center;padding:12px 16px;border:1px solid #75868a66}.goal{font-size:15px;color:#f7dbab;font-weight:700}.nest-way{margin-top:5px;color:#a2eab2;font-size:13px}.nest-way #nestPointer{display:inline-block;color:#9fe9aa;font-size:18px}.event-feed{font-size:12px;color:#e8edff;margin-top:7px;line-height:1.45}.nest-label{color:#9bffb1}.sprint-button{width:60px;height:44px;border:1px solid #a7b8c2;border-radius:9px;background:#152027e8;font-weight:700;color:#eef6ee;touch-action:none;user-select:none}.sprint-button.active{background:#eac078;color:#172027}.round-end{position:fixed;inset:0;z-index:20;display:grid;place-items:center;background:#08141abf;padding:20px}.round-end[hidden]{display:none}.round-card{width:min(100%,390px);border:1px solid #78949e;background:#15232b;padding:30px;border-radius:14px;text-align:center;box-shadow:0 20px 70px #0009}.round-title{font-size:30px;color:#e9bc68;font-weight:800;margin-bottom:15px}.retry-button{margin-top:22px;background:#e9bc68;color:#152027;font-size:17px;font-weight:700}
-@media(max-width:600px){.brand .sub{font-size:10px}.status{font-size:11px;min-width:112px;max-width:40vw}.npc-row,.npc-row .num,.hide-line{font-size:10px}.npc-row{margin-top:4px}.mission{top:202px;max-width:94vw;width:94vw;padding:7px 9px}.goal{font-size:12px}.event-feed{font-size:11px;margin-top:4px}.nest-way{font-size:11px;margin-top:1px}.nest-way #nestPointer{font-size:14px}.touch-right{gap:5px}.look-guide{display:none}.sprint-button{width:55px;height:38px;font-size:12px}.mobile-flight{width:78px}}
-@media(max-height:500px) and (orientation:landscape){.mission{top:8px;max-width:45vw;padding:6px}.event-feed{font-size:10px}.goal{font-size:12px}.status{min-width:102px}.npc-row{font-size:10px;margin-top:4px}.npc-row .num{font-size:10px}.sprint-button{height:34px;width:52px}.mobile-flight{width:60px}}
-</style></head><body><main id="game" tabindex="0" aria-label="3D 蟑螂遊戲"></main><div class="hud"><div class="top"><div class="brand"><div class="kicker">ROACH CHALLENGE / 07</div><div class="title">蟑螂 3D 沙盒</div><div class="sub"><span id="viewmode">第一人稱</span> · 人類約 175 cm · 蟑螂約 4 cm</div><div class="sub" style="margin-top:4px;color:#d8bd95">微距恐怖喜劇</div><div id="renderBackend" class="render-backend">3D Renderer</div><div id="inputBadge" class="sub" style="margin-top:4px">自動偵測操作方式</div></div><div class="status" aria-live="polite"><div id="mode" class="mode">地面模式</div><div>離地 <span class="num" id="alt">0.0</span> cm</div><div>座標 <span class="num" id="coords">0.0, 0.0</span> m</div><div class="npc-row">膽小 A <span class="num" id="npcState">待機</span><div class="fear-track"><div id="fearA" class="fear-fill"></div></div></div><div class="npc-row">勇敢 B <span class="num" id="npcStateB">待機</span><div class="fear-track"><div id="fearB" class="fear-fill"></div></div></div><div class="hide-line">狀態：<span id="hideState">暴露</span></div></div></div><div class="bottom"><div class="controls"><div><div class="dpad"><button class="key" data-key="KeyW" aria-label="向前">W</button><button class="key" data-key="KeyA" aria-label="向左">A</button><button class="key" data-key="KeyS" aria-label="向後">S</button><button class="key" data-key="KeyD" aria-label="向右">D</button></div><div class="label">移動 · 拖曳轉頭 · Shift 衝刺</div></div><div><button class="key space" id="flight" aria-label="起飛或降落">SPACE</button><div class="label" id="flightLabel">起飛 / 降落</div></div></div><div class="right"><button class="action" id="mute" aria-pressed="false">關閉音效</button><button class="action" id="inputMode">手機操作</button><button class="action" id="view">比例俯視圖</button><button class="action" id="reset">重置位置</button><button class="action" id="full">全螢幕</button></div></div></div><div id="touchControls" class="touch-controls" aria-label="手機觸控操作"><div class="joy-wrap"><div id="joystick" class="joystick" role="application" aria-label="移動搖桿"><div class="stick-grid"></div><div id="joystickKnob" class="joystick-knob"></div></div><div class="touch-label">移動</div></div><div class="touch-right"><div class="look-guide">滑動畫面<br>轉動視角</div><button id="sprint" class="sprint-button" aria-label="按住衝刺">衝刺</button><button id="mobileFlight" class="mobile-flight" aria-label="起飛或降落">起飛</button></div></div><div id="humanLabel" class="center-label">膽小 · 待機</div><div id="humanLabelB" class="center-label">勇敢 · 待機</div><div id="nestLabel" class="center-label nest-label">巢穴</div><div class="mission"><div id="goal" class="goal">任務：讓兩個 NPC 同時恐慌</div><div class="nest-way"><span id="nestPointer" aria-hidden="true">▲</span> 巢穴 <span id="nestDist">1.1 m</span></div><div id="eventFeed" class="event-feed" aria-live="polite">靠近人類，再突然起飛！</div></div><div id="roundEnd" class="round-end" hidden><div class="round-card"><div id="roundTitle" class="round-title"></div><div id="roundText"></div><button id="retry" class="action retry-button">再玩一次</button></div></div><div id="roachLabel" class="center-label">你 · 蟑螂</div><div class="hint" id="hint">載入 3D 場景中…</div><script type="module" src="./game.js"></script></body></html>
+body[data-input="touch"]:not([data-paused="true"]) #touchControls{position:absolute;z-index:5;bottom:var(--bottom);left:var(--left);right:var(--right);display:flex;justify-content:space-between;align-items:flex-end;pointer-events:none;gap:12px}
+#joystick{width:clamp(100px,30vw,144px);aspect-ratio:1;border-radius:50%;position:relative;background:#16232b45;border:1.5px solid #e7e3d67a;pointer-events:auto;touch-action:none}
+.stick-grid{position:absolute;inset:14%;border:1px solid #e4ddd23a;border-radius:50%;pointer-events:none}
+#joystickKnob{position:absolute;left:50%;top:50%;width:42%;aspect-ratio:1;border-radius:50%;background:#f1e5ce8c;border:1.5px solid #f5ebd5b8;transform:translate(-50%,-50%);pointer-events:none;box-shadow:0 2px 8px #0006}
+.touch-right{display:flex;align-items:flex-end;gap:12px;pointer-events:none}
+.control{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;width:60px;height:60px;border-radius:50%;background:#16232b83;border:1.5px solid #ece5d5a1;color:#fff5e6;font-size:12px;font-weight:700;pointer-events:auto;touch-action:none;text-shadow:0 1px 3px #0009}
+.control svg{width:22px;height:22px}
+#mobileFlight{width:80px;height:80px;background:#b3803a9e;border-color:#f7d59a;color:#fff4db;font-size:14px}
+#mobileFlight.active{background:#3b7d96b0;border-color:#b9eeff}
+#flight{display:none}
+.nest-label{position:absolute;transform:translate(-50%,-100%);pointer-events:none;color:#b8ffd0;text-shadow:0 2px 5px #000;font-weight:700;font-size:13px;white-space:nowrap}
+.overlay{position:absolute;inset:0;z-index:20;display:grid;place-items:center;background:rgba(7,15,19,.66);padding:calc(var(--top) + 8px) calc(var(--right) + 8px) calc(var(--bottom) + 8px) calc(var(--left) + 8px)}
+.panel{width:min(100%,320px);max-height:100%;overflow:auto;text-align:center;padding:22px 18px;background:#111c22d9;border:1px solid #e9e1cc38;border-radius:12px;touch-action:pan-y;overscroll-behavior:contain}
+.panel h1,.panel h2{margin:0 0 18px;letter-spacing:.05em;font-size:clamp(25px,7vw,38px);font-weight:850;color:#fff2d7}
+.panel h2{font-size:26px}
+.menu-button{display:block;width:100%;min-height:44px;border-radius:6px;margin:8px 0;background:#ffffff0e;border:1px solid #ffffff28;font-size:16px;font-weight:600;padding:10px}
+.menu-button.primary{background:var(--gold);color:#192026;border-color:var(--gold);font-weight:800}
+.menu-button:hover{filter:brightness(1.08)}
+.help{font-size:13px;line-height:1.7;color:#c5cdca;margin-top:14px}
+.help-touch{display:none}
+body[data-input="touch"] .help-touch{display:block}
+body[data-input="touch"] .help-desktop{display:none}
+#roundText{font-size:15px;color:#c7d3d0;margin-bottom:20px}
+.hint{position:absolute;inset:0;display:grid;place-items:center;z-index:30;background:#17262d;font-size:16px}
+@media (orientation:landscape) and (max-height:500px){
+ :root{--top:max(8px,env(safe-area-inset-top));--bottom:max(8px,env(safe-area-inset-bottom));--left:max(12px,env(safe-area-inset-left));--right:max(12px,env(safe-area-inset-right))}
+ #joystick{width:clamp(84px,28dvh,116px)}
+ .control{width:52px;height:52px}
+ #mobileFlight{width:66px;height:66px;font-size:13px}
+ .touch-right{gap:9px}
+ .objective{gap:5px}
+ .fear{width:38px;height:32px}
+ .panel{padding:12px 16px;width:min(100%,400px)}
+ .panel h1,.panel h2{font-size:24px;margin-bottom:8px}
+ .menu-button{min-height:42px;margin:5px 0;padding:8px}
+ .options{display:grid;grid-template-columns:1fr 1fr;gap:0 8px}
+ .help{margin-top:7px;line-height:1.4}
+}
+@media (max-width:350px){.control{width:52px;height:52px}#mobileFlight{width:68px;height:68px}.touch-right{gap:7px}}
+</style>
+</head>
+<body data-paused="true">
+<div id="stage">
+<main id="game" tabindex="0" aria-label="3D 蟑螂遊戲"></main>
+<div class="hud">
+ <div class="objective">
+  <div id="goal" class="goal">同時嚇到兩人</div>
+  <div class="objective-row">
+   <div class="fear" id="fearCardA" role="img" aria-label="人類一的恐懼值"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21v-2a8 8 0 0 1 16 0v2"/></svg><div class="fear-track"><div id="fearA" class="fear-fill"></div></div></div>
+   <div class="fear" id="fearCardB" role="img" aria-label="人類二的恐懼值"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21v-2a8 8 0 0 1 16 0v2"/></svg><div class="fear-track"><div id="fearB" class="fear-fill"></div></div></div>
+   <div id="nestWay" class="nest-way" hidden><span id="nestPointer" aria-hidden="true">▲</span><span id="nestDist"></span></div>
+  </div>
+  <div id="hideState" class="hide-state" hidden>躲藏中</div>
+ </div>
+ <button id="pause" class="pause" aria-label="暫停"><svg viewBox="0 0 24 24"><path d="M9 5v14M15 5v14" stroke-width="3.2"/></svg></button>
+</div>
+<div id="touchControls" aria-label="觸控操作">
+ <div id="joystick" role="application" aria-label="移動搖桿"><div class="stick-grid"></div><div id="joystickKnob"></div></div>
+ <div class="touch-right">
+  <button id="sprint" class="control" aria-label="按住衝刺"><svg viewBox="0 0 24 24"><path d="M14 3 5 14h7l-2 7 9-11h-7z"/></svg><span>衝刺</span></button>
+  <button id="mobileFlight" class="control" aria-label="起飛或降落"><svg viewBox="0 0 24 24"><path d="m6 12 6-7 6 7M12 5v14"/></svg><span id="flightAction">起飛</span></button>
+ </div>
+</div>
+<button id="flight" hidden>起飛／降落</button>
+<div id="nestLabel" class="nest-label" hidden>巢穴</div>
+<div id="startScreen" class="overlay">
+ <div class="panel">
+  <h1>蟑螂</h1>
+  <button id="start" class="menu-button primary">開始遊戲</button>
+  <div class="help help-desktop">WASD 移動 · 滑鼠拖曳視角<br>Space 起飛／降落 · Shift 衝刺</div>
+  <div class="help help-touch">左手搖桿移動 · 右手滑動畫面</div>
+ </div>
+</div>
+<div id="pauseScreen" class="overlay" hidden>
+ <div class="panel">
+  <h2>暫停</h2>
+  <button id="resume" class="menu-button primary">繼續遊戲</button>
+  <div class="options">
+   <button id="reset" class="menu-button">重新開始</button>
+   <button id="mute" class="menu-button" aria-pressed="false">關閉音效</button>
+   <button id="inputMode" class="menu-button">手機操作</button>
+   <button id="view" class="menu-button">俯視視角</button>
+   <button id="full" class="menu-button">全螢幕</button>
+  </div>
+  <div class="help help-desktop">WASD 移動 · 滑鼠拖曳視角<br>Space 起飛／降落 · Shift 衝刺</div>
+  <div class="help help-touch">左手搖桿移動 · 右手滑動畫面</div>
+ </div>
+</div>
+<div id="roundEnd" class="overlay" hidden>
+ <div class="panel">
+  <h2 id="roundTitle"></h2>
+  <div id="roundText"></div>
+  <button id="retry" class="menu-button primary">再玩一次</button>
+ </div>
+</div>
+<div class="hint" id="hint">載入中…</div>
+</div>
+<script type="module" src="./game.js"></script>
+</body>
+</html>
