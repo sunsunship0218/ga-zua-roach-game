@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {moveHorizontal,blocked,verticalBounds,BODY_HEIGHT} from '../dist/collision.js';
-import {updateFlightHeight,takeoffTarget} from '../dist/flight.js';
+import {skyAltitude,TAKEOFF_VELOCITY} from '../dist/sky-flight.js';
 const checked=(x,z,y,dx,dz)=>{const p=moveHorizontal(x,z,y,dx,dz);assert.ok(!blocked(p.x,p.z,y));return p;};
 let p=checked(1.9,-.9,0,0,-.8);
 assert.ok(p.z> -1.15,'ground movement cannot pass into box');
@@ -11,8 +11,8 @@ assert.ok(p.z< -1.40,'high flight clears box');
 assert.equal(verticalBounds(p.x,p.z,.6).floor,.4225);
 assert.equal(verticalBounds(-2.1,-1.45,0).floor,0);
 assert.equal(verticalBounds(-2.1,-1.45,0).ceiling,.7275-BODY_HEIGHT);
-let h=0,t=takeoffTarget(0);
-for(let i=0;i<200;i++){let b=verticalBounds(-2.1,-1.45,h);let next=updateFlightHeight(h,t,1,1/60,b.floor,b.ceiling);h=next.height;t=next.target;assert.ok(!blocked(-2.1,-1.45,h));}
+let h=0,v=TAKEOFF_VELOCITY;
+for(let i=0;i<200;i++){let b=verticalBounds(-2.1,-1.45,h);let next=skyAltitude(h,v,1.9,1/60,b.floor,b.ceiling);h=next.height;v=next.velocity;assert.ok(!blocked(-2.1,-1.45,h));}
 assert.ok(h<=.7275-BODY_HEIGHT+.001,'flight cannot clip through the table from below');
 assert.equal(verticalBounds(-2.1,-1.45,.9).floor,.7725);
 p=checked(-2.1,-1.45,0,0,.7);

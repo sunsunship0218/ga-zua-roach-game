@@ -44,6 +44,7 @@ body[data-input="touch"]:not([data-paused="true"]) #touchControls{position:absol
 .control svg{width:22px;height:22px}
 #mobileFlight{width:80px;height:80px;background:#b3803a9e;border-color:#f7d59a;color:#fff4db;font-size:14px}
 #mobileFlight.active{background:#3b7d96b0;border-color:#b9eeff}
+#sprint.mode-active{background:#3b7d9699;border-color:#b9eeff}
 #mobileFlight.held{background:#eac078c9;border-color:#ffe8b4;color:#1a252b}
 #flight{display:none}
 .nest-label{position:absolute;transform:translate(-50%,-100%);pointer-events:none;color:#b8ffd0;text-shadow:0 2px 5px #000;font-weight:700;font-size:13px;white-space:nowrap}
@@ -95,8 +96,8 @@ body[data-input="touch"] .help-desktop{display:none}
 <div id="touchControls" aria-label="觸控操作">
  <div id="joystick" role="application" aria-label="移動搖桿"><div class="stick-grid"></div><div id="joystickKnob"></div></div>
  <div class="touch-right">
-  <button id="sprint" class="control" aria-label="按住衝刺"><svg viewBox="0 0 24 24"><path d="M14 3 5 14h7l-2 7 9-11h-7z"/></svg><span>衝刺</span></button>
-  <button id="mobileFlight" class="control" aria-label="起飛；飛行時長按前進、短按降落"><svg viewBox="0 0 24 24"><path d="m6 12 6-7 6 7M12 5v14"/></svg><span id="flightAction">起飛</span></button>
+  <button id="sprint" class="control" aria-label="按住衝刺"><svg viewBox="0 0 24 24"><path d="M14 3 5 14h7l-2 7 9-11h-7z"/></svg><span id="modeAction">衝刺</span></button>
+  <button id="mobileFlight" class="control" aria-label="按住起飛或振翅，放開下降"><svg viewBox="0 0 24 24"><path d="m6 12 6-7 6 7M12 5v14"/></svg><span id="flightAction">起飛</span></button>
  </div>
 </div>
 <button id="flight" hidden>起飛／降落</button>
@@ -105,8 +106,8 @@ body[data-input="touch"] .help-desktop{display:none}
  <div class="panel">
   <h1>蟑螂</h1>
   <button id="start" class="menu-button primary">開始遊戲</button>
-  <div class="help help-desktop">WASD 移動 · 滑鼠拖曳視角<br>Space 起飛／降落 · Shift 衝刺<br>飛行時滑鼠上下調高度</div>
-  <div class="help help-touch">左手搖桿 · 右手滑動視角<br>飛行：上下升降、左右轉向<br>長按飛行鍵前進 · 短按降落</div>
+  <div class="help help-desktop">WASD 移動 · 滑鼠視角<br>Space 按住振翅 · 放開下降<br>Tab 切換滑翔／懸停 · Shift 衝刺</div>
+  <div class="help help-touch">左手搖桿移動 · 右手滑動視角<br>按住起飛／振翅 · 放開下降<br>空中點滑翔鍵切換飛行模式</div>
  </div>
 </div>
 <div id="pauseScreen" class="overlay" hidden>
@@ -120,8 +121,8 @@ body[data-input="touch"] .help-desktop{display:none}
    <button id="view" class="menu-button">俯視視角</button>
    <button id="full" class="menu-button">全螢幕</button>
   </div>
-  <div class="help help-desktop">WASD 移動 · 滑鼠拖曳視角<br>Space 起飛／降落 · Shift 衝刺<br>飛行時滑鼠上下調高度</div>
-  <div class="help help-touch">左手搖桿 · 右手滑動視角<br>飛行：上下升降、左右轉向<br>長按飛行鍵前進 · 短按降落</div>
+  <div class="help help-desktop">WASD 移動 · 滑鼠視角<br>Space 按住振翅 · 放開下降<br>Tab 切換滑翔／懸停 · Shift 衝刺</div>
+  <div class="help help-touch">左手搖桿移動 · 右手滑動視角<br>按住起飛／振翅 · 放開下降<br>空中點滑翔鍵切換飛行模式</div>
  </div>
 </div>
 <div id="roundEnd" class="overlay" hidden>

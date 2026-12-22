@@ -32,3 +32,7 @@ Current revision uses spoken Taiwan Mandarin only; English dialogue assets have 
 
 Footsteps (CC0, real recordings): IENBA — Footsteps On Tile (834027), https://freesound.org/people/IENBA/sounds/834027/ ; sturmankin — Running on ceramic tiles (272159), https://freesound.org/people/sturmankin/sounds/272159/ . Edited into single-step variations, gain matched and synchronized to UAL sprint/walk foot contacts.
 Mobile control references: Sky: Children of the Light flight help https://thatgamecompany.helpshift.com/hc/en/17-sky-children-of-the-light/faq/491-how-do-i-fly-with-my-character/ and Infinite Flight touch flight controls https://www.infiniteflight.com/guide/getting-started-guide/pilot-user-interface/flight-controls . Original UI and controls adapted for this game.
+
+Current movement controls inspired by Sky: Children of the Light official documentation: two-handed movement and camera, held flight and hover/glide modes. Original 3D cockroach movement physics, no Sky assets.
+https://thatgamecompany.helpshift.com/hc/en/13-sky-beta/faq/375-how-do-i-get-my-character-to-move/
+https://thatgamecompany.helpshift.com/hc/en/17-sky-children-of-the-light/faq/491-how-do-i-fly-with-my-character/

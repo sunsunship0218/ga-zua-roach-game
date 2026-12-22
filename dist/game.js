@@ -1,6 +1,6 @@
 import * as THREE from './vendor/three.module.min.js';
-import {createInputRouter,flightMove,applyFlightYaw} from './input.js';
-import {takeoffTarget,updateFlightHeight,mouseFlightTarget,mobileFlightPitch} from './flight.js';
+import {createInputRouter,applyFlightYaw} from './input.js';
+import {skyMove,skyAltitude,smoothMotion,skyCameraPitch,TAKEOFF_VELOCITY} from './sky-flight.js';
 import {moveHorizontal,verticalBounds,ROOM_HEIGHT,ROOM_FLIGHT_TOP} from './collision.js';
 import {createRound,updateRound,isHidden,isNest,NEST} from './npc-ai.js';
 import {createScreamAudio} from './scream-audio.js';
@@ -222,14 +222,45 @@ function renderView(){
  try{renderer.autoClear=false;renderer.shadowMap.autoUpdate=false;scene.background=null;camera.layers.set(1);renderer.clearDepth();renderer.render(scene,camera);}
  finally{camera.layers.set(0);scene.background=background;renderer.autoClear=autoClear;renderer.shadowMap.autoUpdate=shadowUpdate;}
 }
-let flying=false,altitude=0,desiredHeight=0,lastVertical=0,groundPitch=.42,heading=0,clock=0,yaw=0,pitch=.42,camYaw=0,camPitch=.42,overview=false,flightID=0,flightAge=99,perchedOn=null,perchOffset=null;
-const mobileFlight=$('mobileFlight');
+let flying=false,gliding=false,altitude=0,verticalVelocity=0,velocityX=0,velocityZ=0,bank=0,groundPitch=.42,heading=0,clock=0,yaw=0,pitch=.42,camYaw=0,camPitch=.42,overview=false,flightID=0,flightAge=99,perchedOn=null,perchOffset=null;
+const mobileFlight=$('mobileFlight'),mobileMode=$('sprint');
 let started=false,paused=true;
-function updateMode(){mobileFlight.classList.toggle('active',flying);mobileFlight.setAttribute('aria-pressed',String(flying));putText($('flightAction'),flying?'飛行':'起飛');mobileFlight.setAttribute('aria-label',flying?'長按前進，短按降落':'起飛');mobileFlight.querySelector('svg').style.transform=flying?'rotate(90deg)':'';}
-function toggleFlight(){if(paused||world.status!=='playing')return;if(!flying){flying=true;lastVertical=0;desiredHeight=takeoffTarget(altitude);groundPitch=pitch;pitch=Math.min(pitch,.06);flightID++;flightAge=0;perchedOn=null;perchOffset=null;}else{flying=false;lastVertical=0;pitch=groundPitch;const n=world.npcs.find(n=>Math.hypot(n.x-roach.position.x,n.z-roach.position.z)<.20);if(n&&altitude>.35){perchedOn=n.profile.id;const dx=roach.position.x-n.x,dz=roach.position.z-n.z,len=Math.hypot(dx,dz)||1,scale=Math.max(.12,len)/len;perchOffset={x:(dx*Math.cos(n.yaw)-dz*Math.sin(n.yaw))*scale,z:(dx*Math.sin(n.yaw)+dz*Math.cos(n.yaw))*scale};if(Math.abs(dx)+Math.abs(dz)<.001)perchOffset={x:.12,z:0};}}updateMode();}
+function updateMode(){
+ mobileFlight.classList.toggle('active',flying);
+ mobileFlight.setAttribute('aria-pressed',String(flying));
+ putText($('flightAction'),flying?'振翅':'起飛');
+ mobileFlight.setAttribute('aria-label',flying?'按住振翅':'按住起飛');
+ mobileFlight.querySelector('svg').style.transform='';
+ mobileMode.classList.toggle('mode-active',flying);
+ mobileMode.setAttribute('aria-label',flying?(gliding?'切回懸停':'切換滑翔'):'按住衝刺');
+ mobileMode.setAttribute('aria-pressed',String(flying&&gliding));
+ putText($('modeAction'),flying?(gliding?'懸停':'滑翔'):'衝刺');
+ mobileMode.querySelector('svg path').setAttribute('d',flying?(gliding?'M6 5v14M18 5v14M6 12h12':'M12 15 3 7l2 8 7 4 7-4 2-8-9 8z'):'M14 3 5 14h7l-2 7 9-11h-7z');
+}
+function flap(){
+ if(paused||world.status!=='playing')return;
+ if(!flying){
+  flying=true;gliding=false;verticalVelocity=TAKEOFF_VELOCITY;groundPitch=pitch;pitch=Math.min(pitch,.06);
+  flightID++;flightAge=0;perchedOn=null;perchOffset=null;updateMode();
+ }else{verticalVelocity=Math.max(verticalVelocity,gliding?.70:1.02);}
+}
+function toggleGlide(){
+ if(paused||!flying||world.status!=='playing')return;
+ gliding=!gliding;updateMode();
+}
+function perch(n){
+ const dx=roach.position.x-n.x,dz=roach.position.z-n.z,len=Math.hypot(dx,dz)||1,scale=Math.max(.12,len)/len;
+ perchedOn=n.profile.id;
+ perchOffset={x:(dx*Math.cos(n.yaw)-dz*Math.sin(n.yaw))*scale,z:(dx*Math.sin(n.yaw)+dz*Math.cos(n.yaw))*scale};
+ if(Math.abs(dx)+Math.abs(dz)<.001)perchOffset={x:.12,z:0};
+}
+function land(n=null){
+ flying=false;gliding=false;verticalVelocity=0;velocityX=velocityZ=0;pitch=groundPitch;
+ if(n)perch(n);updateMode();
+}
 function playerState(){return {x:roach.position.x,z:roach.position.z,y:altitude,flying,flightID,flightAge,perchedOn};}
 function toggleView(){overview=!overview;$('view').textContent=overview?'蟑螂視角':'俯視視角';if(!paused)root.focus();}
-function reset(){audioSystem.stop();roach.position.set(0,.006,.80);flying=false;lastVertical=0;desiredHeight=altitude=heading=yaw=camYaw=0;pitch=camPitch=groundPitch=.42;flightID=0;flightAge=99;perchedOn=null;perchOffset=null;resetNPC();updateMode();}
+function reset(){audioSystem.stop();roach.position.set(0,.006,.80);flying=gliding=false;altitude=verticalVelocity=velocityX=velocityZ=bank=heading=yaw=camYaw=0;pitch=camPitch=groundPitch=.42;flightID=0;flightAge=99;perchedOn=null;perchOffset=null;resetNPC();updateMode();}
 function setPaused(value){paused=value;if(value)audioSystem.stop();document.body.dataset.paused=String(value);$('pauseScreen').hidden=!value||!started||world.status!=='playing';input.clear();if(!paused)root.focus();}
 function begin(){started=true;$('startScreen').hidden=true;reset();setPaused(false);}
 $('start').addEventListener('click',begin);
@@ -247,43 +278,56 @@ function resize(){
  viewportWidth=w;viewportHeight=h;renderRatio=ratio;camera.aspect=w/h;camera.updateProjectionMatrix();
  renderer.setPixelRatio(ratio);renderer.setSize(w,h);
 }
-const input=createInputRouter({root,canvas:renderer.domElement,onFlight:toggleFlight,onView:toggleView,onReset:()=>{reset();setPaused(false);},onLook:(dx,dy,mode)=>{if(paused||overview)return;yaw-=dx*.004;if(flying&&mode==='desktop'){desiredHeight=mouseFlightTarget(desiredHeight,dy);}else{pitch=THREE.MathUtils.clamp(pitch-dy*.004,flying?-1.35:-.9,1.43);}},onMode:(mode)=>{inputMode=mode;resize();},isActive:()=>!paused&&world.status==='playing',isFlying:()=>flying});
+const input=createInputRouter({root,canvas:renderer.domElement,onFlight:flap,onFlightMode:toggleGlide,onView:toggleView,onReset:()=>{reset();setPaused(false);},onLook:(dx,dy,mode)=>{if(paused||overview)return;yaw-=dx*.0042;pitch=THREE.MathUtils.clamp(pitch-dy*.0042,flying?-1.35:-.9,1.43);},onMode:(mode)=>{inputMode=mode;resize();},isActive:()=>!paused&&world.status==='playing',isFlying:()=>flying});
 const target=new THREE.Vector3(),camTarget=new THREE.Vector3(),look=new THREE.Vector3(),eye=new THREE.Vector3(),offset=new THREE.Vector3(0,2.5,3.5);
 addEventListener('resize',resize);window.visualViewport?.addEventListener('resize',resize);new ResizeObserver(resize).observe(root);resize();
 function label(el,world){const local=world.clone().applyMatrix4(camera.matrixWorldInverse),v=world.clone().project(camera);el.style.display=(local.z>=0||Math.abs(v.x)>1||Math.abs(v.y)>1||v.z>1)?'none':'block';el.style.left=((v.x+1)*viewportWidth*.5)+'px';el.style.top=((1-v.y)*viewportHeight*.5)+'px';}
 let prev=performance.now();function frame(now){
  const dt=paused?0:Math.max(0,Math.min((now-prev)/1000,.15));prev=now;clock+=dt;flightAge+=dt;
- const rawMove=!paused&&world.status==='playing'?input.move():{x:0,y:0};
- const touchFlight=flying&&input.mode==='touch';
- const moveInput=flightMove(rawMove,flying,!paused&&input.flightHeld,input.mode,!paused&&input.sprint());
- if(touchFlight)putText($('flightAction'),input.flightHeld?'前進':'飛行');
- const lookInput=input.look();yaw=applyFlightYaw(yaw+lookInput.x*dt*1.9,moveInput.yaw,dt);
+ const active=!paused&&world.status==='playing';
+ const rawMove=active?input.move():{x:0,y:0};
+ const moveInput=skyMove(rawMove,flying,gliding,active&&input.flightHeld,active&&input.sprint());
+ const lookInput=input.look();yaw=applyFlightYaw(yaw+lookInput.x*dt*1.9,active?moveInput.yaw:0,dt);
  pitch=THREE.MathUtils.clamp(pitch+lookInput.y*dt*1.5,flying?-1.35:-.9,1.43);
- camYaw+=Math.atan2(Math.sin(yaw-camYaw),Math.cos(yaw-camYaw))*(1-Math.exp(-dt*15));const targetPitch=touchFlight?mobileFlightPitch(pitch,altitude,moveInput.vertical):pitch;camPitch=THREE.MathUtils.lerp(camPitch,targetPitch,1-Math.exp(-dt*9));
- const strafe=moveInput.x,forward=moveInput.y,moving=!!(strafe||forward);
- if(moving){if(perchedOn){perchedOn=null;perchOffset=null;}const norm=Math.max(1,Math.hypot(strafe,forward)),angle=overview?0:camYaw;
- const x=(Math.cos(angle)*strafe-Math.sin(angle)*forward)/norm,z=(-Math.cos(angle)*forward-Math.sin(angle)*strafe)/norm;
- const speed=(flying?1.40:.50)*(input.sprint()?1.65:1);
- const next=moveHorizontal(roach.position.x,roach.position.z,altitude,x*speed*dt,z*speed*dt);
- roach.position.x=next.x;roach.position.z=next.z;}
- heading=overview&&moving?Math.atan2(-strafe,forward):camYaw;
- let landingHeight=0,ceiling=ROOM_FLIGHT_TOP;if(perchedOn&&perchOffset){const n=world.npcs.find(n=>n.profile.id===perchedOn);roach.position.x=n.x+perchOffset.x*Math.cos(n.yaw)+perchOffset.z*Math.sin(n.yaw);roach.position.z=n.z-perchOffset.x*Math.sin(n.yaw)+perchOffset.z*Math.cos(n.yaw);landingHeight=.70;}
- else{const bounds=verticalBounds(roach.position.x,roach.position.z,altitude);landingHeight=bounds.floor;ceiling=bounds.ceiling;}
- if(flying){
-  const vertical=paused?0:moveInput.vertical;
-  // Stop changing altitude immediately when the flight stick returns to its centre.
-  if(touchFlight&&dt>0&&Math.abs(lastVertical)>.075&&Math.abs(vertical)<=.075)desiredHeight=altitude;
-  lastVertical=vertical;
-  const next=updateFlightHeight(altitude,desiredHeight,vertical,dt,landingHeight,ceiling,touchFlight?10:5.5);
-  altitude=next.height;desiredHeight=next.target;
-  if(touchFlight&&vertical<-.15&&altitude<=landingHeight+.055&&desiredHeight<=landingHeight+.041){flying=false;lastVertical=0;pitch=groundPitch;input.clear();updateMode();}
- }else{altitude=THREE.MathUtils.lerp(altitude,landingHeight,1-Math.exp(-dt*3.7));if(altitude<.001)altitude=0;}
- roach.position.y=.006+altitude+(flying?Math.sin(clock*8)*.008:0);roach.rotation.y=heading;body.rotation.x=flying?-.06:0;
+ camYaw+=Math.atan2(Math.sin(yaw-camYaw),Math.cos(yaw-camYaw))*(1-Math.exp(-dt*18));
+ const targetPitch=flying?skyCameraPitch(pitch,altitude,gliding,moveInput.vertical):pitch;
+ camPitch=THREE.MathUtils.lerp(camPitch,targetPitch,1-Math.exp(-dt*10));
+ bank=THREE.MathUtils.lerp(bank,gliding?-moveInput.yaw*.075:0,1-Math.exp(-dt*7));
+ if(active&&dt>0){
+  const vel=smoothMotion(velocityX,velocityZ,moveInput,overview?0:camYaw,dt);velocityX=vel.x;velocityZ=vel.z;
+  if(Math.hypot(velocityX,velocityZ)>.025){
+   if(perchedOn){perchedOn=null;perchOffset=null;}
+   const next=moveHorizontal(roach.position.x,roach.position.z,altitude,velocityX*dt,velocityZ*dt);
+   // Blocked axes lose their velocity instead of storing momentum against furniture.
+   if(Math.abs(next.x-roach.position.x)<Math.abs(velocityX*dt)*.1)velocityX=0;
+   if(Math.abs(next.z-roach.position.z)<Math.abs(velocityZ*dt)*.1)velocityZ=0;
+   roach.position.x=next.x;roach.position.z=next.z;
+  }
+ }
+ const moving=Math.hypot(velocityX,velocityZ)>.025;
+ heading=overview&&moving?Math.atan2(-velocityX,-velocityZ):camYaw;
+ let landingHeight=0,ceiling=ROOM_FLIGHT_TOP,candidate=null;
+ if(perchedOn&&perchOffset){
+  const n=world.npcs.find(n=>n.profile.id===perchedOn);
+  roach.position.x=n.x+perchOffset.x*Math.cos(n.yaw)+perchOffset.z*Math.sin(n.yaw);roach.position.z=n.z-perchOffset.x*Math.sin(n.yaw)+perchOffset.z*Math.cos(n.yaw);landingHeight=.70;
+ }else{
+  const bounds=verticalBounds(roach.position.x,roach.position.z,altitude);landingHeight=bounds.floor;ceiling=bounds.ceiling;
+  if(flying&&verticalVelocity<=0&&altitude>=.70&&landingHeight<.70){
+   candidate=world.npcs.find(n=>Math.hypot(n.x-roach.position.x,n.z-roach.position.z)<.17)||null;
+   if(candidate)landingHeight=.70;
+  }
+ }
+ if(flying&&active){
+  const next=skyAltitude(altitude,verticalVelocity,moveInput.vertical,dt,landingHeight,ceiling);
+  altitude=next.height;verticalVelocity=next.velocity;
+  if(next.landed)land(candidate);
+ }else if(!flying){altitude=THREE.MathUtils.lerp(altitude,landingHeight,1-Math.exp(-dt*7));if(Math.abs(altitude-landingHeight)<.001)altitude=landingHeight;}
+ roach.position.y=.006+altitude+(flying?Math.sin(clock*8)*.008:0);roach.rotation.y=heading;body.rotation.x=flying?(gliding?-.17:-.04):0;
  for(const {g,s,i} of legs){g.rotation.y=moving&&!flying?Math.sin(clock*22+i*Math.PI+s*Math.PI*.5)*.37:0;g.rotation.z=flying?-s*.40:(moving?Math.max(0,Math.sin(clock*22+i*Math.PI+s*Math.PI*.5))*s*.18:0);}
  for(const {a,s} of antennae)a.rotation.y=s*Math.sin(clock*4)*.09;
  for(const {a,s} of fpAntennae){a.rotation.y=s*Math.sin(clock*5+s)*.19;a.rotation.z=s*Math.sin(clock*4+s*.4)*.075;}
  for(const {wing,s} of wings){wing.rotation.y=THREE.MathUtils.lerp(wing.rotation.y,s*(flying?.80:0),1-Math.exp(-dt*10));wing.rotation.z=s*(flying?.33:0);}
- for(const {f,s} of flyWings){f.visible=flying||altitude>landingHeight+.035;f.rotation.y=s*.78;f.rotation.z=s*Math.sin(clock*54)*.52;}
+ for(const {f,s} of flyWings){f.visible=flying||altitude>landingHeight+.035;f.rotation.y=s*.78;f.rotation.z=s*Math.sin(clock*54)*(gliding&&!input.flightHeld?.12:.52);}
  const p=playerState();if(!paused&&world.status==='playing'){
  let remaining=dt;while(remaining>0&&world.status==='playing'){const step=Math.min(.025,remaining);updateRound(world,p,step);for(const e of world.events)if(e.type==='ScreamEvent'||e.type==='VoiceEvent')audioSystem.play(e,p,camYaw);remaining-=step;}
  audioSystem.syncActions(world.npcs);
@@ -298,7 +342,7 @@ let prev=performance.now();function frame(now){
  if(overview){camera.fov=camera.aspect<.9?Math.min(100,THREE.MathUtils.radToDeg(2*Math.atan(Math.tan(THREE.MathUtils.degToRad(26))/camera.aspect))):60;camera.position.set(roach.position.x*.4,3.4,roach.position.z*.4+3.1);camera.lookAt(0,.55,0);}
  else{
  camera.fov=camera.aspect<.9?Math.min(108,Math.max(81,THREE.MathUtils.radToDeg(2*Math.atan(Math.tan(THREE.MathUtils.degToRad(28))/camera.aspect)))):73;eye.set(roach.position.x-.018*Math.sin(camYaw),roach.position.y+.007+(moving&&!flying?Math.sin(clock*23)*.00065:0),roach.position.z-.018*Math.cos(camYaw));camera.position.copy(eye);
- look.set(-Math.sin(camYaw)*Math.cos(camPitch),Math.sin(camPitch),-Math.cos(camYaw)*Math.cos(camPitch));camera.lookAt(eye.clone().add(look));
+ look.set(-Math.sin(camYaw)*Math.cos(camPitch),Math.sin(camPitch),-Math.cos(camYaw)*Math.cos(camPitch));camera.lookAt(eye.clone().add(look));if(gliding)camera.rotateZ(bank);
  }
  // Reframe the physical first-person head on narrow screens so it doesn't cover the control area.
  const narrow=THREE.MathUtils.clamp((.90-camera.aspect)/.45,0,1);viewmodel.position.set(0,-.018*narrow,-.012*narrow);
