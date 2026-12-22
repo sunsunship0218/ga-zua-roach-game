@@ -1,7 +1,7 @@
 // Ending rules are independent of the Behavior Tree and sound playback.
 // A new ending can subscribe to the same semantic events without adding BT branches.
 import {inKitchen} from './bedroom.js';
-export const ENDINGS=Object.freeze({fire:{id:'fire',title:'燒毀！',image:'./assets/fire-ending.jpg'}});
+export const ENDINGS=Object.freeze({fire:{id:'fire',title:'燒毀！',image:'./assets/fire-ending-photo.png'}});
 export function createEndingState(){return {screamSources:new Set(),relayAt:-Infinity,kitchenEntered:false,ending:null};}
 export function consumeEndingEvents(world,events,emit){
  const state=world.endingState;if(state.ending||world.status!=='playing')return;
