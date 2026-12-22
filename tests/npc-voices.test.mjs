@@ -4,7 +4,18 @@ import {existsSync} from 'node:fs';
 import {createRound,updateRound} from '../dist/npc-ai.js';
 import {NPC_VOICE_CLIPS,voicePool,nextNpcVoice} from '../dist/npc-voices.js';
 for(const [clip,label] of Object.entries(NPC_VOICE_CLIPS)){assert.ok(existsSync(new URL('../dist/assets/voices-real/'+clip+'.mp3',import.meta.url)));assert.ok(!/[a-z]/i.test(label),'no English speaking assets');}
-const w=createRound();let p={x:-.15,z:.1,y:1.4,flying:true,flightID:1,flightAge:0};
+const chain=createRound(),chainEvents=[];
+let chainPlayer={x:-.15,z:.1,y:1.4,flying:true,flightID:1,flightAge:0};
+for(let i=0;i<90&&chain.status==='playing';i++){
+ chainPlayer={...chainPlayer,x:chain.npcs[0].x,z:chain.npcs[0].z+.25,flightAge:i/60};
+ updateRound(chain,chainPlayer,1/60);chainEvents.push(...chain.events);
+}
+const chainScreams=chainEvents.filter(e=>e.type==='ScreamEvent');
+assert.ok(chainScreams.some(e=>e.source==='B'&&e.clip==='b_entry_zh'));
+assert.ok(chainEvents.some(e=>e.type==='HeardScreamEvent'));
+assert.ok(chainEvents.filter(e=>e.type==='HeardScreamEvent').every(e=>chainScreams.some(s=>s.id===e.parent)));
+const w=createRound();w.npcs[1].x=7;w.npcs[1].z=1.9;w.npcs[1].bb.waitUntil=40;
+let p={x:-.15,z:.1,y:1.4,flying:true,flightID:1,flightAge:0};
 const events=[];
 for(let i=0;i<60*14;i++){
  const a=w.npcs[0];
@@ -14,15 +25,14 @@ for(let i=0;i<60*14;i++){
 }
 const screams=events.filter(e=>e.type==='ScreamEvent');
 const voices=events.filter(e=>e.type==='VoiceEvent');
-assert.ok(screams.some(e=>e.source==='B'&&e.clip==='b_entry_zh'),'flight-induced B panic triggers the real scream plus Mandarin combination');
+
 assert.equal(screams.filter(e=>e.source==='A').length,1,'entry scream remains distinct from ongoing speech');
 const a=voices.filter(e=>e.source==='A');
 assert.ok(a.length>=4,'continued threat emits frequent reactions');
 assert.ok(new Set(a.map(e=>e.clip)).size>=3,'varied lines');
 assert.ok(a.every((e,i)=>!i||e.time-a[i-1].time>=1.04),'cooldown');
 assert.ok(a.every((e,i)=>!i||e.clip!==a[i-1].clip),'no consecutive repeats');
-assert.ok(events.some(e=>e.type==='HeardScreamEvent'));
-assert.ok(events.filter(e=>e.type==='HeardScreamEvent').every(e=>screams.some(s=>s.id===e.parent)),'dialogue must not feed hearing');
+
 p={...p,x:DESK.x,z:DESK.z,y:0,flying:false};let late=[];
 for(let i=0;i<60*24;i++){updateRound(w,p,1/60);if(i>60*12)late.push(...w.events);}
 assert.ok(!late.some(e=>e.type==='VoiceEvent'),'quiet after recovery');

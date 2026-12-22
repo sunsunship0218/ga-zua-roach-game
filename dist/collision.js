@@ -1,13 +1,13 @@
-import {ROOM,BEDROOM_PARTS,HIDE_ZONES} from './bedroom.js';
+import {ROOM,HOUSE,LEVEL_PARTS,HIDE_ZONES} from './bedroom.js';
 // All solid AABBs are derived from the very same rendered bedroom parts.
 export const BODY_RADIUS=.018,BODY_HEIGHT=.024,ROOM_HEIGHT=ROOM.height;
-export const ROOM_LIMIT_X=ROOM.width/2-.08,ROOM_LIMIT_Z=ROOM.depth/2-.08;
+export const ROOM_LIMIT_X=HOUSE.maxX-.08,ROOM_MIN_X=HOUSE.minX+.08,ROOM_LIMIT_Z=ROOM.depth/2-.08;
 export const ROOM_FLIGHT_TOP=ROOM_HEIGHT-.04;
 const EPS=.0005;
-export const FURNITURE=BEDROOM_PARTS.map(p=>({...p,hw:p.width/2,hd:p.depth/2}));
+export const FURNITURE=LEVEL_PARTS.map(p=>({...p,hw:p.width/2,hd:p.depth/2}));
 export function underFurniture(x,z,height){return height<.12&&HIDE_ZONES.some(b=>Math.abs(x-b.x)<b.hw&&Math.abs(z-b.z)<b.hd);}
 export function npcSpaceFree(x,z,radius=.20){
- if(Math.abs(x)>ROOM.width/2-.32||Math.abs(z)>ROOM.depth/2-.32)return false;
+ if(x<HOUSE.minX+.32||x>HOUSE.maxX-.32||Math.abs(z)>ROOM.depth/2-.32)return false;
  return !FURNITURE.some(b=>b.npc&&b.bottom<1.70&&b.top>.10&&Math.abs(x-b.x)<b.hw+radius&&Math.abs(z-b.z)<b.hd+radius);
 }
 export function segmentFurnitureBlocked(a,b){
@@ -31,7 +31,7 @@ const roomClamp=(v,limit)=>Math.max(-limit,Math.min(limit,v));
 export function moveHorizontal(x,z,height,dx,dz){
  const steps=Math.max(1,Math.ceil(Math.max(Math.abs(dx),Math.abs(dz))/.018));
  for(let i=0;i<steps;i++){
-  const nx=roomClamp(x+dx/steps,ROOM_LIMIT_X);
+  const nx=Math.max(ROOM_MIN_X,Math.min(ROOM_LIMIT_X,x+dx/steps));
   if(!blocked(nx,z,height))x=nx;
   const nz=roomClamp(z+dz/steps,ROOM_LIMIT_Z);
   if(!blocked(x,nz,height))z=nz;

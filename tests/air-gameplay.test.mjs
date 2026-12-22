@@ -21,5 +21,5 @@ for(let i=0;i<600&&world.status==='playing';i++){
  }
  updateRound(world,{x,z,y,flying,flightID:1,flightAge:time},dt);
 }
-assert.ok(world.goalLatched);assert.equal(world.status,'won');assert.equal(flying,false);
-console.log('PASS: forward takeoff scares both NPCs, turn/glide/land, crawl into nest and win');
+assert.ok(world.goalLatched);assert.equal(world.status,'won');assert.equal(world.ending,'fire');
+console.log('PASS: forward takeoff scares both NPCs, chain reaches kitchen and triggers fire ending');

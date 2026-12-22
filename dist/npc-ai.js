@@ -1,5 +1,6 @@
 import {nextNpcVoice} from './npc-voices.js';
-import {NEST,CHAIR} from './bedroom.js';
+import {NEST,CHAIR,DOORWAY,KITCHEN_REFUGE,inKitchen} from './bedroom.js';
+import {createEndingState,consumeEndingEvents,kitchenPanic} from './ending-system.js';
 import {underFurniture,npcSpaceFree,segmentFurnitureBlocked} from './collision.js';
 export {NEST};
 // Shared Behavior Tree + per-NPC Blackboard. Units: meters, seconds, fear 0..100.
@@ -12,9 +13,9 @@ export const NPC_PROFILES=[
  {id:'A',name:'膽小',start:{x:-.15,z:-.72},threshold:57,hearing:3.4,vision:1.38,courage:.25,run:1.46,patrol:[{x:-.55,z:-.9},{x:.1,z:-1.5},{x:-.15,z:-.72}]},
  {id:'B',name:'勇敢',start:{x:1.00,z:-.80},threshold:86,hearing:3.6,vision:1.48,courage:.8,run:1.68,patrol:[{x:1.05,z:-.8},{x:.8,z:-1.55},{x:1.15,z:-.3}]}
 ];
-export function createRound(){return {status:'playing',time:0,goalLatched:false,npcs:NPC_PROFILES.map(profile=>({
+export function createRound(){return {status:'playing',time:0,goalLatched:false,ending:null,endingState:createEndingState(),npcs:NPC_PROFILES.map(profile=>({
  profile,x:profile.start.x,z:profile.start.z,yaw:0,state:'Daily Routine',action:'wait',speed:0,previousSpeed:0,
- bb:{fear:0,seen:false,lastSeen:null,lastSeenAt:-100,heard:null,heardUntil:0,lastFlight:-1,panicUntil:0,attackAt:0,attackReady:0,patrolIndex:0,waitUntil:3.5,searchArrivedAt:0,nextVoiceAt:0,recentVoices:[],voiceGroup:null,lastVoiceAt:-100,voiceProtectUntil:0},animTime:0
+ bb:{fear:0,seen:false,lastSeen:null,lastSeenAt:-100,heard:null,heardUntil:0,lastFlight:-1,panicUntil:0,attackAt:0,attackReady:0,attackTarget:null,attackKind:null,kitchenReported:false,helpFrom:null,assistReported:false,patrolIndex:0,waitUntil:3.5,searchArrivedAt:0,nextVoiceAt:0,recentVoices:[],voiceGroup:null,lastVoiceAt:-100,voiceProtectUntil:0},animTime:0
  })),events:[],history:[],seq:0};}
 export function isNest(p){return dist(p,NEST)<NEST.r&&p.y<.07;}
 export function isHidden(p){return !p.flying&&(isNest(p)||underFurniture(p.x,p.z,p.y));}
@@ -24,6 +25,11 @@ function segmentBlocked(a,b){
 function canSee(n,p){if(isHidden(p))return false;const d=dist(n,p);if(d<.22)return true;if(d>n.profile.vision+(p.flying?.20:0))return false;const facing=Math.cos(angle(n,p)-n.yaw);return facing>-.15&&!segmentBlocked(n,p);}
 function free(world,n,x,z){return npcSpaceFree(x,z)&&dist({x,z},NEST)>.34&&world.npcs.every(o=>o===n||dist(o,{x,z})>.32);}
 function navigate(world,n,target,speed,dt,away=false){
+ // Route through the doorway rather than steering directly through a wall.
+ if(!away&&Math.abs(n.x-target.x)>.18&&((n.x<DOORWAY.x-.12&&target.x>DOORWAY.x+.12)||(n.x>DOORWAY.x+.12&&target.x<DOORWAY.x-.12))){
+  if(Math.abs(n.z-DOORWAY.z)>.26)target={x:DOORWAY.x+(n.x<DOORWAY.x?-.52:.52),z:DOORWAY.z};
+  else target={x:DOORWAY.x+(n.x<DOORWAY.x?.56:-.56),z:DOORWAY.z};
+ }
  const base=angle(n,target)+(away?Math.PI:0);
  // Accelerate and brake within the same BT action, so locomotion isn't a
  // constant speed as soon as an NPC decides to flee or investigate.
@@ -40,15 +46,53 @@ function navigate(world,n,target,speed,dt,away=false){
 function emit(world,type,payload){const e={type,id:++world.seq,time:world.time,...payload};world.events.push(e);world.history.unshift(e);world.history=world.history.slice(0,10);return e;}
 function change(n,state,action){n.state=state;n.action=action;}
 function panic(world,n,p,dt){const bb=n.bb;
- if(n.state!=='Panic'){bb.panicUntil=world.time+7.5;bb.attackAt=0;const flyingPanic=n.profile.id==='B'&&p.flying;const clip=n.profile.id==='A'?'a_entry':flyingPanic?'b_entry_zh':'b_entry';bb.nextVoiceAt=world.time+(flyingPanic?3.0:n.profile.id==='A'?1.45:1.75);bb.voiceProtectUntil=bb.nextVoiceAt;bb.lastVoiceAt=world.time;bb.recentVoices=[flyingPanic?'b_run':clip,...bb.recentVoices].slice(0,2);emit(world,'ScreamEvent',{source:n.profile.id,x:n.x,z:n.z,radius:3.5,intensity:1,clip});}
- change(n,'Panic','flee');const target=bb.lastSeen||bb.heard||p;
+ if(n.state!=='Panic'){bb.panicUntil=world.time+7.5;bb.attackAt=0;bb.attackTarget=null;const flyingPanic=n.profile.id==='B'&&p.flying;const clip=n.profile.id==='A'?'a_entry':flyingPanic?'b_entry_zh':'b_entry';bb.nextVoiceAt=world.time+(flyingPanic?3.0:n.profile.id==='A'?1.45:1.75);bb.voiceProtectUntil=bb.nextVoiceAt;bb.lastVoiceAt=world.time;bb.recentVoices=[flyingPanic?'b_run':clip,...bb.recentVoices].slice(0,2);emit(world,'ScreamEvent',{source:n.profile.id,x:n.x,z:n.z,radius:3.5,intensity:1,clip});if(n.profile.courage<.5)emit(world,'HelpRequestEvent',{source:n.profile.id,x:n.x,z:n.z,radius:3.5});}
+ change(n,'Panic','flee');
+ // The fear chain routes panicking humans to the adjoining room.
+ if(world.goalLatched){
+  bb.panicUntil=Math.max(bb.panicUntil,world.time+1.0);
+  navigate(world,n,{x:KITCHEN_REFUGE.x,z:KITCHEN_REFUGE.z+(n.profile.id==='A'?.21:-.21)},n.profile.run,dt);
+  return;
+ }
+ const ally=world.npcs.find(o=>o!==n);
+ if(n.profile.courage<.5&&ally&&ally.state!=='Panic'&&dist(n,ally)<3.1&&!bb.seen){
+  if(dist(n,ally)>.55)navigate(world,n,ally,n.profile.run,dt);
+  else {n.action='panicWait';turn(n,angle(n,p),dt*.5);}
+  return;
+ }
+ const target=bb.lastSeen||bb.heard||p;
  if(dist(n,p)>1.8&&!bb.seen){n.action='panicWait';turn(n,angle(n,p),dt*.5);}else navigate(world,n,target,n.profile.run,dt,true);
 }
+function attackReach(n,p){return p.perchedOn===n.profile.id||(p.y<=.30?dist(n,p)<.32:p.y<1.90&&dist(n,p)<.49);}
 function react(world,n,p,dt){const bb=n.bb,d=dist(n,p);
  if(n.profile.courage<.5){change(n,'React to Cockroach','alert');turn(n,angle(n,p),dt);if(d<.6)navigate(world,n,p,.65,dt,true);return;}
- if(bb.attackAt){change(n,'React to Cockroach','attack');turn(n,angle(n,p),dt);if(world.time>=bb.attackAt){bb.attackAt=0;bb.attackReady=world.time+1.1;if(canSee(n,p)&&dist(n,p)<(p.perchedOn===n.profile.id?.32:.26)&&(!p.flying||p.y<.42||p.perchedOn===n.profile.id)){world.status='lost';emit(world,'HitEvent',{source:n.profile.id});}}return;}
- if(d<.28&&world.time>=bb.attackReady){bb.attackAt=world.time+.46;change(n,'React to Cockroach','attack');emit(world,'AttackEvent',{source:n.profile.id});return;}
+ if(bb.attackAt){
+  change(n,'React to Cockroach','attack');
+  const aim=bb.attackTarget;
+  if(aim)turn(n,angle(n,aim),dt);
+  if(world.time>=bb.attackAt){
+   bb.attackAt=0;bb.attackReady=world.time+1.15;
+   const hit=aim&&canSee(n,p)&&attackReach(n,p)&&Math.hypot(p.x-aim.x,p.z-aim.z,p.y-aim.y)<(bb.attackKind==='stomp'?.20:.28);
+   emit(world,'AttackResolvedEvent',{source:n.profile.id,hit:!!hit,kind:bb.attackKind,x:aim?.x??n.x,z:aim?.z??n.z});
+   bb.attackTarget=null;
+   if(hit){world.status='lost';emit(world,'HitEvent',{source:n.profile.id,kind:bb.attackKind});}
+  }
+  return;
+ }
+ if(attackReach(n,p)&&world.time>=bb.attackReady){
+  bb.attackKind=p.y<=.30&&!p.perchedOn?'stomp':'swat';
+  bb.attackTarget={x:p.x,y:p.y,z:p.z};bb.attackAt=world.time+(bb.attackKind==='stomp'?.48:.42);n.animTime=0;
+  change(n,'React to Cockroach','attack');emit(world,'AttackEvent',{source:n.profile.id,kind:bb.attackKind,x:n.x,z:n.z});return;
+ }
  change(n,'React to Cockroach','chase');navigate(world,n,p,p.flying?.88:1.02,dt);
+}
+function assist(world,n,p,dt){
+ const bb=n.bb,ally=world.npcs.find(o=>o.profile.id===bb.helpFrom);
+ if(!ally){bb.helpFrom=null;return;}
+ change(n,'Assist','investigate');
+ if(!bb.assistReported){bb.assistReported=true;emit(world,'AssistEvent',{source:n.profile.id,target:ally.profile.id,x:n.x,z:n.z});}
+ if(dist(n,ally)>.65)navigate(world,n,ally,.85,dt);
+ else {n.action='lookAround';turn(n,angle(n,p),dt*.4);}
 }
 function investigate(world,n,p,dt){const bb=n.bb;change(n,'Investigate','investigate');if(dist(n,bb.heard)>.22)navigate(world,n,bb.heard,.68,dt);else {n.action='lookAround';n.yaw+=dt*1.3;}}
 function search(world,n,p,dt){const bb=n.bb;change(n,'Search','search');if(dist(n,bb.lastSeen)>.25)navigate(world,n,bb.lastSeen,.6,dt);else {n.action='lookAround';n.yaw+=dt*1.5;}}
@@ -57,12 +101,13 @@ function daily(world,n,p,dt){const bb=n.bb;change(n,'Daily Routine','wait');if(w
 export const PRIORITY_SELECTOR=[
  {name:'Panic',condition:(w,n)=>w.time<n.bb.panicUntil||n.bb.fear>=n.profile.threshold,tick:panic},
  {name:'React to Cockroach',condition:(w,n)=>n.bb.seen||!!n.bb.attackAt,tick:react},
+ {name:'Assist',condition:(w,n)=>n.profile.courage>=.5&&!!n.bb.helpFrom&&w.time<n.bb.heardUntil,tick:assist},
  {name:'Investigate',condition:(w,n)=>!!n.bb.heard&&w.time<n.bb.heardUntil,tick:investigate},
  {name:'Search',condition:(w,n)=>!!n.bb.lastSeen&&w.time-n.bb.lastSeenAt<4.5,tick:search},
  {name:'Daily Routine',condition:()=>true,tick:daily}
 ];
 export function updateRound(world,p,dt){
- if(world.status!=='playing')return;world.time+=dt;world.events=[];
+ world.events=[];if(world.status!=='playing')return;world.time+=dt;
  for(const n of world.npcs){
   const bb=n.bb,d=dist(n,p);n.previousSpeed=n.speed;n.speed=0;bb.seen=canSee(n,p);
   if(bb.seen){bb.lastSeen=copy(p);bb.lastSeenAt=world.time;
@@ -84,6 +129,15 @@ export function updateRound(world,p,dt){
    emit(world,'HeardScreamEvent',{source:e.source,target:n.profile.id,x:e.x,z:e.z,parent:e.id});
   }
  }
- if(!world.goalLatched&&world.npcs.every(n=>n.state==='Panic')){world.goalLatched=true;emit(world,'BothPanicEvent',{});}
- if(world.status==='playing'&&world.goalLatched&&isNest(p)&&!p.flying){world.status='won';emit(world,'WinEvent',{});}
+ // Help is a semantic event, not an audio trigger. Brave NPC may assist.
+ for(const e of [...world.events])if(e.type==='HelpRequestEvent'){
+  for(const n of world.npcs)if(n.profile.id!==e.source&&dist(n,e)<=Math.min(n.profile.hearing,e.radius)){
+   n.bb.helpFrom=e.source;n.bb.heardUntil=Math.max(n.bb.heardUntil,world.time+5.5);n.bb.assistReported=false;
+  }
+ }
+ for(const n of world.npcs){
+  if(kitchenPanic(n)&&!n.bb.kitchenReported){n.bb.kitchenReported=true;emit(world,'KitchenPanicEvent',{source:n.profile.id,x:n.x,z:n.z});}
+  else if(!kitchenPanic(n))n.bb.kitchenReported=false;
+ }
+ consumeEndingEvents(world,[...world.events],(type,payload)=>emit(world,type,payload));
 }

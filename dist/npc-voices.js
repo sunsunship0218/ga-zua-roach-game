@@ -39,7 +39,7 @@ export function voicePool(n,p,now){
   if(p.flying)return 'fly';
   return bb.fear>=25?'alert':'spot';
  }
- if(n.profile.id==='B'&&n.state==='Investigate'&&now<bb.heardUntil)return 'investigate';
+ if(n.profile.id==='B'&&['Investigate','Assist'].includes(n.state)&&now<bb.heardUntil)return 'investigate';
  return null;
 }
 export function nextNpcVoice(n,p,now,random=Math.random){

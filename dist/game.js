@@ -9,6 +9,8 @@ import {groundMove,skyAltitude,smoothMotion} from './sky-flight.js';
 import {TAKEOFF_SPEED,TAKEOFF_VERTICAL,steerInput,advanceAirMotion,flightViewPitch,wingState} from './air-flight.js';
 import {moveHorizontal,verticalBounds,ROOM_FLIGHT_TOP,settleSupport,supportSurface} from './collision.js';
 import {renderBedroom} from './bedroom-render.js';
+import {ENDINGS} from './ending-system.js';
+import {DOORWAY,KITCHEN_REFUGE} from './bedroom.js';
 import {createRound,updateRound,isHidden,isNest,NEST} from './npc-ai.js';
 import {createScreamAudio} from './scream-audio.js';
 import {createGait,advanceGait,gaitClipPhase} from './footsteps.js';
@@ -45,7 +47,7 @@ function softwareRenderer(){
     const key=.28*style.keyPower*Math.max(0,n.dot(keyDir)),fill=.22*style.fillPower*Math.max(0,n.dot(secondary));lit.r+=keyColor.r*key+fillColor.r*fill;lit.g+=keyColor.g*key+fillColor.g*fill;lit.b+=keyColor.b*key+fillColor.b*fill;
     rgb.copy(mt.color).multiply(lit).multiplyScalar(style.exposure);
     if(mt.roughness<.5){const half=keyDir.clone().add(toCamera.clone().normalize()).normalize(),spec=Math.pow(Math.max(0,n.dot(half)),30)*.26;rgb.r+=spec*keyColor.r;rgb.g+=spec*keyColor.g;rgb.b+=spec*keyColor.b;}
-   }rgb.lerp(fog,THREE.MathUtils.clamp((toCamera.length()-6)/12,0,.6));const points=clipped.map(p=>projectView(p,camera));polys.push({pts:points,z:-clipped.reduce((sum,p)=>sum+p.z,0)/clipped.length,color:'#'+rgb.getHexString(),alpha:mt.opacity??1,floor:o.userData.floor,floorLayer:o.userData.floorLayer||0,sortBias:o.userData.sortBias||0,firstPerson:o.userData.firstPerson});
+   }rgb.lerp(fog,THREE.MathUtils.clamp((toCamera.length()-(camera.userData.overview?17:6))/12,0,.6));const points=clipped.map(p=>projectView(p,camera));polys.push({pts:points,z:-clipped.reduce((sum,p)=>sum+p.z,0)/clipped.length,color:'#'+rgb.getHexString(),alpha:mt.opacity??1,floor:o.userData.floor,floorLayer:o.userData.floorLayer||0,sortBias:o.userData.sortBias||0,firstPerson:o.userData.firstPerson});
    }
   });
   // Ground precedes grid; remaining geometry uses camera depth.
@@ -74,7 +76,7 @@ let flightShot={flow:0,roll:0,pitch:0,bodyRoll:0,bodyPitch:0,surge:0};
 let cinematicEnabled=!matchMedia('(prefers-reduced-motion: reduce)').matches;
 renderer.setPixelRatio(Math.min(devicePixelRatio,1.75));renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.2;root.append(renderer.domElement);const flightStreaks=createFlightStreaks(root);
 const ambient=new THREE.HemisphereLight(0xdfefff,0x6b6456,2.0);scene.add(ambient);
-const sun=new THREE.DirectionalLight(0xfff1dc,3.0);sun.position.set(-7,12,8);sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);Object.assign(sun.shadow.camera,{left:-13,right:13,top:13,bottom:-13,near:.2,far:32});sun.shadow.normalBias=.025;scene.add(sun);sun.shadow.camera.left=-6.5;sun.shadow.camera.right=6.5;sun.shadow.camera.top=6.5;sun.shadow.camera.bottom=-6.5;sun.shadow.camera.updateProjectionMatrix();sun.shadow.normalBias=.003;sun.shadow.bias=-.00015;
+const sun=new THREE.DirectionalLight(0xfff1dc,3.0);sun.position.set(-7,12,8);sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);Object.assign(sun.shadow.camera,{left:-13,right:13,top:13,bottom:-13,near:.2,far:32});sun.shadow.normalBias=.025;scene.add(sun);sun.shadow.camera.left=-10;sun.shadow.camera.right=10;sun.shadow.camera.top=9;sun.shadow.camera.bottom=-9;sun.shadow.camera.updateProjectionMatrix();sun.shadow.normalBias=.003;sun.shadow.bias=-.00015;
 const fill=new THREE.DirectionalLight(0xa8d2f9,1);fill.position.set(8,5,-6);scene.add(fill);
 const mat=(color,roughness=.75,metalness=0)=>new THREE.MeshStandardMaterial({color,roughness,metalness});
 const gray=mat(0xb3b8bd), joint=mat(0x92999e), floorMat=mat(0x78868b), wall=mat(0x9da8aa), stripe=mat(0xe7bd6c), dark=mat(0x434e55), brown=mat(0x5c2617,.42), shell=mat(0xa4572b,.34), headmat=mat(0x361b13,.5), black=mat(0x140d0c,.5);
@@ -148,14 +150,17 @@ function applyPose(){
   }else{
    let clip='Idle_Loop',speed=1;
    if(n.action==='sit')clip='Sitting_Idle_Loop';
-   else if(n.action==='attack'){clip='Punch_Jab';speed=1.5;}
+   else if(n.action==='attack'){clip=n.bb.attackKind==='stomp'?'Idle_Loop':'Punch_Jab';speed=1.65;}
    else if(n.action==='alert'||n.action==='panicWait')clip='Hit_Chest';
    n.animTime+=dt*speed;clipPose(clip,n.animTime,sample);
   }
   const blend=initialized?1-Math.exp(-dt*13):1;initialized=true;
   for(let i=0;i<pose.length;i++)pose[i].lerp(sample[i],blend);
   // Attack windup: raise one leg for a stomp if the insect is on the floor.
-  if(n.action==='attack'){const lift=.30*Math.sin(Math.PI*THREE.MathUtils.clamp((n.bb.attackAt-world.time)/.46,0,1));for(const j of ['foot_r','ball_r','calf_r'])pose[joints[j]].y+=lift;}
+  if(n.action==='attack'&&n.bb.attackKind==='stomp'){
+   const phase=THREE.MathUtils.clamp(1-(n.bb.attackAt-world.time)/.48,0,1),lift=.62*Math.sin(Math.PI*Math.pow(phase,.65));
+   for(const j of ['foot_r','ball_r','calf_r']){pose[joints[j]].y+=lift;pose[joints[j]].z+=.30*Math.sin(Math.PI*phase);}
+  }
   applyPose();
   return motion;
  }
@@ -177,9 +182,9 @@ function updateHUD(p){
   fearBars[i].style.width=n.bb.fear+'%';
  }
  hideState.hidden=!isHidden(p);
- putText(goal,world.goalLatched?'逃回巢穴':'同時嚇到兩人');
- nestWay.hidden=!world.goalLatched;
- nestLabel.hidden=!world.goalLatched;
+ putText(goal,world.goalLatched?'恐慌蔓延到廚房':'同時嚇到兩人');
+ nestWay.hidden=!world.goalLatched||world.status!=='playing';
+ nestLabel.hidden=true;
 }
 function resetNPC(){world=createRound();for(let i=0;i<models.length;i++){models[i].human.position.set(world.npcs[i].x,0,world.npcs[i].z);models[i].human.rotation.y=0;}$('roundEnd').hidden=true;}
 const roach=new THREE.Group();roach.position.set(0,.006,.80);roach.scale.setScalar(.034);scene.add(roach);
@@ -237,6 +242,24 @@ function renderView(){
 let flying=false,gliding=false,altitude=0,verticalVelocity=0,velocityX=0,velocityZ=0,bank=0,groundPitch=.42,heading=0,clock=0,yaw=0,pitch=.42,camYaw=0,camPitch=.42,overview=false,flightID=0,flightAge=99,perchedOn=null,perchOffset=null;
 let airHeading=0,airSpeed=0,blockedFor=0,groundFallVelocity=0;
 let started=false,paused=true;
+let reviewingEnding=false;
+const endingPreload=new Image();endingPreload.src=ENDINGS.fire.image;
+const unlocked=()=>{try{return JSON.parse(localStorage.getItem('gaga-endings-v1')||'[]');}catch{return [];}};
+function unlockEnding(id){try{localStorage.setItem('gaga-endings-v1',JSON.stringify([...new Set([...unlocked(),id])]));}catch{}$('collection').hidden=false;}
+function showEnding(id,review=false){
+ const fire=id==='fire',overlay=$('roundEnd');
+ reviewingEnding=review;overlay.classList.toggle('fire-result',fire);
+ $('roundTitle').textContent=fire?ENDINGS.fire.title:'被抓到了！';
+ $('roundImage').hidden=!fire;
+ if(fire)$('roundImage').src=ENDINGS.fire.image;
+ $('roundText').hidden=fire;$('roundText').textContent=fire?'':'挑戰失敗';
+ $('retry').textContent=review?'返回':'再玩一次';$('home').hidden=review;
+ overlay.hidden=false;
+ if(fire&&!review)unlockEnding(id);
+}
+$('collection').hidden=!unlocked().includes('fire');
+$('collection').addEventListener('click',()=>{if(unlocked().includes('fire'))showEnding('fire',true);});
+
 function updateMode(){document.body.dataset.flight=flying?(gliding?'glide':'powered'):'ground';}
 function flap(){
  if(paused||world.status!=='playing')return;
@@ -262,7 +285,7 @@ function playerState(){return {x:roach.position.x,z:roach.position.z,y:altitude,
 function toggleView(){overview=!overview;cinematic.reset();flightCinema.reset();$('view').textContent=overview?'蟑螂視角':'俯視視角';if(!paused)root.focus();}
 function reset(){audioSystem.stop();cinematic.reset();flightCinema.reset();roach.position.set(0,.006,.80);flying=gliding=false;altitude=verticalVelocity=velocityX=velocityZ=bank=heading=yaw=camYaw=airHeading=airSpeed=blockedFor=groundFallVelocity=0;pitch=camPitch=groundPitch=.42;flightID=0;flightAge=99;perchedOn=null;perchOffset=null;resetNPC();updateMode();}
 function setPaused(value){paused=value;if(value)audioSystem.stop();document.body.dataset.paused=String(value);$('pauseScreen').hidden=!value||!started||world.status!=='playing';input.clear();if(!paused)root.focus();}
-function begin(){started=true;$('startScreen').hidden=true;reset();setPaused(false);}
+function begin(){reviewingEnding=false;started=true;$('startScreen').hidden=true;reset();setPaused(false);}
 $('start').addEventListener('click',begin);
 $('pause').addEventListener('click',()=>{if(started&&world.status==='playing')setPaused(true);});
 $('resume').addEventListener('click',()=>setPaused(false));
@@ -270,7 +293,8 @@ function showCinematicToggle(){$('cinematic').textContent=cinematicEnabled?'鏡�
 $('cinematic').addEventListener('click',()=>{cinematicEnabled=!cinematicEnabled;if(!cinematicEnabled){cinematic.reset();flightCinema.reset();}showCinematicToggle();});showCinematicToggle();
 $('full').addEventListener('click',async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen();}catch{}});
 if(!document.fullscreenEnabled)$('full').hidden=true;
-$('retry').addEventListener('click',begin);
+$('home').addEventListener('click',()=>{started=false;reviewingEnding=false;reset();setPaused(true);$('startScreen').hidden=false;});
+$('retry').addEventListener('click',()=>{if(reviewingEnding){reviewingEnding=false;$('roundEnd').hidden=true;return;}begin();});
 addEventListener('keydown',e=>{if(e.code==='Escape'&&started&&world.status==='playing'&&!e.repeat)setPaused(!paused);});
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&started&&world.status==='playing')setPaused(true);});
 let viewportWidth=0,viewportHeight=0,renderRatio=0,inputMode='desktop';
@@ -353,7 +377,7 @@ let prev=performance.now();function frame(now){
  const p=playerState();if(!paused&&world.status==='playing'){
  let remaining=dt;while(remaining>0&&world.status==='playing'){const step=Math.min(.025,remaining);updateRound(world,p,step);for(const e of world.events)if(e.type==='ScreamEvent'||e.type==='VoiceEvent')audioSystem.play(e,p,camYaw);remaining-=step;}
  audioSystem.syncActions(world.npcs);
- if(world.status!=='playing'){$('roundEnd').hidden=false;$('roundTitle').textContent=world.status==='won'?'成功！':'被抓到了！';$('roundText').textContent=world.status==='won'?'安全逃回巢穴':'挑戰失敗';setPaused(true);}
+ if(world.status!=='playing'){setPaused(true);showEnding(world.ending);}
  }
  for(let i=0;i<models.length;i++){
   const n=world.npcs[i],step=models[i].tick(n,dt);
@@ -364,11 +388,11 @@ let prev=performance.now();function frame(now){
   }
  }
  updateHUD(p);shadow.position.x=ring.position.x=roach.position.x;shadow.position.z=ring.position.z=roach.position.z;shadow.material.opacity=.12;shadow.scale.setScalar(.038);ring.scale.setScalar(.048);
- ceilingMesh.visible=!overview;bedroom.walls.front.visible=!overview;bedroom.walls.right.visible=!overview;roach.visible=overview;shadow.visible=overview;ring.visible=overview;viewmodel.visible=!overview;
+ ceilingMesh.visible=!overview;bedroom.walls.front.visible=!overview;bedroom.walls.right.visible=!overview;bedroom.partition.visible=!overview;bedroom.cutaway.visible=overview;camera.userData.overview=overview;scene.fog.near=overview?17:6;scene.fog.far=overview?32:18;roach.visible=overview;shadow.visible=overview;ring.visible=overview;viewmodel.visible=!overview;
  flightShot=flightCinema.tick(dt,{enabled:cinematicEnabled,flying,overview:false,mobile:inputMode==='touch',yaw:camYaw,vx:velocityX,vz:velocityZ,vy:verticalVelocity});
  // Apply visual attitude to the actual roach model in the overview as well.
  body.rotation.z=cinematicEnabled?flightShot.roll:0;if(flying&&cinematicEnabled)body.rotation.x+=flightShot.pitch*.75;
- if(overview){camera.fov=baseFov(camera.aspect,true);camera.userData.macroLens={blur:0,focus:2};camera.position.set(1.5+roach.position.x*.06,7.0,6.65+roach.position.z*.06);camera.lookAt(0,.24,-.2);}
+ if(overview){camera.fov=baseFov(camera.aspect,true);camera.userData.macroLens={blur:0,focus:2};camera.position.set(3.5+roach.position.x*.04,10.9,8.9+roach.position.z*.04);camera.lookAt(2,.24,-.15);}
  else{
  const cameraBob=cinematicEnabled?(flying?Math.sin(clock*8)*.0028:moving?Math.sin(clock*23)*.00035:0):0;
  eye.set(roach.position.x-.018*Math.sin(camYaw),altitude+.013+cameraBob,roach.position.z-.018*Math.cos(camYaw));camera.position.copy(eye);
@@ -392,7 +416,7 @@ let prev=performance.now();function frame(now){
  flightStreaks.draw(overview?0:(camera.userData.macroLens?.flow||0),clock,flightShot.roll,inputMode==='touch');
  if(world.goalLatched){
  label(nestLabel,new THREE.Vector3(NEST.x,.20,NEST.z));
- const dx=NEST.x-roach.position.x,dz=NEST.z-roach.position.z;const relative=Math.atan2(-dx,-dz)-camYaw;const arrow=THREE.MathUtils.euclideanModulo(relative+Math.PI,Math.PI*2)-Math.PI;$('nestPointer').style.transform='rotate('+(-arrow)+'rad)';putText($('nestDist'),Math.hypot(dx,dz).toFixed(1)+' m');
+ const dx=KITCHEN_REFUGE.x-roach.position.x,dz=KITCHEN_REFUGE.z-roach.position.z;const relative=Math.atan2(-dx,-dz)-camYaw;const arrow=THREE.MathUtils.euclideanModulo(relative+Math.PI,Math.PI*2)-Math.PI;$('nestPointer').style.transform='rotate('+(-arrow)+'rad)';putText($('nestDist'),Math.hypot(dx,dz).toFixed(1)+' m');
  }
  requestAnimationFrame(frame);
 }

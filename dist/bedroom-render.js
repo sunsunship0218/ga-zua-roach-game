@@ -1,4 +1,4 @@
-import {ROOM,DESK,BED,BEDROOM_PARTS} from './bedroom.js';
+import {ROOM,KITCHEN,HOUSE,DOORWAY,DESK,BED,BEDROOM_PARTS,KITCHEN_PARTS} from './bedroom.js';
 export function renderBedroom({THREE,scene,box,ball,mat,floorMat,wall,dark,stripe,software}){
  const {width,depth,height}=ROOM,w=width/2,d=depth/2;
  const materials={
@@ -16,13 +16,13 @@ export function renderBedroom({THREE,scene,box,ball,mat,floorMat,wall,dark,strip
   if(i%2===0)for(let z=-d+1.1+(i%3)*.32;z<d;z+=1.8)base(scene,seam,x,.0002,z,.22,.0004,.006,2);
  }
  const walls={};
- for(const [name,x,z,sx,sz] of [['left',-w-.08,0,.16,depth+.32],['right',w+.08,0,.16,depth+.32],['back',0,-d-.08,width+.32,.16],['front',0,d+.08,width+.32,.16]]){
+ for(const [name,x,z,sx,sz] of [['left',-w-.08,0,.16,depth+.32],['right',HOUSE.maxX+.08,0,.16,depth+.32],['back',2,-d-.08,12+.32,.16],['front',2,d+.08,12+.32,.16]]){
   const g=new THREE.Group();scene.add(g);walls[name]=g;
   base(g,wall,x,height/2,z,sx,height,sz);
-  const xx=name==='left'?-w+.018:name==='right'?w-.018:0,zz=name==='back'?-d+.018:name==='front'?d-.018:0;
-  base(g,dark,xx,.048,zz,name==='left'||name==='right'?.036:width,.096,name==='left'||name==='right'?depth:.036);
+  const xx=name==='left'?-w+.018:name==='right'?HOUSE.maxX-.018:2,zz=name==='back'?-d+.018:name==='front'?d-.018:0;
+  base(g,dark,xx,.048,zz,name==='left'||name==='right'?.036:12,.096,name==='left'||name==='right'?depth:.036);
  }
- const ceiling=base(scene,wall,0,height+.04,0,width+.16,.08,depth+.16);ceiling.castShadow=false;
+ const ceiling=base(scene,wall,2,height+.04,0,12+.16,.08,depth+.16);ceiling.castShadow=false;
  // The furniture visuals exactly match the gameplay AABBs.
  for(const p of BEDROOM_PARTS){
   const o=box(scene,materials[p.material],p.x,(p.bottom+p.top)/2,p.z,p.width,p.top-p.bottom,p.depth);
@@ -68,5 +68,37 @@ export function renderBedroom({THREE,scene,box,ball,mat,floorMat,wall,dark,strip
  const left=walls.left,print=mat(0xa1ae9f),ink=mat(0x4e6567);
  base(left,trim,-w+.021,1.62,-1.62,.035,.64,.57,1);base(left,print,-w+.043,1.62,-1.62,.018,.57,.50,2);
  base(left,ink,-w+.055,1.60,-1.65,.008,.21,.23,3);
- return {ceiling,walls};
+ // Separate tiled room with an actual opening between the two rooms.
+ const partition=new THREE.Group(),cutaway=new THREE.Group();scene.add(partition,cutaway);cutaway.visible=false;
+ const kitchenMats={wall,cabinet:mat(0x8b9c94,.70),counter:mat(0xb7aaa0,.45),fridge:mat(0xc9cbd0,.37),sink:mat(0x8f9899,.3,.2),stove:mat(0x20252a,.3)};
+ const tile=[mat(0xb6b8ad,.85),mat(0x9faea5,.85)],grout=mat(0x596460,.9);
+ base(scene,grout,KITCHEN.x,-.044,0,KITCHEN.width,.08,depth);
+ for(let i=0;i<8;i++)for(let j=0;j<14;j++)base(scene,tile[(i+j)%2],4.25+i*.5,-.002,-3.25+j*.5,.494,.004,.494,1);
+ for(const p of KITCHEN_PARTS){
+  const group=p.id.startsWith('partition-')?partition:scene;
+  box(group,kitchenMats[p.material],p.x,(p.bottom+p.top)/2,p.z,p.width,p.top-p.bottom,p.depth);
+  if(p.id==='partition-back'||p.id==='partition-front')box(cutaway,wall,p.x,.16,p.z,p.width,.32,p.depth);
+ }
+ // Door jamb and lintel reinforce the open portal.
+ for(const z of [DOORWAY.z-.70,DOORWAY.z+.70])box(partition,trim,4,1.05,z,.17,2.10,.055);
+ box(partition,trim,4,2.10,DOORWAY.z,.17,.055,1.40);
+ for(let i=0;i<5;i++){
+  const x=4.86+i*.66;
+  box(scene,kitchenMats.cabinet,x,.49,-2.808,.60,.69,.022);
+  box(scene,handle,x,.72,-2.785,.22,.026,.026);
+ }
+ for(let i=0;i<5;i++){
+  const z=-2.36+i*.70;
+  box(scene,kitchenMats.cabinet,7.249,.49,z,.022,.69,.64);
+  box(scene,handle,7.222,.72,z,.026,.026,.22);
+ }
+ // Refrigerator split and handles.
+ box(scene,trim,7.116,1.12,2.63,.018,.022,1.12);
+ for(const y of [.83,1.46])box(scene,handle,7.087,y,2.28,.033,.23,.035);
+ for(const x of [6.53,6.87])for(const z of [-3.26,-3.00])ball(scene,trim,x,.948,z,.108,.006,.108);
+ // Sink and faucet shapes are decorative and never trigger the ending.
+ box(scene,trim,7.59,.94,-.52,.40,.012,.50);
+ box(scene,handle,7.82,1.035,-.52,.035,.19,.035);
+ box(scene,handle,7.73,1.12,-.52,.22,.035,.035);
+ return {ceiling,walls,partition,cutaway};
 }

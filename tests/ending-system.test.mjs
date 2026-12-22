@@ -1,0 +1,14 @@
+import assert from 'node:assert/strict';
+import {createEndingState,consumeEndingEvents} from '../dist/ending-system.js';
+let w={status:'playing',time:1,goalLatched:false,endingState:createEndingState(),npcs:[{state:'Panic',x:0},{state:'Panic',x:1}]};
+let out=[];const emit=(type,payload)=>out.push({type,...payload});
+consumeEndingEvents(w,[{type:'ScreamEvent',source:'A',time:1},{type:'VoiceEvent',source:'B',time:1}],emit);
+assert.equal(w.status,'playing');assert.equal(w.goalLatched,false,'audio dialogue alone cannot trigger ending');
+consumeEndingEvents(w,[{type:'HeardScreamEvent',source:'A',target:'B',time:1},{type:'ScreamEvent',source:'B',time:1}],emit);
+assert.ok(w.goalLatched);assert.equal(w.status,'playing');
+w.npcs[1].x=4.3;w.time=3;
+consumeEndingEvents(w,[{type:'KitchenPanicEvent',source:'B',time:3}],emit);
+assert.equal(w.ending,'fire');assert.equal(w.status,'won');assert.equal(out.filter(e=>e.type==='EndingEvent').length,1);
+consumeEndingEvents(w,[{type:'KitchenPanicEvent',source:'B',time:3}],emit);
+assert.equal(out.filter(e=>e.type==='EndingEvent').length,1);
+console.log('PASS: first fire ending depends on semantic fear relay, both panic and kitchen entry; emits exactly once');
