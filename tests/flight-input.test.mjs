@@ -1,0 +1,36 @@
+import assert from 'node:assert/strict';
+import {createInputRouter,flightMove} from '../dist/input.js';
+class Element extends EventTarget {
+ constructor(){super();this.style={};this.classList={add(){},remove(){}};}
+ setPointerCapture(){} focus(){} getBoundingClientRect(){return{x:0,y:0,width:120,height:120};}
+}
+const nodes=new Map();
+const get=id=>{if(!nodes.has(id))nodes.set(id,new Element());return nodes.get(id);};
+const doc=new EventTarget();Object.assign(doc,{getElementById:get,querySelector:()=>null,querySelectorAll:()=>[],body:{dataset:{}}});
+globalThis.document=doc;
+globalThis.matchMedia=()=>({matches:true,addEventListener(){}});
+globalThis.innerWidth=390;
+globalThis.addEventListener=()=>{};
+let flying=false,toggles=0;
+const root=new Element(),canvas=new Element();
+const router=createInputRouter({root,canvas,onFlight:()=>{flying=!flying;toggles++;},onView(){},onReset(){},onLook(){},onMode(){},isFlying:()=>flying});
+const event=(el,type,pointerId,x=60,y=60)=>{const e=new Event(type,{cancelable:true});Object.assign(e,{pointerId,clientX:x,clientY:y,pointerType:'touch'});el.dispatchEvent(e);};
+event(get('mobileFlight'),'pointerdown',1);
+await new Promise(r=>setTimeout(r,220));
+assert.ok(flying&&router.flightHeld);assert.equal(toggles,1);
+event(get('joystick'),'pointerdown',2,60,22);
+assert.deepEqual(flightMove(router.move(),flying,router.flightHeld),{x:0,y:0,vertical:1});
+event(get('joystick'),'pointermove',2,60,98);
+assert.deepEqual(flightMove(router.move(),flying,router.flightHeld),{x:0,y:0,vertical:-1});
+event(get('mobileFlight'),'pointerup',1);
+assert.ok(flying&&!router.flightHeld);assert.equal(toggles,1);
+assert.deepEqual(flightMove(router.move(),flying,router.flightHeld),{x:0,y:-1,vertical:0});
+event(get('joystick'),'pointerup',2);
+event(get('mobileFlight'),'pointerdown',3);
+event(get('mobileFlight'),'pointerup',3);
+assert.ok(!flying);assert.equal(toggles,2);
+event(get('mobileFlight'),'pointerdown',4);
+event(get('mobileFlight'),'pointercancel',4);
+await new Promise(r=>setTimeout(r,220));
+assert.ok(!flying&&!router.flightHeld);
+console.log('PASS: two-pointer hold and joystick, ascent/descent, release and tap, cancellation');
