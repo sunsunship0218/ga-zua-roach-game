@@ -15,11 +15,12 @@ export function createInputRouter({root,canvas,onFlight,onView,onReset,onLook,on
  let manual=false,mode='desktop',joyX=0,joyY=0,joyId=null,lookId=null,lastX=0,lastY=0;
  let touchFlap=false,keyFlap=false,joyOrigin=null,joyRadius=36;
  let holdTimer=null,lookStart=null;
- const joystick=$('joystick'),knob=$('joystickKnob'),modeButton=$('inputMode');
+ const joystick=$('joystick'),knob=$('joystickKnob'),modeButton=$('inputMode'),flightButton=$('flight');
  function cancelHoldTimer(){if(holdTimer!==null){clearTimeout(holdTimer);holdTimer=null;}}
- function clearHold(){cancelHoldTimer();touchFlap=false;keyFlap=false;lookStart=null;}
+ function clearHold(){cancelHoldTimer();touchFlap=false;keyFlap=false;lookStart=null;flightButton.classList.remove('held');}
  function setFlap(active,type){
   if(type==='key')keyFlap=active;else touchFlap=active;
+  flightButton.classList.toggle('held',touchFlap||keyFlap);
   if(active&&isActive())onFlight();
  }
  function showMode(next){
@@ -74,9 +75,22 @@ export function createInputRouter({root,canvas,onFlight,onView,onReset,onLook,on
   if(!isActive())return;
   if(e.pointerId===joyId&&joyOrigin){e.preventDefault();moveJoy(e);return;}
   if(mode==='desktop'&&e.pointerType==='mouse'){onLook(e.movementX||0,e.movementY||0,mode);return;}
-  if(e.pointerId===lookId){if(lookStart&&Math.hypot(e.clientX-lookStart.x,e.clientY-lookStart.y)>9)cancelHoldTimer();onLook(e.clientX-lastX,e.clientY-lastY,mode);lastX=e.clientX;lastY=e.clientY;}
+  moveLook(e);
  });
- for(const ev of ['pointerup','pointercancel','lostpointercapture'])canvas.addEventListener(ev,e=>{if(e.pointerId===lookId){lookId=null;lookStart=null;cancelHoldTimer();setFlap(false,'touch');}if(e.pointerId===joyId&&joyOrigin)clearJoy();});
+ function moveLook(e){if(!isActive()||e.pointerId!==lookId)return;if(lookStart&&Math.hypot(e.clientX-lookStart.x,e.clientY-lookStart.y)>9)cancelHoldTimer();onLook(e.clientX-lastX,e.clientY-lastY,mode);lastX=e.clientX;lastY=e.clientY;}
+ function endLook(e){if(e.pointerId===lookId){lookId=null;lookStart=null;cancelHoldTimer();setFlap(false,'touch');}}
+ for(const ev of ['pointerup','pointercancel','lostpointercapture'])canvas.addEventListener(ev,e=>{endLook(e);if(e.pointerId===joyId&&joyOrigin)clearJoy();});
+ // Always-visible control supplies thrust, not a flight-mode toggle.
+ // Keep pointer capture on the button so dragging the thumb also turns the view.
+ flightButton.addEventListener('pointerdown',e=>{
+  if(!isActive()||lookId!==null)return;e.preventDefault();e.stopPropagation();root.focus();
+  lookId=e.pointerId;lastX=e.clientX;lastY=e.clientY;lookStart=null;
+  flightButton.setPointerCapture(lookId);setFlap(true,'touch');
+ });
+ flightButton.addEventListener('pointermove',moveLook);
+ for(const ev of ['pointerup','pointercancel','lostpointercapture'])flightButton.addEventListener(ev,endLook);
+ flightButton.addEventListener('contextmenu',e=>e.preventDefault());
+ flightButton.addEventListener('click',e=>{if(e.detail===0&&isActive()&&lookId===null){onFlight();root.focus();}});
  addEventListener('keydown',e=>{
   if(!isActive())return;
   if(valid.has(e.code)){e.preventDefault();if(!manual&&mode==='touch'&&!coarse.matches)showMode('desktop');press(e.code);}
@@ -86,7 +100,6 @@ export function createInputRouter({root,canvas,onFlight,onView,onReset,onLook,on
  addEventListener('keyup',e=>{if(e.code==='Space'){setFlap(false,'key');return;}if(valid.has(e.code)){e.preventDefault();release(e.code);}});
  addEventListener('blur',clear);document.addEventListener('visibilitychange',()=>{if(document.hidden)clear();});
  document.querySelectorAll('[data-key]').forEach(b=>{const k=b.dataset.key;b.addEventListener('pointerdown',e=>{e.preventDefault();b.setPointerCapture(e.pointerId);press(k);root.focus();});for(const ev of ['pointerup','pointercancel','lostpointercapture'])b.addEventListener(ev,()=>release(k));});
- $('flight').addEventListener('click',()=>{onFlight();root.focus();});
  $('view').addEventListener('click',onView);
  $('reset').addEventListener('click',()=>{clear();onReset();root.focus();});
  modeButton.addEventListener('click',()=>{manual=true;clear();showMode(mode==='touch'?'desktop':'touch');});

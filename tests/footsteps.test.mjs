@@ -10,3 +10,25 @@ assert.equal(footfallCount(0,.7,2/3,'Sprint_Loop',false),0);
 assert.equal(footfallCount(0,2,1,'Idle_Loop',true),0);
 assert.equal(footfallCount(3,3,2/3,'Sprint_Loop',true),0);
 console.log('PASS: run/walk foot-contact sync, stop when NPC not moving, all footstep files available');
+import {createGait,advanceGait,gaitClipPhase,stepSound,selectStep,runWeight} from '../dist/footsteps.js';
+function gaitFor(speed,seconds=5){
+ const g=createGait(),contacts=[];
+ for(let i=0;i<seconds*60;i++)contacts.push(...advanceGait(g,speed/60,1/60).contacts);
+ return {g,contacts};
+}
+const slow=gaitFor(.38),fast=gaitFor(1.68);
+assert.ok(slow.contacts.length>=6&&slow.contacts.length<=9);
+assert.ok(fast.contacts.length>=16&&fast.contacts.length<=20);
+assert.ok(fast.contacts.length>slow.contacts.length*2);
+for(let i=1;i<fast.contacts.length;i++)assert.notEqual(fast.contacts[i].side,fast.contacts[i-1].side);
+const phase=fast.g.phase;
+assert.equal(advanceGait(fast.g,0,.15).contacts.length,0);assert.equal(fast.g.phase,phase);
+assert.equal(gaitClipPhase(0,'Walk_Loop'),.5);assert.equal(gaitClipPhase(1,'Sprint_Loop'),.55);
+const random=()=>.5;
+assert.equal(stepSound(.38,random).bank,'walk');
+assert.equal(stepSound(1.68,random).bank,'run');
+assert.ok(stepSound(.38,random).gain<stepSound(1.68,random).gain);
+assert.ok(stepSound(.38,random).rate<stepSound(1.68,random).rate);
+assert.ok(runWeight(.9)>0&&runWeight(.9)<1);
+assert.equal(selectStep('run',['run0','run1','run2'],()=>0),'run3');
+console.log('PASS: measured distance gait, alternating feet, dynamic cadence, speed-driven blend and no repeated clips');

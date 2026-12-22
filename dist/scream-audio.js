@@ -1,7 +1,7 @@
 import {createSpatialMixer} from './spatial-audio.js';
 import {WING_PATHS,createWingMixer} from './wing-audio.js';
 import {NPC_VOICE_CLIPS} from './npc-voices.js';
-import {STEP_CLIPS} from './footsteps.js';
+import {STEP_CLIPS,stepSound,selectStep} from './footsteps.js';
 // Audio is a subscriber to gameplay events; hearing never depends on playback.
 export function createScreamAudio(button){
  let ctx=null,spatial=null,muted=false,epoch=0;
@@ -47,16 +47,17 @@ export function createScreamAudio(button){
    console.info((scream?'ScreamAudio':'NPCVoiceAudio')+' started: NPC '+event.source+' '+(event.clip||'scream')+' event '+event.id);
   }catch{}
  }
- function footstep(n,player,yaw,running,contact={x:n.x,y:.025,z:n.z}){
+ function footstep(n,speed,contact={x:n.x,y:.025,z:n.z}){
   if(muted||!ctx||!spatial||ctx.state!=='running')return;
-  const available=STEP_CLIPS[running?'run':'walk'].filter(key=>key!==lastStep.get(n.profile.id));
-  const key=available[Math.floor(Math.random()*available.length)],buffer=buffers.get(key);if(!buffer)return;
-  lastStep.set(n.profile.id,key);
-  try{const src=ctx.createBufferSource();src.buffer=buffer;src.playbackRate.value=.94+Math.random()*.12;
-   const gain=ctx.createGain();gain.gain.value=running?.58:.32;src.connect(gain);
+  if(speed<.035)return;
+  const params=stepSound(speed),recent=lastStep.get(n.profile.id)||[];
+  const key=selectStep(params.bank,recent),buffer=buffers.get(key);if(!buffer)return;
+  lastStep.set(n.profile.id,[key,...recent].slice(0,3));
+  try{const src=ctx.createBufferSource();src.buffer=buffer;src.playbackRate.value=params.rate;
+   const gain=ctx.createGain();gain.gain.value=params.gain;src.connect(gain);
    // A short impact stays at the physical foot contact, not at the moving NPC centre.
    const emitter=spatial.source(gain,contact,'step'),step={src,emitter,position:{...contact}};
-   activeSteps.add(step);src.onended=()=>{emitter.dispose();activeSteps.delete(step);};src.start();console.info('FootstepAudio started: NPC '+n.profile.id+' '+key);
+   activeSteps.add(step);src.onended=()=>{emitter.dispose();activeSteps.delete(step);};src.start();console.info('FootstepAudio started: NPC '+n.profile.id+' '+key+' '+speed.toFixed(2)+' m/s');
   }catch{}
  }
  return {stop,footstep,

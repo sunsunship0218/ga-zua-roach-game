@@ -4,7 +4,7 @@ import {autoGlide,skyMove,skyAltitude,smoothMotion,skyCameraPitch,TAKEOFF_VELOCI
 import {moveHorizontal,verticalBounds,ROOM_HEIGHT,ROOM_FLIGHT_TOP} from './collision.js';
 import {createRound,updateRound,isHidden,isNest,NEST} from './npc-ai.js';
 import {createScreamAudio} from './scream-audio.js';
-import {footfallCount} from './footsteps.js';
+import {createGait,advanceGait,gaitClipPhase} from './footsteps.js';
 const $=id=>document.getElementById(id), root=$('game'), hint=$('hint');
 const scene=new THREE.Scene();scene.background=new THREE.Color(0x65757e);scene.fog=new THREE.Fog(0x65757e,6,18);
 const style={name:'微距恐怖喜劇',sky:0x354958,floor:0x546269,wall:0x5a737d,key:0xffd2a0,fill:0x77bdda,hemi:0xadc8de,ground:0x454650,keyPower:3.5,fillPower:.85,ambient:1.2,exposure:1.08,dir:[-3,4,-2],shadow:.40};
@@ -110,7 +110,7 @@ function clipPose(name,time,out){const clip=animationData.clips[name],sample=(ti
 function makeHuman(npc){
  const human=new THREE.Group();human.position.set(npc.x,0,npc.z);human.scale.setScalar(.53);scene.add(human);
  const bodyMat=npc.profile.id==='A'?mat(0xb5b9c0):mat(0xb6b3ad),jointMat=mat(npc.profile.id==='A'?0x798b9b:0x9b8879);
- const pose=animationData.joints.map(()=>new THREE.Vector3()),sample=pose.map(()=>new THREE.Vector3());
+ const pose=animationData.joints.map(()=>new THREE.Vector3()),sample=pose.map(()=>new THREE.Vector3()),runSample=pose.map(()=>new THREE.Vector3());
 const head=ball(human,bodyMat,0,0,0,.245,.30,.235);
 const neckPart=ball(human,jointMat,0,0,0,.13,.14,.13);
 const chest=ball(human,bodyMat,0,0,0,.37,.45,.22);
@@ -137,28 +137,35 @@ function applyPose(){
 }
 
  human.traverse(o=>{if(o.isMesh)o.userData.npcShadow=true;});
- let initialized=false;
+ let initialized=false,owner=null,gait=createGait(),lastPosition=null;
  function tick(n,dt){
+  if(owner!==n){owner=n;gait=createGait();lastPosition={x:n.x,z:n.z};initialized=false;}
+  const distance=Math.hypot(n.x-lastPosition.x,n.z-lastPosition.z);lastPosition={x:n.x,z:n.z};
   human.position.set(n.x,0,n.z);human.rotation.y=n.yaw;
-  let clip='Idle_Loop',speed=1;
-  if(n.action==='flee'||n.action==='chase'){clip='Sprint_Loop';speed=n.action==='flee'?1.05:.83;}
-  else if(['walk','search','investigate'].includes(n.action)){clip='Walk_Loop';speed=.85;}
-  else if(n.action==='sit')clip='Sitting_Idle_Loop';
-  else if(n.action==='attack'){clip='Punch_Jab';speed=1.5;}
-  else if(n.action==='alert'||n.action==='panicWait')clip='Hit_Chest';
-  const oldAnimTime=n.animTime;n.animTime+=dt*speed;
-  clipPose(clip,n.animTime,sample);
+  const motion=advanceGait(gait,distance,dt);
+  if(motion.speed>.035){
+   const walkPhase=gaitClipPhase(motion.phase,'Walk_Loop'),runPhase=gaitClipPhase(motion.phase,'Sprint_Loop');
+   clipPose('Walk_Loop',walkPhase*animationData.clips.Walk_Loop.duration,sample);
+   clipPose('Sprint_Loop',runPhase*animationData.clips.Sprint_Loop.duration,runSample);
+   for(let i=0;i<sample.length;i++)sample[i].lerp(runSample[i],motion.weight);
+  }else{
+   let clip='Idle_Loop',speed=1;
+   if(n.action==='sit')clip='Sitting_Idle_Loop';
+   else if(n.action==='attack'){clip='Punch_Jab';speed=1.5;}
+   else if(n.action==='alert'||n.action==='panicWait')clip='Hit_Chest';
+   n.animTime+=dt*speed;clipPose(clip,n.animTime,sample);
+  }
   const blend=initialized?1-Math.exp(-dt*13):1;initialized=true;
   for(let i=0;i<pose.length;i++)pose[i].lerp(sample[i],blend);
   // Attack windup: raise one leg for a stomp if the insect is on the floor.
   if(n.action==='attack'){const lift=.30*Math.sin(Math.PI*THREE.MathUtils.clamp((n.bb.attackAt-world.time)/.46,0,1));for(const j of ['foot_r','ball_r','calf_r'])pose[joints[j]].y+=lift;}
   applyPose();
-  return {count:footfallCount(oldAnimTime,n.animTime,animationData.clips[clip].duration,clip,n.speed>.025),running:clip==='Sprint_Loop'};
+  return motion;
  }
  const mouth=new THREE.Vector3(),leftFoot=new THREE.Vector3(),rightFoot=new THREE.Vector3();
- return {human,tick,voicePosition(){head.getWorldPosition(mouth);mouth.y-=.07;return mouth;},contactPosition(){
+ return {human,tick,voicePosition(){head.getWorldPosition(mouth);mouth.y-=.07;return mouth;},contactPosition(side){
   limbs[0].foot.getWorldPosition(leftFoot);limbs[1].foot.getWorldPosition(rightFoot);
-  const foot=leftFoot.y<rightFoot.y?leftFoot:rightFoot;return {x:foot.x,y:.025,z:foot.z};
+  const foot=side==='l'?leftFoot:rightFoot;return {x:foot.x,y:.025,z:foot.z};
  }};
 }
 let world=createRound();
@@ -328,7 +335,7 @@ let prev=performance.now();function frame(now){
  }
  for(let i=0;i<models.length;i++){
   const n=world.npcs[i],step=models[i].tick(n,dt);
-  if(!paused&&step?.count)for(let j=0;j<step.count;j++)audioSystem.footstep(n,p,camYaw,step.running,models[i].contactPosition());
+  if(!paused)for(const contact of step.contacts)audioSystem.footstep(n,contact.speed,models[i].contactPosition(contact.side));
  }
  updateHUD(p);shadow.position.x=ring.position.x=roach.position.x;shadow.position.z=ring.position.z=roach.position.z;shadow.material.opacity=.12;shadow.scale.setScalar(.038);ring.scale.setScalar(.048);
  ceilingMesh.visible=!overview;roach.visible=overview;shadow.visible=overview;ring.visible=overview;viewmodel.visible=!overview;

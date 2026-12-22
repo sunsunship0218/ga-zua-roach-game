@@ -11,7 +11,7 @@ export const NPC_PROFILES=[
  {id:'B',name:'勇敢',start:{x:1.00,z:-.80},threshold:86,hearing:3.6,vision:1.48,courage:.8,run:1.68,patrol:[{x:1.05,z:-.8},{x:.8,z:-1.55},{x:1.15,z:-.3}]}
 ];
 export function createRound(){return {status:'playing',time:0,goalLatched:false,npcs:NPC_PROFILES.map(profile=>({
- profile,x:profile.start.x,z:profile.start.z,yaw:0,state:'Daily Routine',action:'wait',speed:0,
+ profile,x:profile.start.x,z:profile.start.z,yaw:0,state:'Daily Routine',action:'wait',speed:0,previousSpeed:0,
  bb:{fear:0,seen:false,lastSeen:null,lastSeenAt:-100,heard:null,heardUntil:0,lastFlight:-1,panicUntil:0,attackAt:0,attackReady:0,patrolIndex:0,waitUntil:3.5,searchArrivedAt:0,nextVoiceAt:0,recentVoices:[],voiceGroup:null,lastVoiceAt:-100,voiceProtectUntil:0},animTime:0
  })),events:[],history:[],seq:0};}
 export function isNest(p){return dist(p,NEST)<NEST.r&&p.y<.07;}
@@ -25,13 +25,18 @@ function segmentBlocked(a,b){ // box obscures a floor-level roach.
 function canSee(n,p){if(isHidden(p))return false;const d=dist(n,p);if(d<.22)return true;if(d>n.profile.vision+(p.flying?.20:0))return false;const facing=Math.cos(angle(n,p)-n.yaw);return facing>-.15&&!segmentBlocked(n,p);}
 function free(world,n,x,z){return Math.abs(x)<2.68&&Math.abs(z)<2.68&&!(x>-2.84&&x<-1.36&&z>-2.03&&z<-.90)&&!(x>1.36&&x<2.44&&z>-1.98&&z<-.93)&&dist({x,z},NEST)>.34&&world.npcs.every(o=>o===n||dist(o,{x,z})>.32);}
 function navigate(world,n,target,speed,dt,away=false){
- const base=angle(n,target)+(away?Math.PI:0),step=speed*dt;let choice=0,best=-1e9,found=false;
+ const base=angle(n,target)+(away?Math.PI:0);
+ // Accelerate and brake within the same BT action, so locomotion isn't a
+ // constant speed as soon as an NPC decides to flee or investigate.
+ const desired=away?speed:Math.min(speed,Math.sqrt(2*3.8*Math.max(0,dist(n,target)-.10)));
+ const previous=n.previousSpeed||0,actual=previous+clamp(desired-previous,-4.8*dt,3.3*dt);
+ const step=away?actual*dt:Math.min(actual*dt,dist(n,target));let choice=0,best=-1e9,found=false;
  for(const offset of [0,.35,-.35,.75,-.75,1.25,-1.25,1.75,-1.75,2.5,-2.5,Math.PI]){
   const a=base+offset,dx=Math.sin(a),dz=Math.cos(a),x=n.x+step*dx,z=n.z+step*dz;if(!free(world,n,x,z))continue;
   const horizon=free(world,n,n.x+dx*.34,n.z+dz*.34);const score=Math.cos(offset)*2+Math.cos(a-n.yaw)*.8+(horizon?1:-2);
   if(score>best){best=score;choice=a;found=true;}
  }
- if(found){n.x+=Math.sin(choice)*step;n.z+=Math.cos(choice)*step;turn(n,choice,dt);n.speed=speed;}else turn(n,base,dt);
+ if(found){n.x+=Math.sin(choice)*step;n.z+=Math.cos(choice)*step;turn(n,choice,dt);n.speed=dt>0?step/dt:0;}else turn(n,base,dt);
 }
 function emit(world,type,payload){const e={type,id:++world.seq,time:world.time,...payload};world.events.push(e);world.history.unshift(e);world.history=world.history.slice(0,10);return e;}
 function change(n,state,action){n.state=state;n.action=action;}
@@ -60,7 +65,7 @@ export const PRIORITY_SELECTOR=[
 export function updateRound(world,p,dt){
  if(world.status!=='playing')return;world.time+=dt;world.events=[];
  for(const n of world.npcs){
-  const bb=n.bb,d=dist(n,p);n.speed=0;bb.seen=canSee(n,p);
+  const bb=n.bb,d=dist(n,p);n.previousSpeed=n.speed;n.speed=0;bb.seen=canSee(n,p);
   if(bb.seen){bb.lastSeen=copy(p);bb.lastSeenAt=world.time;
    const proximity=clamp(1.3-d,.15,1.1),rate=p.flying?(n.profile.courage<.5?60:38)*proximity:(n.profile.courage<.5?20:7)*proximity;
    bb.fear+=rate*dt;

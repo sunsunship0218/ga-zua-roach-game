@@ -36,11 +36,14 @@ svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.8;stroke
 .pause:active{background:#eac078cc;color:#162027}
 #touchControls{display:none}
 body[data-input="touch"]:not([data-paused="true"]) #touchControls{position:absolute;z-index:5;inset:0;display:block;pointer-events:none}
-#joystick{width:clamp(102px,30vw,132px);aspect-ratio:1;border-radius:50%;position:fixed;left:0;top:0;transform:translate(-50%,-50%);background:#f3f0e90d;border:1px solid #f8f2e47a;pointer-events:none;opacity:0;transition:opacity 90ms ease}
+#joystick{width:clamp(102px,30vw,132px);aspect-ratio:1;border-radius:50%;position:fixed;left:calc(var(--left) + 68px);top:calc(100% - var(--bottom) - 76px);transform:translate(-50%,-50%);background:#f3f0e91a;border:1px solid #f8f2e4b0;pointer-events:none;opacity:.62;transition:opacity 90ms ease}
 #joystick.tracking{opacity:1}
 .stick-grid{position:absolute;inset:24%;border:1px solid #f1e9dc33;border-radius:50%;pointer-events:none}
 #joystickKnob{position:absolute;left:50%;top:50%;width:28%;aspect-ratio:1;border-radius:50%;background:#fff9e8bd;border:1px solid #fffbe5;transform:translate(-50%,-50%);pointer-events:none;box-shadow:0 1px 8px #0004}
-#flight{display:none}
+#flight{position:absolute;right:calc(var(--right) + 18px);bottom:calc(var(--bottom) + 38px);width:76px;height:76px;padding:0;display:grid;place-items:center;border:1px solid #fff4e2c4;border-radius:50%;background:#1a2a3065;color:#fff5dd;pointer-events:auto;touch-action:none;box-shadow:0 2px 11px #0003;opacity:.82}
+#flight svg{width:42px;height:42px;stroke-width:1.55}
+#flight.held{opacity:1;background:#e9c98fbd;color:#1b2930;box-shadow:0 0 16px #ffdf9b55}
+body[data-flight="glide"] #flight:not(.held){border-color:#d4f4ffb0;color:#d4f4ff}
 .nest-label{position:absolute;transform:translate(-50%,-100%);pointer-events:none;color:#b8ffd0;text-shadow:0 2px 5px #000;font-weight:700;font-size:13px;white-space:nowrap}
 .overlay{position:absolute;inset:0;z-index:20;display:grid;place-items:center;background:rgba(7,15,19,.66);padding:calc(var(--top) + 8px) calc(var(--right) + 8px) calc(var(--bottom) + 8px) calc(var(--left) + 8px)}
 .panel{width:min(100%,320px);max-height:100%;overflow:auto;text-align:center;padding:22px 18px;background:#111c22d9;border:1px solid #e9e1cc38;border-radius:12px;touch-action:pan-y;overscroll-behavior:contain}
@@ -57,7 +60,9 @@ body[data-input="touch"] .help-desktop{display:none}
 .hint{position:absolute;inset:0;display:grid;place-items:center;z-index:30;background:#17262d;font-size:16px}
 @media (orientation:landscape) and (max-height:500px){
  :root{--top:max(8px,env(safe-area-inset-top));--bottom:max(8px,env(safe-area-inset-bottom));--left:max(12px,env(safe-area-inset-left));--right:max(12px,env(safe-area-inset-right))}
- #joystick{width:clamp(84px,28dvh,116px)}
+ #joystick{width:clamp(84px,28dvh,116px);top:calc(100% - var(--bottom) - 58px);left:calc(var(--left) + 60px)}
+ #flight{width:64px;height:64px;bottom:calc(var(--bottom) + 26px)}
+ #flight svg{width:36px;height:36px}
  .objective{gap:5px}
  .fear{width:38px;height:32px}
  .panel{padding:12px 16px;width:min(100%,400px)}
@@ -85,16 +90,15 @@ body[data-input="touch"] .help-desktop{display:none}
 </div>
 <div id="touchControls" aria-label="觸控操作">
  <div id="joystick" role="application" aria-label="移動搖桿"><div class="stick-grid"></div><div id="joystickKnob"></div></div>
-
+ <button id="flight" aria-label="按住振翅，放開下降" title="振翅"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19C7 18 3 12 2 4c5 1 9 4 10 10C13 8 17 5 22 4c-1 8-5 14-10 15Zm0-5v7M5 9l4 5m10-5-4 5"/></svg></button>
 </div>
-<button id="flight" hidden>起飛／降落</button>
 <div id="nestLabel" class="nest-label" hidden>巢穴</div>
 <div id="startScreen" class="overlay">
  <div class="panel">
   <h1>蟑螂</h1>
   <button id="start" class="menu-button primary">開始遊戲</button>
   <div class="help help-desktop">WASD 移動 · 滑鼠視角<br>Space 按住振翅 · 放開下降<br>Shift 衝刺 · 自動滑翔</div>
-  <div class="help help-touch">左手拖曳移動 · 右手滑動視角<br>右手長按振翅 · 放開下降<br>快速向前飛行自動滑翔</div>
+  <div class="help help-touch">左手拖曳搖桿 · 右手滑動視角<br>按住翅膀振翅 · 放開下降<br>快速向前飛行自動滑翔</div>
  </div>
 </div>
 <div id="pauseScreen" class="overlay" hidden>
@@ -109,7 +113,7 @@ body[data-input="touch"] .help-desktop{display:none}
    <button id="full" class="menu-button">全螢幕</button>
   </div>
   <div class="help help-desktop">WASD 移動 · 滑鼠視角<br>Space 按住振翅 · 放開下降<br>Shift 衝刺 · 自動滑翔</div>
-  <div class="help help-touch">左手拖曳移動 · 右手滑動視角<br>右手長按振翅 · 放開下降<br>快速向前飛行自動滑翔</div>
+  <div class="help help-touch">左手拖曳搖桿 · 右手滑動視角<br>按住翅膀振翅 · 放開下降<br>快速向前飛行自動滑翔</div>
  </div>
 </div>
 <div id="roundEnd" class="overlay" hidden>
