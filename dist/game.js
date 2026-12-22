@@ -1,12 +1,7 @@
 import * as THREE from './vendor/three.module.min.js';
 const $=id=>document.getElementById(id), root=$('game'), hint=$('hint');
 const scene=new THREE.Scene();scene.background=new THREE.Color(0x65757e);scene.fog=new THREE.Fog(0x65757e,6,18);
-const lighting={
- horror:{name:'微距恐怖喜劇',sky:0x354958,floor:0x546269,wall:0x5a737d,key:0xffd2a0,fill:0x77bdda,hemi:0xadc8de,ground:0x454650,keyPower:3.5,fillPower:.85,ambient:1.2,exposure:1.08,dir:[-3,4,-2],shadow:.40},
- warm:{name:'深夜暖光',sky:0x4e4647,floor:0x766b5f,wall:0xb4a18d,key:0xffc084,fill:0x8d9dbb,hemi:0xffd7ab,ground:0x51443b,keyPower:3.8,fillPower:.65,ambient:1.4,exposure:1.05,dir:[-2,6,1],shadow:.26},
- lab:{name:'冷色實驗室',sky:0x788c9c,floor:0x8398a6,wall:0xa5bcca,key:0xd7eaff,fill:0xabc8ee,hemi:0xd7efff,ground:0x667982,keyPower:2.8,fillPower:1.7,ambient:2.1,exposure:1.18,dir:[-4,7,4],shadow:.18}
-};
-let style=lighting.horror;
+const style={name:'微距恐怖喜劇',sky:0x354958,floor:0x546269,wall:0x5a737d,key:0xffd2a0,fill:0x77bdda,hemi:0xadc8de,ground:0x454650,keyPower:3.5,fillPower:.85,ambient:1.2,exposure:1.08,dir:[-3,4,-2],shadow:.40};
 const camera=new THREE.PerspectiveCamera(73,1,.0006,35);scene.add(camera);
 // CPU 3D renderer for environments without GPU/WebGL support.
 function softwareRenderer(){
@@ -55,14 +50,13 @@ const sun=new THREE.DirectionalLight(0xfff1dc,3.0);sun.position.set(-7,12,8);sun
 const fill=new THREE.DirectionalLight(0xa8d2f9,1);fill.position.set(8,5,-6);scene.add(fill);
 const mat=(color,roughness=.75,metalness=0)=>new THREE.MeshStandardMaterial({color,roughness,metalness});
 const gray=mat(0xb3b8bd), joint=mat(0x92999e), floorMat=mat(0x78868b), wall=mat(0x9da8aa), stripe=mat(0xe7bd6c), dark=mat(0x434e55), brown=mat(0x5c2617,.42), shell=mat(0xa4572b,.34), headmat=mat(0x361b13,.5), black=mat(0x140d0c,.5);
-function applyLighting(name){
- style=lighting[name]||lighting.horror;
+function applyLighting(){
  scene.background.set(style.sky);scene.fog.color.set(style.sky);floorMat.color.set(style.floor);wall.color.set(style.wall);
  ambient.color.set(style.hemi);ambient.groundColor.set(style.ground);ambient.intensity=style.ambient;
  sun.color.set(style.key);sun.intensity=style.keyPower;sun.position.set(...style.dir);sun.shadow.radius=3;
  fill.color.set(style.fill);fill.intensity=style.fillPower;renderer.toneMappingExposure=style.exposure;
 }
-$('lighting').addEventListener('change',e=>{applyLighting(e.target.value);root.focus();});applyLighting('horror');
+applyLighting();
 $('renderBackend').textContent=software?'CPU 3D 相容模式':'GPU WebGL 3D';
 const sphere=new THREE.SphereGeometry(1,software?12:24,software?8:16), cube=new THREE.BoxGeometry(1,1,1);
 function mesh(parent,geo,m,x,y,z,sx=1,sy=1,sz=1){const o=new THREE.Mesh(geo,m);o.position.set(x,y,z);o.scale.set(sx,sy,sz);o.castShadow=true;o.receiveShadow=true;parent.add(o);return o;}
