@@ -1,4 +1,5 @@
 import * as THREE from './vendor/three.module.min.js';
+import {createInputRouter} from './input.js';
 const $=id=>document.getElementById(id), root=$('game'), hint=$('hint');
 const scene=new THREE.Scene();scene.background=new THREE.Color(0x65757e);scene.fog=new THREE.Fog(0x65757e,6,18);
 const style={name:'微距恐怖喜劇',sky:0x354958,floor:0x546269,wall:0x5a737d,key:0xffd2a0,fill:0x77bdda,hemi:0xadc8de,ground:0x454650,keyPower:3.5,fillPower:.85,ambient:1.2,exposure:1.08,dir:[-3,4,-2],shadow:.40};
@@ -183,35 +184,24 @@ for(const s of [-1,1]){
  const curve=new THREE.CatmullRomCurve3(points);const geo=new THREE.TubeGeometry(curve,32,.00025,7,false);const attr=geo.attributes.position;const cv=new THREE.Vector3(),vv=new THREE.Vector3();for(let i=0;i<=32;i++){curve.getPointAt(i/32,cv);for(let j=0;j<=7;j++){const k=i*8+j;vv.fromBufferAttribute(attr,k).sub(cv).multiplyScalar(1-.72*i/32).add(cv);attr.setXYZ(k,vv.x,vv.y,vv.z);}}geo.computeVertexNormals();
  const antenna=mesh(a,geo,headmat,0,0,0);antenna.castShadow=false;antenna.receiveShadow=false;fpAntennae.push({a,s});
 }
-const keys=new Set(),valid=new Set(['KeyW','KeyA','KeyS','KeyD','ArrowLeft','ArrowRight','ArrowUp','ArrowDown','KeyQ','KeyE']);
-let flying=false,altitude=0,heading=0,clock=0,yaw=0,pitch=.42,camYaw=0,camPitch=.42,overview=false,dragging=false,lastX=0,lastY=0;
-const mode=$('mode'),flight=$('flight');
-function updateMode(){mode.textContent=flying?'飛行模式':'地面模式';mode.classList.toggle('flying',flying);flight.classList.toggle('active',flying);flight.setAttribute('aria-pressed',String(flying));$('flightLabel').textContent=flying?'按一下降落':'起飛 / 降落';}
+let flying=false,altitude=0,heading=0,clock=0,yaw=0,pitch=.42,camYaw=0,camPitch=.42,overview=false;
+const mode=$('mode'),flight=$('flight'),mobileFlight=$('mobileFlight');
+function updateMode(){mode.textContent=flying?'飛行模式':'地面模式';mode.classList.toggle('flying',flying);for(const b of [flight,mobileFlight]){b.classList.toggle('active',flying);b.setAttribute('aria-pressed',String(flying));}mobileFlight.textContent=flying?'降落':'起飛';$('flightLabel').textContent=flying?'按一下降落':'起飛 / 降落';}
 function toggleFlight(){flying=!flying;updateMode();}
-function toggleView(){overview=!overview;$('view').textContent=overview?'返回蟑螂視角':'比例俯視圖';$('viewmode').textContent=overview?'比例俯視':'第一人稱';root.focus();}
-function press(k){keys.add(k);document.querySelector('[data-key="'+k+'"]')?.classList.add('active');}
-function release(k){keys.delete(k);document.querySelector('[data-key="'+k+'"]')?.classList.remove('active');}
-addEventListener('keydown',e=>{if(valid.has(e.code)){e.preventDefault();press(e.code);}else if(e.code==='Space' && !(e.target instanceof HTMLButtonElement)){e.preventDefault();if(!e.repeat)toggleFlight();}else if(e.code==='KeyV'&&!e.repeat){e.preventDefault();toggleView();}});
-addEventListener('keyup',e=>{if(valid.has(e.code)){e.preventDefault();release(e.code);}});
-addEventListener('blur',()=>{for(const k of [...keys])release(k);dragging=false;});
-document.querySelectorAll('[data-key]').forEach(b=>{const k=b.dataset.key;b.addEventListener('pointerdown',e=>{e.preventDefault();b.setPointerCapture(e.pointerId);press(k);root.focus();});for(const event of ['pointerup','pointercancel','lostpointercapture'])b.addEventListener(event,()=>release(k));});
-flight.addEventListener('click',()=>{toggleFlight();root.focus();});$('view').addEventListener('click',toggleView);
-$('reset').addEventListener('click',()=>{roach.position.set(0,.006,.80);flying=false;altitude=heading=yaw=camYaw=0;pitch=camPitch=.42;resetNPC();for(const k of [...keys])release(k);updateMode();root.focus();});
+function toggleView(){overview=!overview;$('view').textContent=overview?'蟑螂視角':'比例俯視圖';$('viewmode').textContent=overview?'比例俯視':'第一人稱';root.focus();}
+function reset(){roach.position.set(0,.006,.80);flying=false;altitude=heading=yaw=camYaw=0;pitch=camPitch=.42;resetNPC();updateMode();}
 $('full').addEventListener('click',async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen();}catch{}root.focus();});
-const canvas=renderer.domElement;
-canvas.addEventListener('pointerdown',e=>{root.focus();dragging=true;lastX=e.clientX;lastY=e.clientY;canvas.setPointerCapture(e.pointerId);});
-canvas.addEventListener('pointermove',e=>{if(!dragging||overview)return;yaw-=(e.clientX-lastX)*.004;pitch=THREE.MathUtils.clamp(pitch-(e.clientY-lastY)*.004,-.9,1.43);lastX=e.clientX;lastY=e.clientY;});
-for(const event of ['pointerup','pointercancel','lostpointercapture'])canvas.addEventListener(event,()=>dragging=false);
+const input=createInputRouter({root,canvas:renderer.domElement,onFlight:toggleFlight,onView:toggleView,onReset:reset,onLook:(dx,dy)=>{if(overview)return;yaw-=dx*.004;pitch=THREE.MathUtils.clamp(pitch-dy*.004,-.9,1.43);},onMode:(mode)=>{renderer.setPixelRatio(Math.min(devicePixelRatio,mode==='touch'?1.35:1.75));renderer.setSize(innerWidth,innerHeight);}});
 const target=new THREE.Vector3(),camTarget=new THREE.Vector3(),look=new THREE.Vector3(),eye=new THREE.Vector3(),offset=new THREE.Vector3(0,2.5,3.5);
 function resize(){camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);}addEventListener('resize',resize);resize();
 function label(el,world){const local=world.clone().applyMatrix4(camera.matrixWorldInverse),v=world.clone().project(camera);el.style.display=(local.z>=0||Math.abs(v.x)>1||Math.abs(v.y)>1||v.z>1)?'none':'block';el.style.left=((v.x+1)*innerWidth*.5)+'px';el.style.top=((1-v.y)*innerHeight*.5)+'px';}
 let prev=performance.now();function frame(now){
  const dt=Math.max(0,Math.min((now-prev)/1000,.05));prev=now;clock+=dt;
- yaw+=((keys.has('ArrowLeft')||keys.has('KeyQ')?1:0)-(keys.has('ArrowRight')||keys.has('KeyE')?1:0))*dt*1.9;
- pitch=THREE.MathUtils.clamp(pitch+(Number(keys.has('ArrowUp'))-Number(keys.has('ArrowDown')))*dt*1.5,-.9,1.43);
+ const lookInput=input.look();yaw+=lookInput.x*dt*1.9;
+ pitch=THREE.MathUtils.clamp(pitch+lookInput.y*dt*1.5,-.9,1.43);
  camYaw+=Math.atan2(Math.sin(yaw-camYaw),Math.cos(yaw-camYaw))*(1-Math.exp(-dt*15));camPitch=THREE.MathUtils.lerp(camPitch,pitch,1-Math.exp(-dt*12));
- const strafe=Number(keys.has('KeyD'))-Number(keys.has('KeyA')),forward=Number(keys.has('KeyW'))-Number(keys.has('KeyS')),moving=!!(strafe||forward);
- if(moving){const norm=Math.hypot(strafe,forward),angle=overview?0:camYaw;
+ const moveInput=input.move(),strafe=moveInput.x,forward=moveInput.y,moving=!!(strafe||forward);
+ if(moving){const norm=Math.max(1,Math.hypot(strafe,forward)),angle=overview?0:camYaw;
  const x=(Math.cos(angle)*strafe-Math.sin(angle)*forward)/norm,z=(-Math.cos(angle)*forward-Math.sin(angle)*strafe)/norm;
  const speed=flying?1.22:.48,nx=THREE.MathUtils.clamp(roach.position.x+x*speed*dt,-2.92,2.92),nz=THREE.MathUtils.clamp(roach.position.z+z*speed*dt,-2.92,2.92);
  if(altitude>.43||!(Math.abs(nx-1.9)<.35&&Math.abs(nz+1.45)<.30)){roach.position.x=nx;roach.position.z=nz;}}
@@ -227,7 +217,7 @@ let prev=performance.now();function frame(now){
  roach.visible=overview;shadow.visible=overview;ring.visible=overview;viewmodel.visible=!overview;
  if(overview){camera.fov=60;camera.position.set(roach.position.x*.4,3.4,roach.position.z*.4+3.1);camera.lookAt(0,.55,0);}
  else{
- camera.fov=73;eye.set(roach.position.x-.018*Math.sin(camYaw),roach.position.y+.007+(moving&&!flying?Math.sin(clock*23)*.00065:0),roach.position.z-.018*Math.cos(camYaw));camera.position.copy(eye);
+ camera.fov=camera.aspect<.9?81:73;eye.set(roach.position.x-.018*Math.sin(camYaw),roach.position.y+.007+(moving&&!flying?Math.sin(clock*23)*.00065:0),roach.position.z-.018*Math.cos(camYaw));camera.position.copy(eye);
  look.set(-Math.sin(camYaw)*Math.cos(camPitch),Math.sin(camPitch),-Math.cos(camYaw)*Math.cos(camPitch));camera.lookAt(eye.clone().add(look));
  }
  camera.updateProjectionMatrix();renderer.render(scene,camera);
