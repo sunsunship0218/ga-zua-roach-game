@@ -1,4 +1,6 @@
 import * as THREE from './vendor/three.module.min.js';
+import {createCinematicCamera,baseFov,chooseFocus} from './cinematic-camera.js';
+import {createMacroDOF} from './macro-dof.js';
 import {createInputRouter,applyFlightYaw} from './input.js';
 import {autoGlide,skyMove,skyAltitude,smoothMotion,skyCameraPitch,TAKEOFF_VELOCITY} from './sky-flight.js';
 import {moveHorizontal,verticalBounds,ROOM_HEIGHT,ROOM_FLIGHT_TOP} from './collision.js';
@@ -11,7 +13,7 @@ const style={name:'微距恐怖喜劇',sky:0x354958,floor:0x546269,wall:0x5a737d
 const camera=new THREE.PerspectiveCamera(73,1,.0006,35);scene.add(camera);
 // CPU 3D renderer for environments without GPU/WebGL support.
 function softwareRenderer(){
- const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d',{alpha:false});let w=1,h=1,pixelRatio=1;
+ const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d',{alpha:false}),blurCanvas=document.createElement('canvas'),blurCtx=blurCanvas.getContext('2d',{alpha:false});let w=1,h=1,pixelRatio=1;
  const v=new THREE.Vector3(),a=new THREE.Vector3(),b=new THREE.Vector3(),c=new THREE.Vector3(),n=new THREE.Vector3(),ab=new THREE.Vector3(),ac=new THREE.Vector3(),light=new THREE.Vector3(-.5,1,.6).normalize(),cameraPos=new THREE.Vector3(),toCamera=new THREE.Vector3(),rgb=new THREE.Color(),fog=new THREE.Color(0x65757e);const proj=new THREE.Matrix4();
  const projectView=(point,camera)=>{v.copy(point).applyMatrix4(camera.projectionMatrix);return [v.x*w/2+w/2,-v.y*h/2+h/2,point.z];};
  const clipNear=(pts,near)=>{const out=[];for(let i=0;i<pts.length;i++){const a=pts[i],b=pts[(i+1)%pts.length],ai=a.z<=-near,bi=b.z<=-near;if(ai)out.push(a);if(ai!==bi)out.push(a.clone().lerp(b,(-near-a.z)/(b.z-a.z)));}return out;};
@@ -46,13 +48,24 @@ function softwareRenderer(){
   for(const p of polys)if(p.floor)drawPoly(p.pts,p.color,p.alpha);
   ctx.globalAlpha=.55;ctx.strokeStyle='#53656d';ctx.lineWidth=.85;ctx.beginPath();for(const {p,q} of lines){ctx.moveTo(p[0],p[1]);ctx.lineTo(q[0],q[1]);}ctx.stroke();
   ctx.globalAlpha=style.shadow;ctx.fillStyle='#080e15';ctx.beginPath();for(const pts of shadows){ctx.moveTo(pts[0][0],pts[0][1]);for(let i=1;i<pts.length;i++)ctx.lineTo(pts[i][0],pts[i][1]);ctx.closePath();}ctx.fill('nonzero');
-  for(const p of polys)if(!p.floor&&!p.firstPerson)drawPoly(p.pts,p.color,p.alpha);
+  // CPU fallback: depth-sort distant geometry into a single soft background.
+  // Real GPU devices use depth-texture based DOF instead.
+  const lens=camera.userData.macroLens,cutoff=lens?.focus+.65,soft=lens?.blur>0&&typeof ctx.filter==='string';
+  if(soft){
+   for(const p of polys)if(!p.floor&&!p.firstPerson&&p.z>cutoff)drawPoly(p.pts,p.color,p.alpha);
+   if(blurCanvas.width!==canvas.width||blurCanvas.height!==canvas.height){blurCanvas.width=canvas.width;blurCanvas.height=canvas.height;}
+   blurCtx.drawImage(canvas,0,0);ctx.save();ctx.setTransform(1,0,0,1,0,0);ctx.globalAlpha=1;ctx.filter='blur('+Math.min(2.6,lens.blur*.65)*pixelRatio+'px)';ctx.drawImage(blurCanvas,0,0);ctx.restore();
+   for(const p of polys)if(!p.floor&&!p.firstPerson&&p.z<=cutoff)drawPoly(p.pts,p.color,p.alpha);
+  }else for(const p of polys)if(!p.floor&&!p.firstPerson)drawPoly(p.pts,p.color,p.alpha);
   for(const p of polys)if(p.firstPerson)drawPoly(p.pts,p.color,p.alpha);ctx.globalAlpha=1;
  };
  return {domElement:canvas,setPixelRatio(r){pixelRatio=Math.min(r,1.25);},setSize(W,H){w=W;h=H;canvas.width=Math.round(W*pixelRatio);canvas.height=Math.round(H*pixelRatio);ctx.setTransform(pixelRatio,0,0,pixelRatio,0,0);canvas.style.width=W+'px';canvas.style.height=H+'px';},render,shadowMap:{}};
 }
 let renderer,software=false;
 try{renderer=new THREE.WebGLRenderer({antialias:true});}catch(e){software=true;renderer=softwareRenderer();}
+let macroDOF=null;if(!software){try{macroDOF=createMacroDOF(renderer);}catch(e){console.warn('Macro DOF unavailable',e);}}
+const cinematic=createCinematicCamera();
+let cinematicEnabled=!matchMedia('(prefers-reduced-motion: reduce)').matches;
 renderer.setPixelRatio(Math.min(devicePixelRatio,1.75));renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.2;root.append(renderer.domElement);
 const ambient=new THREE.HemisphereLight(0xdfefff,0x6b6456,2.0);scene.add(ambient);
 const sun=new THREE.DirectionalLight(0xfff1dc,3.0);sun.position.set(-7,12,8);sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);Object.assign(sun.shadow.camera,{left:-13,right:13,top:13,bottom:-13,near:.2,far:32});sun.shadow.normalBias=.025;scene.add(sun);sun.shadow.camera.left=-5;sun.shadow.camera.right=5;sun.shadow.camera.top=5;sun.shadow.camera.bottom=-5;sun.shadow.camera.updateProjectionMatrix();sun.shadow.normalBias=.003;sun.shadow.bias=-.00015;
@@ -227,7 +240,11 @@ for(const s of [-1,1]){
 viewmodel.traverse(o=>{o.userData.firstPerson=true;o.layers.set(1);});
 for(const light of [ambient,sun,fill])light.layers.enable(1);
 function renderView(){
- renderer.render(scene,camera);
+ const lens=camera.userData.macroLens;
+ if(macroDOF&&lens?.blur>0&&!overview){
+  try{macroDOF.draw(scene,camera,lens.focus,lens.blur);}
+  catch(e){console.warn('Macro DOF fallback',e);macroDOF.dispose();macroDOF=null;renderer.setRenderTarget(null);renderer.render(scene,camera);}
+ }else renderer.render(scene,camera);
  if(software||overview)return;
  const background=scene.background,autoClear=renderer.autoClear,shadowUpdate=renderer.shadowMap.autoUpdate;
  try{renderer.autoClear=false;renderer.shadowMap.autoUpdate=false;scene.background=null;camera.layers.set(1);renderer.clearDepth();renderer.render(scene,camera);}
@@ -254,13 +271,15 @@ function land(n=null){
  if(n)perch(n);updateMode();
 }
 function playerState(){return {x:roach.position.x,z:roach.position.z,y:altitude,flying,flightID,flightAge,perchedOn};}
-function toggleView(){overview=!overview;$('view').textContent=overview?'蟑螂視角':'俯視視角';if(!paused)root.focus();}
-function reset(){audioSystem.stop();roach.position.set(0,.006,.80);flying=gliding=false;altitude=verticalVelocity=velocityX=velocityZ=bank=heading=yaw=camYaw=0;pitch=camPitch=groundPitch=.42;flightID=0;flightAge=99;perchedOn=null;perchOffset=null;resetNPC();updateMode();}
+function toggleView(){overview=!overview;cinematic.reset();$('view').textContent=overview?'蟑螂視角':'俯視視角';if(!paused)root.focus();}
+function reset(){audioSystem.stop();cinematic.reset();roach.position.set(0,.006,.80);flying=gliding=false;altitude=verticalVelocity=velocityX=velocityZ=bank=heading=yaw=camYaw=0;pitch=camPitch=groundPitch=.42;flightID=0;flightAge=99;perchedOn=null;perchOffset=null;resetNPC();updateMode();}
 function setPaused(value){paused=value;if(value)audioSystem.stop();document.body.dataset.paused=String(value);$('pauseScreen').hidden=!value||!started||world.status!=='playing';input.clear();if(!paused)root.focus();}
 function begin(){started=true;$('startScreen').hidden=true;reset();setPaused(false);}
 $('start').addEventListener('click',begin);
 $('pause').addEventListener('click',()=>{if(started&&world.status==='playing')setPaused(true);});
 $('resume').addEventListener('click',()=>setPaused(false));
+function showCinematicToggle(){$('cinematic').textContent=cinematicEnabled?'鏡頭特效：開':'鏡頭特效：關';$('cinematic').setAttribute('aria-pressed',String(cinematicEnabled));}
+$('cinematic').addEventListener('click',()=>{cinematicEnabled=!cinematicEnabled;if(!cinematicEnabled)cinematic.reset();showCinematicToggle();});showCinematicToggle();
 $('full').addEventListener('click',async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen();}catch{}});
 if(!document.fullscreenEnabled)$('full').hidden=true;
 $('retry').addEventListener('click',begin);
@@ -335,14 +354,26 @@ let prev=performance.now();function frame(now){
  }
  for(let i=0;i<models.length;i++){
   const n=world.npcs[i],step=models[i].tick(n,dt);
-  if(!paused)for(const contact of step.contacts)audioSystem.footstep(n,contact.speed,models[i].contactPosition(contact.side));
+  if(!paused)for(const contact of step.contacts){
+   const position=models[i].contactPosition(contact.side);
+   audioSystem.footstep(n,contact.speed,position);
+   if(cinematicEnabled&&!overview)cinematic.footstep({distance:Math.hypot(position.x-p.x,position.z-p.z),altitude:p.y,speed:contact.speed,side:contact.side});
+  }
  }
  updateHUD(p);shadow.position.x=ring.position.x=roach.position.x;shadow.position.z=ring.position.z=roach.position.z;shadow.material.opacity=.12;shadow.scale.setScalar(.038);ring.scale.setScalar(.048);
  ceilingMesh.visible=!overview;roach.visible=overview;shadow.visible=overview;ring.visible=overview;viewmodel.visible=!overview;
- if(overview){camera.fov=camera.aspect<.9?Math.min(100,THREE.MathUtils.radToDeg(2*Math.atan(Math.tan(THREE.MathUtils.degToRad(26))/camera.aspect))):60;camera.position.set(roach.position.x*.4,3.4,roach.position.z*.4+3.1);camera.lookAt(0,.55,0);}
+ if(overview){camera.fov=baseFov(camera.aspect,true);camera.userData.macroLens={blur:0,focus:2};camera.position.set(roach.position.x*.4,3.4,roach.position.z*.4+3.1);camera.lookAt(0,.55,0);}
  else{
- camera.fov=camera.aspect<.9?Math.min(108,Math.max(81,THREE.MathUtils.radToDeg(2*Math.atan(Math.tan(THREE.MathUtils.degToRad(28))/camera.aspect)))):73;eye.set(roach.position.x-.018*Math.sin(camYaw),roach.position.y+.007+(moving&&!flying?Math.sin(clock*23)*.00065:0),roach.position.z-.018*Math.cos(camYaw));camera.position.copy(eye);
- look.set(-Math.sin(camYaw)*Math.cos(camPitch),Math.sin(camPitch),-Math.cos(camYaw)*Math.cos(camPitch));camera.lookAt(eye.clone().add(look));if(gliding)camera.rotateZ(bank);
+ eye.set(roach.position.x-.018*Math.sin(camYaw),roach.position.y+.007+(moving&&!flying?Math.sin(clock*23)*.00065:0),roach.position.z-.018*Math.cos(camYaw));camera.position.copy(eye);
+ look.set(-Math.sin(camYaw)*Math.cos(camPitch),Math.sin(camPitch),-Math.cos(camYaw)*Math.cos(camPitch));
+ const focusPoints=[];for(const m of models){const head=m.voicePosition();focusPoints.push(head,{x:head.x,y:head.y-.47,z:head.z},{x:head.x,y:.18,z:head.z});}
+ const focusTarget=chooseFocus(eye,look,focusPoints,altitude);
+ const lens=cinematic.tick(dt,{enabled:cinematicEnabled,overview:false,mobile:inputMode==='touch',flying,speed:Math.hypot(velocityX,velocityZ),vertical:verticalVelocity,flightAge,focusTarget});
+ camera.userData.macroLens=lens;camera.fov=baseFov(camera.aspect)+lens.fov;
+ // A clipped vertical impulse never pushes the physical camera through the floor.
+ camera.position.y=Math.max(.007,camera.position.y+lens.shakeY);
+ camera.lookAt(camera.position.clone().add(look));
+ camera.rotateX(lens.shakePitch);camera.rotateZ((gliding?bank:0)+lens.shakeRoll);
  }
  // Reframe the physical first-person head on narrow screens so it doesn't cover the control area.
  const narrow=THREE.MathUtils.clamp((.90-camera.aspect)/.45,0,1);viewmodel.position.set(0,-.018*narrow,-.012*narrow);
