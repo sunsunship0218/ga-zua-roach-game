@@ -1,0 +1,16 @@
+import assert from 'node:assert/strict';
+import {createFlightCinema} from '../dist/flight-cinema.js';
+const rig=createFlightCinema(),base={enabled:true,flying:true,mobile:true,overview:false,yaw:0,vx:0,vz:-1.5,vy:0};
+const sim=(state,count=30)=>{let result;for(let i=0;i<count;i++)result=rig.tick(1/60,{...base,...state});return result;};
+assert.ok(sim({vy:1.8}).pitch>.10);
+assert.ok(sim({vy:-1.4}).pitch<-.08);
+assert.ok(sim({vx:1.5,vz:0}).roll<-.20);
+assert.ok(sim({vx:-1.5,vz:0}).roll>.18);
+rig.reset();sim({yaw:0});let shot;
+for(let i=0;i<30;i++)shot=rig.tick(1/60,{...base,yaw:-i*.045});
+assert.ok(shot.roll<-.12);assert.ok(Math.abs(shot.roll)<=.36*.83);
+assert.ok(sim({vx:0,vz:-2.1,vy:1.0}).flow>.75);
+shot=sim({flying:false,vx:0,vz:0,vy:0},90);
+assert.ok(Math.abs(shot.roll)<.01&&Math.abs(shot.pitch)<.01&&shot.flow<.01);
+assert.equal(rig.tick(.016,{...base,enabled:false}).flow,0);
+console.log('PASS: speed/turn-driven flight bank, climb/dive attitude, acceleration, peripheral flow, gentle recovery');

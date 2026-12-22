@@ -10,7 +10,7 @@ export function stepImpulseStrength(distance,altitude,speed){
 export function fovTarget({flying,speed,vertical,flightAge,mobile}){
  const motion=smooth(.35,2.15,Math.hypot(speed,vertical*.7));
  const launch=flying?Math.exp(-Math.max(0,flightAge)*4.0):0;
- return (mobile?5.5:9.0)*clamp((flying?.30:.04)+motion*(flying?.60:.22)+launch*.48,0,1);
+ return (mobile?8.5:13.0)*clamp((flying?.30:.04)+motion*(flying?.60:.22)+launch*.48,0,1);
 }
 export function baseFov(aspect,overview=false){
  if(overview)return aspect<.9?Math.min(100,2*Math.atan(Math.tan(26*Math.PI/180)/aspect)*180/Math.PI):60;

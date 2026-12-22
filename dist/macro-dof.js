@@ -8,7 +8,7 @@ export function createMacroDOF(renderer){
  const rt=new THREE.WebGLRenderTarget(1,1,{type:THREE.HalfFloatType,depthBuffer:true,depthTexture:depth,minFilter:THREE.LinearFilter,magFilter:THREE.LinearFilter});
  const material=new THREE.ShaderMaterial({
   depthTest:false,depthWrite:false,toneMapped:true,
-  uniforms:{tColor:{value:rt.texture},tDepth:{value:depth},texel:{value:new THREE.Vector2(1,1)},nearZ:{value:.0006},farZ:{value:35},focus:{value:1},maxBlur:{value:4}},
+  uniforms:{tColor:{value:rt.texture},tDepth:{value:depth},texel:{value:new THREE.Vector2(1,1)},nearZ:{value:.0006},farZ:{value:35},focus:{value:1},maxBlur:{value:4},flightFlow:{value:0}},
   vertexShader:`
    varying vec2 uvP;
    void main(){uvP=uv;gl_Position=vec4(position.xy,0.0,1.0);}
@@ -16,7 +16,7 @@ export function createMacroDOF(renderer){
   fragmentShader:`
    uniform sampler2D tColor,tDepth;
    uniform vec2 texel;
-   uniform float nearZ,farZ,focus,maxBlur;
+   uniform float nearZ,farZ,focus,maxBlur,flightFlow;
    varying vec2 uvP;
    float viewDepth(vec2 uv){float z=texture2D(tDepth,uv).r;return nearZ*farZ/max(nearZ,farZ-z*(farZ-nearZ));}
    void gather(inout vec3 total,inout float weight,vec2 uv,float centerDepth){
@@ -43,7 +43,17 @@ export function createMacroDOF(renderer){
      gather(total,weight,uvP+vec2(r.x,-r.y)*.7071,d);
      gather(total,weight,uvP+vec2(-r.x,r.y)*.7071,d);
     }
-    gl_FragColor=vec4(mix(sharp,total/weight,smoothstep(.04,.4,coc)),1.0);
+    vec3 color=mix(sharp,total/weight,smoothstep(.04,.4,coc));
+    // Two inward optical-flow samples at the periphery only. Keep the
+    // aiming area and close-up character faces readable while speeding.
+    vec2 radial=uvP-vec2(.5,.48);
+    float edge=smoothstep(.25,.65,length(radial*vec2(1.0,1.15)))*flightFlow;
+    if(edge>.015){
+     vec2 motion=radial*edge*.014;
+     vec3 trail=(texture2D(tColor,clamp(uvP-motion,vec2(0.),vec2(1.))).rgb+texture2D(tColor,clamp(uvP-motion*2.,vec2(0.),vec2(1.))).rgb)*.5;
+     color=mix(color,trail,edge*.42);
+    }
+    gl_FragColor=vec4(color,1.0);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
    }
@@ -52,11 +62,11 @@ export function createMacroDOF(renderer){
  const postScene=new THREE.Scene(),postCamera=new THREE.Camera();
  const screen=new THREE.Mesh(new THREE.PlaneGeometry(2,2),material);screen.frustumCulled=false;postScene.add(screen);
  const size=new THREE.Vector2();let width=1,height=1;
- function draw(scene,camera,focus,blur){
+ function draw(scene,camera,focus,blur,flow=0){
   renderer.getDrawingBufferSize(size);
   if(size.x!==width||size.y!==height){width=size.x;height=size.y;rt.setSize(width,height);material.uniforms.texel.value.set(1/width,1/height);}
   Object.assign(material.uniforms.nearZ,{value:camera.near});material.uniforms.farZ.value=camera.far;
-  material.uniforms.focus.value=focus;material.uniforms.maxBlur.value=blur*renderer.getPixelRatio();
+  material.uniforms.focus.value=focus;material.uniforms.maxBlur.value=blur*renderer.getPixelRatio();material.uniforms.flightFlow.value=flow;
   renderer.setRenderTarget(rt);
   try{renderer.render(scene,camera);}finally{renderer.setRenderTarget(null);}
   const shadow=renderer.shadowMap.autoUpdate;renderer.shadowMap.autoUpdate=false;
