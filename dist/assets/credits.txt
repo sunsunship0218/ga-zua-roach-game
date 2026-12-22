@@ -23,3 +23,7 @@ Taiwan Mandarin phrases: volunteer-recorded Common Voice 25 zh-TW (CC0), Taiwan-
 https://huggingface.co/datasets/JacobLinCool/common_voice_25_zh-TW_taiwan_accent
 https://huggingface.co/datasets/OpenFormosa/common_voice_25_zh-TW
 All game clips trimmed, mono converted and level-matched; two running reactions incorporate separately licensed real gasps. No simulated speech remains.
+
+Additional high-panic human reactions: Reitanna's surprised oh! (242677), recorded while playing games; Fabrizio84's Screaming "Fuck" (457964), CC0 https://freesound.org/people/Fabrizio84/sounds/457964/
+
+Edited reaction combinations: repeated Oh Fuck (SCICOFILMS.com 440011) with timing variations; startled breath sequences from Reitanna 242606/242677 and Drkvixn91 318077/Sadiquecat 801378. All are derived from the licensed human recordings above.

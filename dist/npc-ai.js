@@ -12,7 +12,7 @@ export const NPC_PROFILES=[
 ];
 export function createRound(){return {status:'playing',time:0,goalLatched:false,npcs:NPC_PROFILES.map(profile=>({
  profile,x:profile.start.x,z:profile.start.z,yaw:0,state:'Daily Routine',action:'wait',speed:0,
- bb:{fear:0,seen:false,lastSeen:null,lastSeenAt:-100,heard:null,heardUntil:0,lastFlight:-1,panicUntil:0,attackAt:0,attackReady:0,patrolIndex:0,waitUntil:3.5,searchArrivedAt:0,nextVoiceAt:0,recentVoices:[]},animTime:0
+ bb:{fear:0,seen:false,lastSeen:null,lastSeenAt:-100,heard:null,heardUntil:0,lastFlight:-1,panicUntil:0,attackAt:0,attackReady:0,patrolIndex:0,waitUntil:3.5,searchArrivedAt:0,nextVoiceAt:0,recentVoices:[],voiceGroup:null,lastVoiceAt:-100,voiceProtectUntil:0,curseBurstUsed:false},animTime:0
  })),events:[],history:[],seq:0};}
 export function isNest(p){return dist(p,NEST)<NEST.r&&p.y<.07;}
 export function isHidden(p){return !p.flying&&(isNest(p)||(p.y<.12&&p.x>-2.69&&p.x<-1.51&&p.z>-1.79&&p.z<-1.11));}
@@ -36,7 +36,7 @@ function navigate(world,n,target,speed,dt,away=false){
 function emit(world,type,payload){const e={type,id:++world.seq,time:world.time,...payload};world.events.push(e);world.history.unshift(e);world.history=world.history.slice(0,10);return e;}
 function change(n,state,action){n.state=state;n.action=action;}
 function panic(world,n,p,dt){const bb=n.bb;
- if(n.state!=='Panic'){bb.panicUntil=world.time+7.5;bb.attackAt=0;bb.nextVoiceAt=world.time+(n.profile.id==='A'?1.45:1.75);emit(world,'ScreamEvent',{source:n.profile.id,x:n.x,z:n.z,radius:3.5,intensity:1});}
+ if(n.state!=='Panic'){bb.panicUntil=world.time+7.5;bb.attackAt=0;const burst=n.profile.id==='B'&&p.flying;const clip=n.profile.id==='A'?'a_entry':burst?'b_entry_curse':'b_entry';bb.nextVoiceAt=world.time+(burst?5.0:n.profile.id==='A'?1.45:1.75);bb.voiceProtectUntil=bb.nextVoiceAt;bb.curseBurstUsed=burst;bb.lastVoiceAt=world.time;bb.recentVoices=[burst?'b_curseburst':clip,...bb.recentVoices].slice(0,2);emit(world,'ScreamEvent',{source:n.profile.id,x:n.x,z:n.z,radius:3.5,intensity:1,clip});}
  change(n,'Panic','flee');const target=bb.lastSeen||bb.heard||p;
  if(dist(n,p)>1.8&&!bb.seen){n.action='panicWait';turn(n,angle(n,p),dt*.5);}else navigate(world,n,target,n.profile.run,dt,true);
 }

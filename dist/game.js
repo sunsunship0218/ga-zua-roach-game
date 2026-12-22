@@ -279,6 +279,7 @@ let prev=performance.now();function frame(now){
  for(const {f,s} of flyWings){f.visible=flying||altitude>landingHeight+.035;f.rotation.y=s*.78;f.rotation.z=s*Math.sin(clock*54)*.52;}
  const p=playerState();if(!paused&&world.status==='playing'){
  let remaining=dt;while(remaining>0&&world.status==='playing'){const step=Math.min(.025,remaining);updateRound(world,p,step);for(const e of world.events)if(e.type==='ScreamEvent'||e.type==='VoiceEvent')audioSystem.play(e,p,camYaw);remaining-=step;}
+ audioSystem.syncActions(world.npcs);
  if(world.status!=='playing'){$('roundEnd').hidden=false;$('roundTitle').textContent=world.status==='won'?'成功！':'被抓到了！';$('roundText').textContent=world.status==='won'?'安全逃回巢穴':'挑戰失敗';setPaused(true);}
  }
  for(let i=0;i<models.length;i++)models[i].tick(world.npcs[i],dt);

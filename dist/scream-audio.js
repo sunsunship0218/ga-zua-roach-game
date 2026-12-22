@@ -19,7 +19,9 @@ export function createScreamAudio(button){
    await Promise.all(Object.keys(paths).map(decode));
   }catch{}
  }
- function stopSource(source){const old=active.get(source);if(old){try{old.stop()}catch{}active.delete(source);}}
+ function stopSource(source,fade=false){const old=active.get(source);if(old){try{
+  if(fade){const t=ctx.currentTime;old.gain.gain.cancelScheduledValues(t);old.gain.gain.setValueAtTime(old.gain.gain.value,t);old.gain.gain.linearRampToValueAtTime(0,t+.06);old.src.stop(t+.065);}else old.src.stop();
+ }catch{}active.delete(source);}}
  function stop(){epoch++;for(const source of [...active.keys()])stopSource(source);}
  document.addEventListener('pointerdown',unlock,{passive:true});document.addEventListener('keydown',unlock);
  button.addEventListener('click',()=>{muted=!muted;button.textContent=muted?'開啟音效':'關閉音效';button.setAttribute('aria-pressed',String(muted));if(muted)stop();});
@@ -27,7 +29,9 @@ export function createScreamAudio(button){
   if(!buffer||muted||!ctx||ctx.state!=='running')return;
   const scream=event.type==='ScreamEvent';
   // Each character has its own voice channel. A new panic scream interrupts their chatter.
-  if(active.has(event.source)){if(!scream)return;stopSource(event.source);}
+  const priority=scream?4:['face','attack'].includes(event.level)?3:event.level==='high'?2:1;
+  const old=active.get(event.source);
+  if(old){if(!scream&&priority<=old.priority)return;stopSource(event.source,true);}
   try{
    const src=ctx.createBufferSource();src.buffer=buffer;
    src.playbackRate.value=1+(Math.random()-.5)*.045;
@@ -35,13 +39,18 @@ export function createScreamAudio(button){
    gain.gain.value=(scream?.54:.64)/(1+distance*.60);
    src.connect(gain);
    if(ctx.createStereoPanner){const pan=ctx.createStereoPanner();pan.pan.value=Math.max(-1,Math.min(1,((event.x-player.x)*Math.cos(yaw)-(event.z-player.z)*Math.sin(yaw))/2));gain.connect(pan);pan.connect(ctx.destination);}else gain.connect(ctx.destination);
-   active.set(event.source,src);src.onended=()=>{if(active.get(event.source)===src)active.delete(event.source);};src.start();
+   active.set(event.source,{src,gain,priority,level:event.level,clip:event.clip});src.onended=()=>{if(active.get(event.source)?.src===src)active.delete(event.source);};src.start();
    console.info((scream?'ScreamAudio':'NPCVoiceAudio')+' started: NPC '+event.source+' '+(event.clip||'scream')+' event '+event.id);
   }catch{}
  }
- return {stop,play(event,player,yaw){
+ return {stop,syncActions(npcs){
+  for(const n of npcs){const old=active.get(n.profile.id);if(!old)continue;
+   const longPanic=['b_curseburst','b_fucklong','a_pant','b_pant'].includes(old.clip);
+   if(n.state==='Daily Routine'||(longPanic&&n.action==='panicWait'&&old.level!=='pant')||(old.level==='pant'&&n.action==='flee'))stopSource(n.profile.id,true);
+  }
+ },play(event,player,yaw){
   if(muted||!ctx||ctx.state!=='running')return;
-  const key=event.type==='ScreamEvent'?(event.source==='A'?'a_entry':'scream'):event.clip;
+  const key=event.type==='ScreamEvent'?(event.clip||(event.source==='A'?'a_entry':'b_entry')):event.clip;
   if(buffers.has(key)){start(event,player,yaw,buffers.get(key));return;}
   // Initial download/decode may finish just after the first encounter.
   const current=epoch,at=performance.now();decode(key).then(b=>{if(epoch===current&&performance.now()-at<650)start(event,player,yaw,b);});
