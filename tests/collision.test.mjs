@@ -1,0 +1,23 @@
+import assert from 'node:assert/strict';
+import {moveHorizontal,blocked,verticalBounds,BODY_HEIGHT} from '../dist/collision.js';
+import {updateFlightHeight,takeoffTarget} from '../dist/flight.js';
+const checked=(x,z,y,dx,dz)=>{const p=moveHorizontal(x,z,y,dx,dz);assert.ok(!blocked(p.x,p.z,y));return p;};
+let p=checked(1.9,-.9,0,0,-.8);
+assert.ok(p.z> -1.15,'ground movement cannot pass into box');
+p=checked(1.9,-.9,.1,0,-.8);
+assert.ok(p.z> -1.15,'low flight cannot pass into box');
+p=checked(1.9,-.9,.6,0,-.55);
+assert.ok(p.z< -1.40,'high flight clears box');
+assert.equal(verticalBounds(p.x,p.z,.6).floor,.4225);
+assert.equal(verticalBounds(-2.1,-1.45,0).floor,0);
+assert.equal(verticalBounds(-2.1,-1.45,0).ceiling,.7275-BODY_HEIGHT);
+let h=0,t=takeoffTarget(0);
+for(let i=0;i<200;i++){let b=verticalBounds(-2.1,-1.45,h);let next=updateFlightHeight(h,t,1,1/60,b.floor,b.ceiling);h=next.height;t=next.target;assert.ok(!blocked(-2.1,-1.45,h));}
+assert.ok(h<=.7275-BODY_HEIGHT+.001,'flight cannot clip through the table from below');
+assert.equal(verticalBounds(-2.1,-1.45,.9).floor,.7725);
+p=checked(-2.1,-1.45,0,0,.7);
+assert.ok(p.z> -.8,'crawl out from underneath the table');
+p=checked(1.5,-.8,0,.3,-.7);
+assert.ok(p.z> -1.16&&p.x>1.5,'slides rather than getting stuck on both axes');
+p=checked(2.9,0,0,1,0);assert.equal(p.x,2.92);
+console.log('PASS: ground and low-flight collision, sliding, safe ceiling under furniture, no tunnelling, landing support');

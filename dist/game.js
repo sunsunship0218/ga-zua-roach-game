@@ -1,6 +1,7 @@
 import * as THREE from './vendor/three.module.min.js';
 import {createInputRouter} from './input.js';
 import {takeoffTarget,updateFlightHeight} from './flight.js';
+import {moveHorizontal,verticalBounds} from './collision.js';
 import {createRound,updateRound,isHidden,isNest,NEST} from './npc-ai.js';
 import {createScreamAudio} from './scream-audio.js';
 const $=id=>document.getElementById(id), root=$('game'), hint=$('hint');
@@ -36,7 +37,7 @@ function softwareRenderer(){
     const key=.28*style.keyPower*Math.max(0,n.dot(keyDir)),fill=.22*style.fillPower*Math.max(0,n.dot(secondary));lit.r+=keyColor.r*key+fillColor.r*fill;lit.g+=keyColor.g*key+fillColor.g*fill;lit.b+=keyColor.b*key+fillColor.b*fill;
     rgb.copy(mt.color).multiply(lit).multiplyScalar(style.exposure);
     if(mt.roughness<.5){const half=keyDir.clone().add(toCamera.clone().normalize()).normalize(),spec=Math.pow(Math.max(0,n.dot(half)),30)*.26;rgb.r+=spec*keyColor.r;rgb.g+=spec*keyColor.g;rgb.b+=spec*keyColor.b;}
-   }rgb.lerp(fog,THREE.MathUtils.clamp((toCamera.length()-6)/12,0,.6));const points=clipped.map(p=>projectView(p,camera));polys.push({pts:points,z:-clipped.reduce((sum,p)=>sum+p.z,0)/clipped.length,color:'#'+rgb.getHexString(),alpha:mt.opacity??1,floor:o.userData.floor});
+   }rgb.lerp(fog,THREE.MathUtils.clamp((toCamera.length()-6)/12,0,.6));const points=clipped.map(p=>projectView(p,camera));polys.push({pts:points,z:-clipped.reduce((sum,p)=>sum+p.z,0)/clipped.length,color:'#'+rgb.getHexString(),alpha:mt.opacity??1,floor:o.userData.floor,firstPerson:o.userData.firstPerson});
    }
   });
   // Ground precedes grid; remaining geometry uses camera depth.
@@ -44,7 +45,8 @@ function softwareRenderer(){
   for(const p of polys)if(p.floor)drawPoly(p.pts,p.color,p.alpha);
   ctx.globalAlpha=.55;ctx.strokeStyle='#53656d';ctx.lineWidth=.85;ctx.beginPath();for(const {p,q} of lines){ctx.moveTo(p[0],p[1]);ctx.lineTo(q[0],q[1]);}ctx.stroke();
   ctx.globalAlpha=style.shadow;ctx.fillStyle='#080e15';ctx.beginPath();for(const pts of shadows){ctx.moveTo(pts[0][0],pts[0][1]);for(let i=1;i<pts.length;i++)ctx.lineTo(pts[i][0],pts[i][1]);ctx.closePath();}ctx.fill('nonzero');
-  for(const p of polys)if(!p.floor)drawPoly(p.pts,p.color,p.alpha);ctx.globalAlpha=1;
+  for(const p of polys)if(!p.floor&&!p.firstPerson)drawPoly(p.pts,p.color,p.alpha);
+  for(const p of polys)if(p.firstPerson)drawPoly(p.pts,p.color,p.alpha);ctx.globalAlpha=1;
  };
  return {domElement:canvas,setPixelRatio(r){pixelRatio=Math.min(r,1.25);},setSize(W,H){w=W;h=H;canvas.width=Math.round(W*pixelRatio);canvas.height=Math.round(H*pixelRatio);ctx.setTransform(pixelRatio,0,0,pixelRatio,0,0);canvas.style.width=W+'px';canvas.style.height=H+'px';},render,shadowMap:{}};
 }
@@ -204,12 +206,22 @@ for(const s of [-1,1]){
  const curve=new THREE.CatmullRomCurve3(points);const geo=new THREE.TubeGeometry(curve,32,.00025,7,false);const attr=geo.attributes.position;const cv=new THREE.Vector3(),vv=new THREE.Vector3();for(let i=0;i<=32;i++){curve.getPointAt(i/32,cv);for(let j=0;j<=7;j++){const k=i*8+j;vv.fromBufferAttribute(attr,k).sub(cv).multiplyScalar(1-.72*i/32).add(cv);attr.setXYZ(k,vv.x,vv.y,vv.z);}}geo.computeVertexNormals();
  const antenna=mesh(a,geo,headmat,0,0,0);antenna.castShadow=false;antenna.receiveShadow=false;fpAntennae.push({a,s});
 }
+// Render the real 3D first-person body as a separate depth pass. Otherwise
+// the camera-attached head and antennae intersect the floor at crawler height.
+viewmodel.traverse(o=>{o.userData.firstPerson=true;o.layers.set(1);});
+for(const light of [ambient,sun,fill])light.layers.enable(1);
+function renderView(){
+ renderer.render(scene,camera);
+ if(software||overview)return;
+ const background=scene.background,autoClear=renderer.autoClear,shadowUpdate=renderer.shadowMap.autoUpdate;
+ try{renderer.autoClear=false;renderer.shadowMap.autoUpdate=false;scene.background=null;camera.layers.set(1);renderer.clearDepth();renderer.render(scene,camera);}
+ finally{camera.layers.set(0);scene.background=background;renderer.autoClear=autoClear;renderer.shadowMap.autoUpdate=shadowUpdate;}
+}
 let flying=false,altitude=0,desiredHeight=0,heading=0,clock=0,yaw=0,pitch=.42,camYaw=0,camPitch=.42,overview=false,flightID=0,flightAge=99,perchedOn=null,perchOffset=null;
 const mobileFlight=$('mobileFlight');
 let started=false,paused=true;
 function updateMode(){$('heightControls').hidden=!flying;mobileFlight.classList.toggle('active',flying);mobileFlight.setAttribute('aria-pressed',String(flying));putText($('flightAction'),flying?'降落':'起飛');mobileFlight.querySelector('svg').style.transform=flying?'rotate(180deg)':'';}
 function toggleFlight(){if(paused||world.status!=='playing')return;if(!flying){flying=true;desiredHeight=takeoffTarget(altitude);flightID++;flightAge=0;perchedOn=null;perchOffset=null;}else{flying=false;input.clearVertical();const n=world.npcs.find(n=>Math.hypot(n.x-roach.position.x,n.z-roach.position.z)<.20);if(n&&altitude>.35){perchedOn=n.profile.id;const dx=roach.position.x-n.x,dz=roach.position.z-n.z,len=Math.hypot(dx,dz)||1,scale=Math.max(.12,len)/len;perchOffset={x:(dx*Math.cos(n.yaw)-dz*Math.sin(n.yaw))*scale,z:(dx*Math.sin(n.yaw)+dz*Math.cos(n.yaw))*scale};if(Math.abs(dx)+Math.abs(dz)<.001)perchOffset={x:.12,z:0};}}updateMode();}
-function furnitureHeight(x,z){if(Math.abs(x+2.1)<.625&&Math.abs(z+1.45)<.34)return .775;if(Math.abs(x-1.9)<.335&&Math.abs(z+1.45)<.29)return .423;if(Math.abs(x-.8)<.21&&Math.abs(z+1.55)<.21)return .473;return 0;}
 function playerState(){return {x:roach.position.x,z:roach.position.z,y:altitude,flying,flightID,flightAge,perchedOn};}
 function toggleView(){overview=!overview;$('view').textContent=overview?'蟑螂視角':'俯視視角';if(!paused)root.focus();}
 function reset(){roach.position.set(0,.006,.80);flying=false;desiredHeight=altitude=heading=yaw=camYaw=0;pitch=camPitch=.42;flightID=0;flightAge=99;perchedOn=null;perchOffset=null;resetNPC();updateMode();}
@@ -242,14 +254,15 @@ let prev=performance.now();function frame(now){
  const moveInput=!paused&&world.status==='playing'?input.move():{x:0,y:0},strafe=moveInput.x,forward=moveInput.y,moving=!!(strafe||forward);
  if(moving){if(perchedOn){perchedOn=null;perchOffset=null;}const norm=Math.max(1,Math.hypot(strafe,forward)),angle=overview?0:camYaw;
  const x=(Math.cos(angle)*strafe-Math.sin(angle)*forward)/norm,z=(-Math.cos(angle)*forward-Math.sin(angle)*strafe)/norm;
- const speed=(flying?1.40:.50)*(input.sprint()?1.65:1),nx=THREE.MathUtils.clamp(roach.position.x+x*speed*dt,-2.92,2.92),nz=THREE.MathUtils.clamp(roach.position.z+z*speed*dt,-2.92,2.92);
- const support=furnitureHeight(nx,nz);if(flying||support===0||altitude>=support-.06||(support===.775&&altitude<.15)){roach.position.x=nx;roach.position.z=nz;}}
+ const speed=(flying?1.40:.50)*(input.sprint()?1.65:1);
+ const next=moveHorizontal(roach.position.x,roach.position.z,altitude,x*speed*dt,z*speed*dt);
+ roach.position.x=next.x;roach.position.z=next.z;}
  heading=overview&&moving?Math.atan2(-strafe,forward):camYaw;
- let landingHeight=0;if(perchedOn&&perchOffset){const n=world.npcs.find(n=>n.profile.id===perchedOn);roach.position.x=n.x+perchOffset.x*Math.cos(n.yaw)+perchOffset.z*Math.sin(n.yaw);roach.position.z=n.z-perchOffset.x*Math.sin(n.yaw)+perchOffset.z*Math.cos(n.yaw);landingHeight=.70;}
- else{const candidate=furnitureHeight(roach.position.x,roach.position.z);if(candidate&&altitude>candidate-.08)landingHeight=candidate;}
+ let landingHeight=0,ceiling=2.54;if(perchedOn&&perchOffset){const n=world.npcs.find(n=>n.profile.id===perchedOn);roach.position.x=n.x+perchOffset.x*Math.cos(n.yaw)+perchOffset.z*Math.sin(n.yaw);roach.position.z=n.z-perchOffset.x*Math.sin(n.yaw)+perchOffset.z*Math.cos(n.yaw);landingHeight=.70;}
+ else{const bounds=verticalBounds(roach.position.x,roach.position.z,altitude);landingHeight=bounds.floor;ceiling=bounds.ceiling;}
  if(flying){
   const vertical=paused?0:input.vertical();
-  const next=updateFlightHeight(altitude,desiredHeight,vertical,dt,landingHeight);
+  const next=updateFlightHeight(altitude,desiredHeight,vertical,dt,landingHeight,ceiling);
   altitude=next.height;desiredHeight=next.target;
  }else{altitude=THREE.MathUtils.lerp(altitude,landingHeight,1-Math.exp(-dt*3.7));if(altitude<.001)altitude=0;}
  roach.position.y=.006+altitude+(flying?Math.sin(clock*8)*.008:0);roach.rotation.y=heading;body.rotation.x=flying?-.06:0;
@@ -272,7 +285,7 @@ let prev=performance.now();function frame(now){
  }
  // Reframe the physical first-person head on narrow screens so it doesn't cover the control area.
  const narrow=THREE.MathUtils.clamp((.90-camera.aspect)/.45,0,1);viewmodel.position.set(0,-.018*narrow,-.012*narrow);
- camera.updateProjectionMatrix();renderer.render(scene,camera);
+ camera.updateProjectionMatrix();renderView();
  if(world.goalLatched){
  label(nestLabel,new THREE.Vector3(NEST.x,.20,NEST.z));
  const dx=NEST.x-roach.position.x,dz=NEST.z-roach.position.z;const relative=Math.atan2(-dx,-dz)-camYaw;const arrow=THREE.MathUtils.euclideanModulo(relative+Math.PI,Math.PI*2)-Math.PI;$('nestPointer').style.transform='rotate('+(-arrow)+'rad)';putText($('nestDist'),Math.hypot(dx,dz).toFixed(1)+' m');
