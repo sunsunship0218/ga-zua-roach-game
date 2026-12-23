@@ -117,9 +117,11 @@ export function createMacroAnatomy(head,{software=false}={}){
 // vertex rewrites, collision, physics or world-space binding in this pass.
 export function createMacroWings(world,head){
  const source=world.getObjectByName('wings');
- if(!source?.material)return {tick(){},reset(){}};
+ if(!source?.material)return {tick(){},reset(){},meshes:[],rig:{visible:false}};
  const rig=new THREE.Group();rig.name='FP rigid wing animation';rig.layers.set(1);head.add(rig);
  const wingMaterial=source.material.clone();
+ // Tame harsh macro specular streaks without touching the external asset.
+ wingMaterial.roughness=Math.max(.52,wingMaterial.roughness);
  const wings=FP_WINGS.map(part=>{
   const hinge=new THREE.Group();hinge.name='FP wing hinge '+part.side;hinge.layers.set(1);
   hinge.position.set(...part.pivot);rig.add(hinge);
@@ -128,7 +130,7 @@ export function createMacroWings(world,head){
   geo.setAttribute('uv',new THREE.Float32BufferAttribute(part.uvs,2));
   geo.setIndex(part.indices);geo.computeVertexNormals();geo.computeBoundingSphere();
   const mesh=fp(new THREE.Mesh(geo,wingMaterial));mesh.name='FP baked wing '+part.side;hinge.add(mesh);
-  return {hinge,side:part.side};
+  return {hinge,side:part.side,mesh};
  });
  const motion=createWingMotion();
  function applyPose(){
@@ -148,5 +150,5 @@ export function createMacroWings(world,head){
  }
  function reset(){Object.assign(motion,createWingMotion());applyPose();}
  reset();
- return {tick,reset,rig,motion};
+ return {tick,reset,rig,motion,meshes:wings.map(w=>w.mesh)};
 }

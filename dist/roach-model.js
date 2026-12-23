@@ -2,6 +2,7 @@ import * as THREE from './vendor/three.module.min.js';
 import {GLTFLoader} from './vendor/loaders/GLTFLoader.js';
 import {createFirstPersonLegs} from './roach-legs.js';
 import {createMacroAnatomy,createMacroWings,createMacroTorso} from './roach-firstperson.js';
+import {createViewmodelClearance} from './viewmodel-clearance.js';
 
 // These three baked clips are the artist's original actions, not simulations.
 export const ROACH_ASSETS={world:'./assets/american-roach.glb',head:'./assets/american-head-macro.glb'};
@@ -89,6 +90,7 @@ export async function loadRoachVisual(worldParent,headParent,{software=false}={}
  const torso=createMacroTorso(whole.scene,head.scene);
  const anatomy=createMacroAnatomy(head.scene,{software});
  const macroWings=createMacroWings(whole.scene,head.scene);
+ const wingClearance=createViewmodelClearance(headParent,macroWings.meshes);
  const firstPersonLegs=createFirstPersonLegs(whole.scene,head.scene,named.Walk,worldParent,{software});
  const mixer=new THREE.AnimationMixer(whole.scene);
  const walk=mixer.clipAction(named.Walk).setLoop(THREE.LoopRepeat,Infinity).play();
@@ -109,7 +111,7 @@ export async function loadRoachVisual(worldParent,headParent,{software=false}={}
   return contacts;
  }
  function reset(){
-  Object.assign(state,createRoachAnimationState());firstPersonLegs.reset();macroWings.reset();
+  Object.assign(state,createRoachAnimationState());firstPersonLegs.reset();macroWings.reset();wingClearance.reset();
   walk.reset().play();spread.reset().play();spread.paused=true;flap.reset().play();
   tick(0,{flying:false,moving:false,clock:0});
  }
@@ -118,5 +120,9 @@ export async function loadRoachVisual(worldParent,headParent,{software=false}={}
   const blend=firstPersonLegs.frameHead(pitch,wide);
   torso.visible(!wide&&blend<=.85);
  }
- return {tick,reset,worldModel,fpModel,state,clips:named,firstPersonLegs,frameHead};
+ function frameWingClearance(camera,wide,dt){
+  if(wide){wingClearance.reset();return 0;}
+  return wingClearance.apply(camera,macroWings.rig.visible,dt);
+ }
+ return {tick,reset,worldModel,fpModel,state,clips:named,firstPersonLegs,frameHead,frameWingClearance};
 }

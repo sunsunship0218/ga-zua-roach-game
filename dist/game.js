@@ -625,6 +625,7 @@ let prev=performance.now();function frame(now){
  // Keep the macro rig in camera-local space during flight. A blended world
  // body mount can intersect the near plane on steep dives.
  authoredRoach?.frameHead(flying?.42:camPitch,wide);
+ authoredRoach?.frameWingClearance(camera,wide,dt);
  camera.getWorldDirection(audioForward);audioUp.set(0,1,0).applyQuaternion(camera.quaternion);
  audioSystem.spatialFrame(camera.position,audioForward,audioUp,models.map((m,i)=>[world.npcs[i].profile.id,m.voicePosition()]),!paused&&world.status==='playing');
  camera.updateProjectionMatrix();renderView(now);

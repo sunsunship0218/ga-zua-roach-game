@@ -35,3 +35,6 @@ Both input devices launch immediately on button press. Initial forward speed is 
 
 ## V63 first-person wing transition
 First-person rigid wings retain the authored mesh lengths and fixed hinges. Extension now interpolates a folded-to-open rotation instead of scaling the open mesh. The phase and powered stroke amplitude transition continuously between boost and glide; the smallest tucked-wing edge fades before hiding (using a dedicated first-person material) and reset explicitly after a round. The independent render pass, body rig, camera and flight motor are unchanged.
+
+## V64 first-person near-plane protection
+The mobile screenshot exposed clipping under combined body pitch/yaw/roll and narrow-screen offsets. The small rigid wing meshes are evaluated in camera space after the final head pose. If required, move the entire camera-local viewmodel forward by the exact clearance, with smooth recovery; this preserves wing root, anatomy, camera and flight physics. Dedicated first-person wing material uses slightly higher roughness to reduce harsh highlights. The regression sweeps 405 camera/body poses, including portrait aspect ratios.
