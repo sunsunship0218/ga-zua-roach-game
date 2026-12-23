@@ -175,7 +175,7 @@ export function renderBedroom({THREE,scene,box,ball,mat,floorMat,wall,dark,strip
   for(let i=0;i<drops.length;i++){
    const d=drops[i],q=potAge-i%3*.018,a=i*2.399,speed=.16+(i%5)*.038,up=.60+(i%4)*.105;
    d.visible=!!hit&&q>=0&&q<.46;
-   if(d.visible){d.position.set(hit.x+Math.cos(a)*(.014+q*speed),HOT_POT.liquid+.008+up*q-1.95*q*q,hit.z+Math.sin(a)*(.014+q*speed));d.scale.setScalar(.62+(i%4)*.19);}
+   if(d.visible){d.position.set(hit.x+Math.cos(a)*(.014+q*speed),HOT_POT.liquid+.008+up*q-1.95*q*q,hit.z+Math.sin(a)*(.014+q*speed));const scale=.62+(i%4)*.19;d.scale.set(.008*scale,.011*scale,.008*scale);}
   }
   for(let i=0;i<ripples.length;i++){
    const r=ripples[i],q=potAge-i*.10;
