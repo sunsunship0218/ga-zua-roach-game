@@ -1,0 +1,75 @@
+import * as THREE from './vendor/three.module.min.js';
+import {GLTFLoader} from './vendor/loaders/GLTFLoader.js';
+const DIR='./assets/authored/';
+const furniture={
+ bed:'house/bed.glb',chair:'house/chair.glb',nightstand:'house/nightstand.glb',
+ dresser:'house/dresser.glb',fridge:'house/fridge.glb',oven:'house/oven.glb',sink:'house/sink.glb',
+ lamp:'house/lamp.glb',rug:'house/rug.glb',plant:'house/plant.glb',
+ desk:'kaykit/table_medium_long.gltf',books:'kaykit/book_set.gltf'
+};
+export async function loadFurniture(){
+ const loader=new GLTFLoader(),models={};
+ await Promise.all(Object.entries(furniture).map(async([name,path])=>{
+  try{const {scene}=await loader.loadAsync(DIR+path);models[name]=scene;}catch(e){console.warn('Furniture fallback',name,e);}
+ }));
+ console.info('Authored furniture loaded:',Object.keys(models).join(', '));return models;
+}
+// Scale the visible authored object to the existing gameplay AABB. Preserve
+// collision geometry, landing surfaces and level coordinates.
+export function placeFurniture(models,name,parent,{x,z,w,h,d,y=0,yaw=0,floor=false}){
+ if(!models[name])return null;
+ const oriented=new THREE.Group();oriented.rotation.y=yaw;
+ const asset=models[name].clone(true);oriented.add(asset);oriented.updateMatrixWorld(true);
+ const b=new THREE.Box3().setFromObject(oriented,true),size=b.getSize(new THREE.Vector3()),centre=b.getCenter(new THREE.Vector3());
+ if(Math.min(size.x,size.y,size.z)<1e-5)return null;
+ const fit=new THREE.Group();fit.scale.set(w/size.x,h/size.y,d/size.z);
+ oriented.position.set(-centre.x,-b.min.y,-centre.z);
+ fit.add(oriented);fit.position.set(x,y,z);parent.add(fit);
+ fit.traverse(o=>{if(o.isMesh){o.castShadow=!floor;o.receiveShadow=true;if(floor){o.userData.floor=true;o.userData.floorLayer=4;}}});
+ return fit;
+}
+export async function loadNpcMannequins(){
+ try{
+  const loader=new GLTFLoader(),buffer=await fetch(DIR+'npc-mannequin.glb').then(r=>{if(!r.ok)throw Error('NPC model missing');return r.arrayBuffer();});
+  const actors=await Promise.all([0,1,2].map(()=>loader.parseAsync(buffer.slice(0),DIR)));
+  console.info('Authored Quaternius mannequin + six original clips loaded');return actors;
+ }catch(e){console.warn('NPC model fallback',e);return [];}
+}
+export function makeNpcVisual(asset,parent,bodyMat,jointMat){
+ if(!asset)return null;
+ const root=asset.scene;root.scale.setScalar(1.9);parent.add(root);
+ const bones={};
+ root.traverse(o=>{if(o.isBone)bones[o.name]=o;if(o.isSkinnedMesh){
+  o.frustumCulled=false;o.castShadow=true;o.receiveShadow=true;
+  o.material=(o.material.name==='M_Joints'?jointMat:bodyMat);o.material.side=THREE.FrontSide;
+ }});
+ const mixer=new THREE.AnimationMixer(root),actions=Object.fromEntries(asset.animations.map(c=>{
+  const a=mixer.clipAction(c);a.play();a.paused=true;a.setEffectiveWeight(0);return [c.name,{a,duration:c.duration}];
+ }));
+ const q=new THREE.Quaternion(),parentQ=new THREE.Quaternion(),delta=new THREE.Quaternion(),
+  from=new THREE.Vector3(),to=new THREE.Vector3(),aPos=new THREE.Vector3(),bPos=new THREE.Vector3();
+ function aim(name,childName,localDir){
+  const bone=bones[name],child=bones[childName];if(!bone||!child)return;
+  parent.updateMatrixWorld(true);bone.getWorldPosition(aPos);child.getWorldPosition(bPos);
+  from.subVectors(bPos,aPos).normalize();parent.getWorldQuaternion(q);to.copy(localDir).applyQuaternion(q).normalize();
+  if(from.lengthSq()<.5||to.lengthSq()<.5)return;
+  bone.parent.getWorldQuaternion(parentQ);delta.setFromUnitVectors(from,to);
+  bone.quaternion.premultiply(parentQ.clone().invert().multiply(delta).multiply(parentQ));bone.updateMatrixWorld(true);
+ }
+ function tick(clips,pose,joints,action,kind){
+  for(const v of Object.values(actions))v.a.setEffectiveWeight(0);
+  for(const [name,phase,weight] of clips){const v=actions[name];if(v){v.a.time=phase*v.duration;v.a.setEffectiveWeight(weight);}}
+  mixer.update(0);
+  // Preserve the existing procedural cook/stumble/stomp animation overlays,
+  // now using the actual skinned mannequin instead of sphere body parts.
+  const dir=(a,b)=>pose[joints[b]].clone().sub(pose[joints[a]]);
+  if(action==='cook'||action==='stumble')for(const side of ['l','r']){
+   const sh='upperarm_'+side,el='lowerarm_'+side,ha='hand_'+side;
+   aim(sh,el,dir(sh,el));aim(el,ha,dir(el,ha));
+  }
+  if(action==='attack'&&kind==='stomp'){
+   aim('thigh_r','calf_r',dir('thigh_r','calf_r'));aim('calf_r','foot_r',dir('calf_r','foot_r'));
+  }
+ }
+ return {root,tick};
+}

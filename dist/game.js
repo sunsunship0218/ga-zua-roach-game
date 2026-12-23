@@ -17,6 +17,7 @@ import {createRound,updateRound,isHidden,isNest,NEST} from './npc-ai.js';
 import {createScreamAudio} from './scream-audio.js';
 import {createGait,advanceGait,gaitClipPhase} from './footsteps.js';
 import {loadRoachVisual} from './roach-model.js';
+import {loadFurniture,loadNpcMannequins,makeNpcVisual} from './authored-assets.js';
 const $=id=>document.getElementById(id), root=$('game'), hint=$('hint');
 const scene=new THREE.Scene();scene.background=new THREE.Color(0x65757e);scene.fog=new THREE.Fog(0x65757e,6,18);
 const style={name:'微距恐怖喜劇',sky:0x354958,floor:0x8a6e55,wall:0x9a9b92,key:0xffd2a0,fill:0x77bdda,hemi:0xadc8de,ground:0x454650,keyPower:3.5,fillPower:.85,ambient:1.2,exposure:1.08,dir:[-3,4,-2],shadow:.40};
@@ -57,7 +58,7 @@ function softwareRenderer(){
    const clipped=clipNear(points.map(p=>p.applyMatrix4(camera.matrixWorldInverse)),camera.near);if(clipped.length>=3)shadows.push(clipped.map(p=>projectView(p,camera)));}
    const len=index?index.count:pos.count,pr=[],wr=[];
    for(let i=0;i<pos.count;i++){
-    if(o.userData.authoredRoach){o.getVertexPosition(i,skinVertex);pr.push(skinVertex.clone().applyMatrix4(view));wr.push(skinVertex.clone().applyMatrix4(world));}
+    if(o.isSkinnedMesh){o.getVertexPosition(i,skinVertex);pr.push(skinVertex.clone().applyMatrix4(view));wr.push(skinVertex.clone().applyMatrix4(world));}
     else{pr.push(new THREE.Vector3().fromBufferAttribute(pos,i).applyMatrix4(view));wr.push(new THREE.Vector3().fromBufferAttribute(pos,i).applyMatrix4(world));}
    }
    for(let i=0;i<len;i+=3){const ia=index?index.getX(i):i,ib=index?index.getX(i+1):i+1,ic=index?index.getX(i+2):i+2;const clipped=clipNear([pr[ia],pr[ib],pr[ic]],camera.near);if(clipped.length<3)continue;
@@ -67,7 +68,7 @@ function softwareRenderer(){
     lit.copy(ambientColor).multiplyScalar(.15+.24*style.ambient);
     // Color is linear; combine the real 3D face normal with key and fill directions.
     const key=.28*style.keyPower*Math.max(0,n.dot(keyDir)),fill=.22*style.fillPower*Math.max(0,n.dot(secondary));lit.r+=keyColor.r*key+fillColor.r*fill;lit.g+=keyColor.g*key+fillColor.g*fill;lit.b+=keyColor.b*key+fillColor.b*fill;
-    rgb.copy(mt.color);if(o.userData.authoredRoach){const tint=sampleTexture(mt.map,o.geometry.attributes.uv,ia,ib,ic);if(tint)rgb.multiply(tint);else rgb.set(0x643724);}rgb.multiply(lit).multiplyScalar(style.exposure);
+    rgb.copy(mt.color);if(mt.map){const tint=sampleTexture(mt.map,o.geometry.attributes.uv,ia,ib,ic);if(tint)rgb.multiply(tint);}else if(o.userData.authoredRoach)rgb.set(0x643724);rgb.multiply(lit).multiplyScalar(style.exposure);
     if(mt.roughness<.5){const half=keyDir.clone().add(toCamera.clone().normalize()).normalize(),spec=Math.pow(Math.max(0,n.dot(half)),30)*.26;rgb.r+=spec*keyColor.r;rgb.g+=spec*keyColor.g;rgb.b+=spec*keyColor.b;}
    }rgb.lerp(fog,THREE.MathUtils.clamp((toCamera.length()-(camera.userData.overview?17:6))/12,0,.6));const points=clipped.map(p=>projectView(p,camera));polys.push({pts:points,z:-clipped.reduce((sum,p)=>sum+p.z,0)/clipped.length,color:'#'+rgb.getHexString(),alpha:mt.opacity??1,floor:o.userData.floor,floorLayer:o.userData.floorLayer||0,sortBias:o.userData.sortBias||0,firstPerson:o.userData.firstPerson});
    }
@@ -120,7 +121,8 @@ const ball=(p,m,x,y,z,sx,sy,sz)=>mesh(p,sphere,m,x,y,z,sx,sy,sz);
 const box=(p,m,x,y,z,sx,sy,sz)=>mesh(p,cube,m,x,y,z,sx,sy,sz);
 function rod(p,m,a,b,r1,r2=r1){const A=new THREE.Vector3(...a),B=new THREE.Vector3(...b),v=B.clone().sub(A);const o=new THREE.Mesh(new THREE.CylinderGeometry(r2,r1,v.length(),software?7:12),m);o.position.copy(A.add(B).multiplyScalar(.5));o.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),v.normalize());o.castShadow=true;o.receiveShadow=true;p.add(o);return o;}
 // Chapter 1: a furnished bedroom. Solid meshes share the level collider data.
-const bedroom=renderBedroom({THREE,scene,box,ball,mat,floorMat,wall,dark,stripe,software});
+const [furnitureAssets,npcAssets]=await Promise.all([loadFurniture(),loadNpcMannequins()]);
+const bedroom=renderBedroom({THREE,scene,box,ball,mat,floorMat,wall,dark,stripe,software,authored:furnitureAssets});
 const ceilingMesh=bedroom.ceiling;
 const fireVFX=createFireVFX(THREE,scene);
 const nestGlow=new THREE.MeshBasicMaterial({color:0x91d79e,transparent:true,opacity:.72,side:THREE.DoubleSide});
@@ -133,7 +135,7 @@ function clipPose(name,time,out){const clip=animationData.clips[name],sample=(ti
  for(let n=0;n<out.length;n++){const a=clip.frames[i][n],b=clip.frames[j][n];out[n].set(THREE.MathUtils.lerp(a[0],b[0],t),THREE.MathUtils.lerp(a[1],b[1],t),THREE.MathUtils.lerp(a[2],b[2],t)).multiplyScalar(1.9);}
 }
 
-function makeHuman(npc){
+function makeHuman(npc,index){
  const human=new THREE.Group();human.position.set(npc.x,0,npc.z);human.scale.setScalar(.53);scene.add(human);
  const bodyMat=npc.profile.id==='C'?mat(0x8bb8a4):npc.profile.id==='A'?mat(0xb5b9c0):mat(0xb6b3ad),jointMat=mat(npc.profile.id==='C'?0x537d68:npc.profile.id==='A'?0x798b9b:0x9b8879);
  const pose=animationData.joints.map(()=>new THREE.Vector3()),sample=pose.map(()=>new THREE.Vector3()),runSample=pose.map(()=>new THREE.Vector3());
@@ -163,23 +165,27 @@ function applyPose(){
 }
 
  human.traverse(o=>{if(o.isMesh)o.userData.npcShadow=true;});
+ const visual=makeNpcVisual(npcAssets[index],human,bodyMat,jointMat);
+ if(visual)for(const o of human.children)if(o!==visual.root)o.visible=false;
  let initialized=false,owner=null,gait=createGait(),lastPosition=null;
  function tick(n,dt){
   if(owner!==n){owner=n;gait=createGait();lastPosition={x:n.x,z:n.z};initialized=false;}
   const distance=Math.hypot(n.x-lastPosition.x,n.z-lastPosition.z);lastPosition={x:n.x,z:n.z};
   human.position.set(n.x,0,n.z);human.rotation.y=n.yaw;human.visible=!n.evacuated;
-  const motion=advanceGait(gait,distance,dt);
+  const motion=advanceGait(gait,distance,dt);let visualClips;
   if(motion.speed>.035){
    const walkPhase=gaitClipPhase(motion.phase,'Walk_Loop'),runPhase=gaitClipPhase(motion.phase,'Sprint_Loop');
    clipPose('Walk_Loop',walkPhase*animationData.clips.Walk_Loop.duration,sample);
    clipPose('Sprint_Loop',runPhase*animationData.clips.Sprint_Loop.duration,runSample);
    for(let i=0;i<sample.length;i++)sample[i].lerp(runSample[i],motion.weight);
+   visualClips=[['Walk_Loop',walkPhase,1-motion.weight],['Sprint_Loop',runPhase,motion.weight]];
   }else{
    let clip='Idle_Loop',speed=1;
    if(n.action==='sit')clip='Sitting_Idle_Loop';
    else if(n.action==='attack'){clip=n.bb.attackKind==='stomp'?'Idle_Loop':'Punch_Jab';speed=1.65;}
    else if(['alert','panicWait','cookAlert','stumble'].includes(n.action))clip='Hit_Chest';
    n.animTime+=dt*speed;clipPose(clip,n.animTime,sample);
+   visualClips=[[clip,(n.animTime%animationData.clips[clip].duration)/animationData.clips[clip].duration,1]];
   }
   const blend=initialized?1-Math.exp(-dt*13):1;initialized=true;
   for(let i=0;i<pose.length;i++)pose[i].lerp(sample[i],blend);
@@ -205,6 +211,7 @@ function applyPose(){
    }
   }
   applyPose();
+  if(visual&&human.visible)visual.tick(visualClips,pose,joints,n.action,n.bb.attackKind);
   return motion;
  }
  const mouth=new THREE.Vector3(),leftFoot=new THREE.Vector3(),rightFoot=new THREE.Vector3();
