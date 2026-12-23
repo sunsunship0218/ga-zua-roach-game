@@ -2,6 +2,7 @@
 // local units; the existing scaled macro head controls projection and rig.
 import * as THREE from './vendor/three.module.min.js';
 import {mergeGeometries} from './vendor/utils/BufferGeometryUtils.js';
+import {FP_WINGS} from './roach-wing-geometry.js';
 
 function fp(mesh){
  mesh.layers.set(1);mesh.userData.firstPerson=true;
@@ -110,40 +111,33 @@ export function createMacroAnatomy(head,{software=false}={}){
  return {tick,group};
 }
 
-// Use the existing artist's mesh, morph targets, skin weights and PBR
-// material. Clone only the six-bone wing rig into first-person space and
-// rebind its skeleton. Copy local poses, not world-space deformed vertices:
-// the latter can double-apply a moving parent transform and tear the mesh.
+// First-person-only wing animation. Bake the authored open pose offline,
+// then attach the exact two meshes to fixed anatomical hinges. No skeleton,
+// vertex rewrites, collision, physics or world-space binding in this pass.
 export function createMacroWings(world,head){
- const sourceRig=world.getObjectByName('armature_wings');
- if(!sourceRig)return {tick(){}};
- const rig=sourceRig.clone(true),mapping=new Map();
- function pair(source,clone){
-  mapping.set(source,clone);
-  for(let i=0;i<source.children.length;i++)pair(source.children[i],clone.children[i]);
- }
- pair(sourceRig,rig);
- rig.name='FP-authored-wing-rig';
- const morphs=[];
- for(const [source,clone] of mapping){
-  clone.layers.set(1);clone.userData.firstPerson=true;
-  if(!source.isSkinnedMesh)continue;
-  const bones=source.skeleton.bones.map(b=>mapping.get(b));
-  if(bones.some(b=>!b)){console.warn('Incomplete first-person wing rig, skipping wing layer');return {tick(){}};}
-  const skeleton=new THREE.Skeleton(bones,source.skeleton.boneInverses.map(m=>m.clone()));
-  clone.bindMode=source.bindMode;
-  clone.bind(skeleton,source.bindMatrix.clone());
-  fp(clone);clone.visible=true;
-  if(source.morphTargetInfluences?.length)morphs.push({source,clone});
- }
- rig.visible=false;head.add(rig);
- function tick(visible){
+ const source=world.getObjectByName('wings');
+ if(!source?.material)return {tick(){}};
+ const rig=new THREE.Group();rig.name='FP rigid wing animation';rig.layers.set(1);head.add(rig);
+ const wings=FP_WINGS.map(part=>{
+  const hinge=new THREE.Group();hinge.name='FP wing hinge '+part.side;hinge.layers.set(1);
+  hinge.position.set(...part.pivot);rig.add(hinge);
+  const geo=new THREE.BufferGeometry();
+  geo.setAttribute('position',new THREE.Float32BufferAttribute(part.positions,3));
+  geo.setAttribute('uv',new THREE.Float32BufferAttribute(part.uvs,2));
+  geo.setIndex(part.indices);geo.computeVertexNormals();geo.computeBoundingSphere();
+  const mesh=fp(new THREE.Mesh(geo,source.material));mesh.name='FP baked wing '+part.side;hinge.add(mesh);
+  return {hinge,side:part.side};
+ });
+ rig.visible=false;
+ function tick(visible,{clock=0,flapping=false,gliding=false}={},extension=1){
   rig.visible=visible;if(!visible)return;
-  for(const [source,clone] of mapping){
-   clone.position.copy(source.position);clone.quaternion.copy(source.quaternion);clone.scale.copy(source.scale);
-  }
-  for(const {source,clone} of morphs){
-   for(let i=0;i<source.morphTargetInfluences.length;i++)clone.morphTargetInfluences[i]=source.morphTargetInfluences[i];
+  for(const {hinge,side} of wings){
+   // Short, mirrored strokes around the body longitudinal axis. The low
+   // baked pose leaves only the wing edges in view and does not sweep
+   // through the near plane. High-frequency sound stays independent.
+   const flap=flapping&&!gliding?.055*Math.sin(clock*2*Math.PI*10):.012*Math.sin(clock*5);
+   hinge.rotation.z=side*(.045+flap);
+   hinge.scale.x=.78+.22*THREE.MathUtils.clamp(extension,0,1);
   }
  }
  return {tick,rig};
