@@ -33,7 +33,7 @@ export function createMacroDOF(renderer){
     float coc=clamp(abs(d-focus)/max(d,.30)*1.25-.14,0.0,1.0);
     vec2 r=texel*maxBlur*coc;
     vec3 total=sharp*2.0;float weight=2.0;
-    if(coc>.04){
+    if(coc>.04 && maxBlur>.01){
      gather(total,weight,uvP+vec2(r.x,0.),d);
      gather(total,weight,uvP-vec2(r.x,0.),d);
      gather(total,weight,uvP+vec2(0.,r.y),d);
@@ -62,13 +62,15 @@ export function createMacroDOF(renderer){
  const postScene=new THREE.Scene(),postCamera=new THREE.Camera();
  const screen=new THREE.Mesh(new THREE.PlaneGeometry(2,2),material);screen.frustumCulled=false;postScene.add(screen);
  const size=new THREE.Vector2();let width=1,height=1;
- function draw(scene,camera,focus,blur,flow=0){
+ function draw(scene,camera,focus,blur,flow=0,ao=null,quality={}){
   renderer.getDrawingBufferSize(size);
-  if(size.x!==width||size.y!==height){width=size.x;height=size.y;rt.setSize(width,height);material.uniforms.texel.value.set(1/width,1/height);}
+  if(size.x!==width||size.y!==height){width=Math.max(2,size.x);height=Math.max(2,size.y);rt.setSize(width,height);material.uniforms.texel.value.set(1/width,1/height);}
   Object.assign(material.uniforms.nearZ,{value:camera.near});material.uniforms.farZ.value=camera.far;
   material.uniforms.focus.value=focus;material.uniforms.maxBlur.value=blur*renderer.getPixelRatio();material.uniforms.flightFlow.value=flow;
   renderer.setRenderTarget(rt);
   try{renderer.render(scene,camera);}finally{renderer.setRenderTarget(null);}
+  material.uniforms.tColor.value=rt.texture;
+  if(ao){try{material.uniforms.tColor.value=ao.draw(renderer,rt,quality);}finally{renderer.setRenderTarget(null);}}
   const shadow=renderer.shadowMap.autoUpdate;renderer.shadowMap.autoUpdate=false;
   try{renderer.render(postScene,postCamera);}finally{renderer.shadowMap.autoUpdate=shadow;}
  }

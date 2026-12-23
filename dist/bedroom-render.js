@@ -1,6 +1,7 @@
 import {ROOM,KITCHEN,HOUSE,DOORWAY,DESK,BED,CHAIR,BEDROOM_PARTS,KITCHEN_PARTS} from './bedroom.js';
+import {applySurface} from './render-quality.js';
 import {placeFurniture} from "./authored-assets.js";
-export function renderBedroom({THREE,scene,box,ball,mat,floorMat,wall,dark,stripe,software,authored={}}){
+export function renderBedroom({THREE,scene,box,ball,mat,floorMat,wall,dark,stripe,software,authored={},surfaces={}}){
  const {width,depth,height}=ROOM,w=width/2,d=depth/2;
  const materials={
   deskWood:mat(0x946c48,.54),metal:mat(0x3f4850,.47),book:mat(0x385c72),book2:mat(0xb97548),
@@ -9,21 +10,22 @@ export function renderBedroom({THREE,scene,box,ball,mat,floorMat,wall,dark,strip
   dresser:mat(0x89725c),nest:mat(0x304044)
  };
  const base=(p,m,x,y,z,sx,sy,sz,layer=0)=>{const o=box(p,m,x,y,z,sx,sy,sz);o.userData.floor=true;o.userData.floorLayer=layer;return o;};
- base(scene,floorMat,0,-.044,0,width,.08,depth);
+ const floor=base(scene,floorMat,0,surfaces.wood?-.04:-.044,0,width,.08,depth);
+ const woodFloor=applySurface(floor,surfaces.wood,'wood');
  // Plank seams at low height, no costly floor texture or separate collision.
  const seam=mat(0x584b43,.95),planks=[mat(0x9a785e),mat(0x886d59),mat(0x906f53),mat(0x9c795b)];
- for(let x=-w+.115,i=0;x<w;x+=.23,i++){
+ if(!woodFloor)for(let x=-w+.115,i=0;x<w;x+=.23,i++){
   base(scene,planks[i%4],x,-.002,0,.227,.004,depth,1);
   if(i%2===0)for(let z=-d+1.1+(i%3)*.32;z<d;z+=1.8)base(scene,seam,x,.0002,z,.22,.0004,.006,2);
  }
  const walls={};
  for(const [name,x,z,sx,sz] of [['left',-w-.08,0,.16,depth+.32],['right',HOUSE.maxX+.08,0,.16,depth+.32],['back',2,-d-.08,12+.32,.16],['front',2,d+.08,12+.32,.16]]){
   const g=new THREE.Group();scene.add(g);walls[name]=g;
-  base(g,wall,x,height/2,z,sx,height,sz);
+  applySurface(base(g,wall,x,height/2,z,sx,height,sz),surfaces.plaster,"plaster");
   const xx=name==='left'?-w+.018:name==='right'?HOUSE.maxX-.018:2,zz=name==='back'?-d+.018:name==='front'?d-.018:0;
   base(g,dark,xx,.048,zz,name==='left'||name==='right'?.036:12,.096,name==='left'||name==='right'?depth:.036);
  }
- const ceiling=base(scene,wall,2,height+.04,0,12+.16,.08,depth+.16);ceiling.castShadow=false;
+ const ceiling=base(scene,wall,2,height+.04,0,12+.16,.08,depth+.16);ceiling.castShadow=false;applySurface(ceiling,surfaces.plaster,"plaster");
  // Authored models fit the original AABBs; the old visible primitives
  // are retained only as a failed-load fallback. Colliders are not edited.
  const put=(name,parent,opts)=>placeFurniture(authored,name,parent,opts);
@@ -53,7 +55,7 @@ export function renderBedroom({THREE,scene,box,ball,mat,floorMat,wall,dark,strip
   // renderer; GPU depth testing still uses the exact physical geometry.
   if(p.id==='duvet'||p.id.startsWith('pillow-'))o.userData.sortBias=.40;
  }
- const trim=mat(0x53463c,.75),handle=mat(0xc6c0a9,.32),rug=mat(0x827d6e,.95),rugBorder=mat(0x675d51,.95);
+ const trim=mat(0x53463c,.75),handle=mat(0xc6c0a9,.30,.72),rug=mat(0x827d6e,.95),rugBorder=mat(0x675d51,.95);
  if(!rugOk){base(scene,rugBorder,-.45,.00065,.20,2.68,.0013,1.76,3);
  base(scene,rug,-.45,.00145,.20,2.56,.0009,1.64,4);
  for(let i=0;i<6;i++)base(scene,rugBorder,-.45,.002,.20-.65+i*.26,2.52,.0005,.009,5);}
@@ -95,11 +97,15 @@ export function renderBedroom({THREE,scene,box,ball,mat,floorMat,wall,dark,strip
  const partition=new THREE.Group(),cutaway=new THREE.Group();scene.add(partition,cutaway);cutaway.visible=false;
  const kitchenMats={wall,cabinet:mat(0x8b9c94,.70),counter:mat(0xb7aaa0,.45),fridge:mat(0xc9cbd0,.37),sink:mat(0x8f9899,.3,.2),stove:mat(0x20252a,.3)};
  const tile=[mat(0xb6b8ad,.85),mat(0x9faea5,.85)],grout=mat(0x596460,.9);
- base(scene,grout,KITCHEN.x,-.044,0,KITCHEN.width,.08,depth);
- for(let i=0;i<8;i++)for(let j=0;j<14;j++)base(scene,tile[(i+j)%2],4.25+i*.5,-.002,-3.25+j*.5,.494,.004,.494,1);
+ const kitchenFloor=base(scene,grout,KITCHEN.x,surfaces.tile?-.04:-.044,0,KITCHEN.width,.08,depth);
+ const tileFloor=applySurface(kitchenFloor,surfaces.tile,'tile');
+ if(!tileFloor)for(let i=0;i<8;i++)for(let j=0;j<14;j++)base(scene,tile[(i+j)%2],4.25+i*.5,-.002,-3.25+j*.5,.494,.004,.494,1);
  for(const p of KITCHEN_PARTS){
   const group=p.id.startsWith('partition-')?partition:scene;
-  if(!replaced.has(p.id))box(group,kitchenMats[p.material],p.x,(p.bottom+p.top)/2,p.z,p.width,p.top-p.bottom,p.depth);
+  if(!replaced.has(p.id)){
+   const o=box(group,kitchenMats[p.material],p.x,(p.bottom+p.top)/2,p.z,p.width,p.top-p.bottom,p.depth);
+   if(p.material==='wall')applySurface(o,surfaces.plaster,'plaster');
+ }
   if(p.id==='partition-back'||p.id==='partition-front')box(cutaway,wall,p.x,.16,p.z,p.width,.32,p.depth);
  }
  // Door jamb and lintel reinforce the open portal.
@@ -129,7 +135,7 @@ export function renderBedroom({THREE,scene,box,ball,mat,floorMat,wall,dark,strip
  // animation is scripted and the smoke is a purely fictional particle effect.
  const stoveX=6.70,stoveZ=-3.02;
  const pan=new THREE.Group();scene.add(pan);
- const panMat=mat(0x53565a,.38,.4),inner=mat(0x262a2c,.65),lidMat=mat(0xadb0ae,.37,.3);
+ const panMat=mat(0x53565a,.34,.82),inner=mat(0x262a2c,.65),lidMat=mat(0xadb0ae,.31,.75);
  ball(pan,panMat,0,.035,0,.15,.055,.145);
  ball(pan,inner,0,.065,0,.132,.026,.126);
  box(pan,trim,0,.05,.19,.033,.033,.19);

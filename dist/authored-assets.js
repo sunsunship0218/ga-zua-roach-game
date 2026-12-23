@@ -7,10 +7,31 @@ const furniture={
  lamp:'house/lamp.glb',rug:'house/rug.glb',plant:'house/plant.glb',
  desk:'kaykit/table_medium_long.gltf',books:'kaykit/book_set.gltf'
 };
+// Most original low-poly assets use the same .4 metalness for every
+// material. Preserve the authored palette/atlas but restore material
+// response: wood, fabric and painted surfaces are dielectrics.
+export function furniturePBR(assetName,material){
+ if(!material?.isMeshStandardMaterial)return material;
+ const name=material.name.toLowerCase();
+ let metalness=0,roughness=.68;
+ if(name.includes('metal')){metalness=.82;roughness=.31;}
+ else if(name.includes('wood'))roughness=.59;
+ else if(assetName==='bed'||assetName==='rug')roughness=.95;
+ else if(assetName==='plant')roughness=.79;
+ else if(assetName==='fridge'||assetName==='oven')roughness=.36;
+ else if(assetName==='sink'&&name.includes('top'))roughness=.34;
+ else if(assetName==='desk')roughness=.59;
+ else if(assetName==='books')roughness=.86;
+ if(name==='glass'){metalness=0;roughness=.16;}
+ material.metalness=metalness;material.roughness=roughness;
+ material.needsUpdate=true;return material;
+}
 export async function loadFurniture(){
  const loader=new GLTFLoader(),models={};
  await Promise.all(Object.entries(furniture).map(async([name,path])=>{
-  try{const {scene}=await loader.loadAsync(DIR+path);models[name]=scene;}catch(e){console.warn('Furniture fallback',name,e);}
+  try{const {scene}=await loader.loadAsync(DIR+path);scene.traverse(o=>{if(o.isMesh){
+   for(const m of Array.isArray(o.material)?o.material:[o.material])furniturePBR(name,m);
+  }});models[name]=scene;}catch(e){console.warn('Furniture fallback',name,e);}
  }));
  console.info('Authored furniture loaded:',Object.keys(models).join(', '));return models;
 }

@@ -2,6 +2,7 @@ import * as THREE from './vendor/three.module.min.js';
 import {createCinematicCamera,baseFov,chooseFocus} from './cinematic-camera.js';
 import {balancedViewPitch,balancedCameraEffects} from './camera-balance.js';
 import {createMacroDOF} from './macro-dof.js';
+import {createAO,loadHDR,loadSurfaces,qualityProfile} from './render-quality.js';
 import {createFlightCinema} from './flight-cinema.js';
 import {createFlightStreaks} from './flight-streaks.js';
 import {createInputRouter} from './input.js';
@@ -97,7 +98,10 @@ function softwareRenderer(){
 }
 let renderer,software=false;
 try{renderer=new THREE.WebGLRenderer({antialias:true});}catch(e){software=true;renderer=softwareRenderer();}
-let macroDOF=null;if(!software){try{macroDOF=createMacroDOF(renderer);}catch(e){console.warn('Macro DOF unavailable',e);}}
+let macroDOF=null,ambientOcclusion=null;if(!software){try{
+ macroDOF=createMacroDOF(renderer);
+ if(macroDOF)ambientOcclusion=createAO(scene,camera);
+}catch(e){console.warn('Postprocessing unavailable',e);}}
 const cinematic=createCinematicCamera(),flightCinema=createFlightCinema();
 let flightShot={flow:0,roll:0,pitch:0,bodyRoll:0,bodyPitch:0,surge:0};
 let cinematicEnabled=!matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -114,6 +118,32 @@ function applyLighting(){
  fill.color.set(style.fill);fill.intensity=style.fillPower;renderer.toneMappingExposure=style.exposure;
 }
 applyLighting();
+const initialTouch=matchMedia('(pointer:coarse)').matches;
+let hdrEnvironment=null;
+const hdrReady=software?Promise.resolve(null):loadHDR(scene,renderer).then(env=>{
+ hdrEnvironment=env;
+ ambient.intensity=.28;sun.intensity=1.15;fill.intensity=.35;
+ // Interior sources: warm light comes from just inside the visible window,
+ // avoiding the solid exterior wall blocking the entire directional key.
+ sun.castShadow=false;
+ const windowLight=new THREE.SpotLight(0xffd3a1,24,10,Math.PI/3,.67,2);
+ windowLight.position.set(.72,2.19,-3.22);
+ windowLight.target.position.set(-1.25,.45,.65);
+ windowLight.castShadow=true;
+ const mapSize=qualityProfile(initialTouch).shadowMap;
+ windowLight.shadow.mapSize.set(mapSize,mapSize);
+ windowLight.shadow.camera.near=.08;windowLight.shadow.camera.far=10;
+ windowLight.shadow.normalBias=.003;windowLight.shadow.bias=-.00016;
+ windowLight.layers.enable(1);scene.add(windowLight,windowLight.target);
+ const bedside=new THREE.PointLight(0xffbb77,2.8,4.4,2);
+ bedside.position.set(-1.39,1.02,-2.64);bedside.layers.enable(1);scene.add(bedside);
+ const kitchenLight=new THREE.PointLight(0xa5d1e8,5.5,6,2);
+ kitchenLight.position.set(6.0,2.51,-.3);kitchenLight.layers.enable(1);scene.add(kitchenLight);
+ renderer.toneMappingExposure=1.13;
+ console.info('HDR PMREM environment ready');
+ return env;
+}).catch(e=>{console.warn('HDR environment fallback',e);return null;});
+const surfacesReady=software?Promise.resolve({}):loadSurfaces(renderer).catch(e=>{console.warn('PBR surface fallback',e);return {};});
 console.info('3D renderer:',software?'CPU':'WebGL');
 const sphere=new THREE.SphereGeometry(1,software?9:24,software?6:16), cube=new THREE.BoxGeometry(1,1,1);
 function mesh(parent,geo,m,x,y,z,sx=1,sy=1,sz=1){const o=new THREE.Mesh(geo,m);o.position.set(x,y,z);o.scale.set(sx,sy,sz);o.castShadow=true;o.receiveShadow=true;parent.add(o);return o;}
@@ -121,8 +151,8 @@ const ball=(p,m,x,y,z,sx,sy,sz)=>mesh(p,sphere,m,x,y,z,sx,sy,sz);
 const box=(p,m,x,y,z,sx,sy,sz)=>mesh(p,cube,m,x,y,z,sx,sy,sz);
 function rod(p,m,a,b,r1,r2=r1){const A=new THREE.Vector3(...a),B=new THREE.Vector3(...b),v=B.clone().sub(A);const o=new THREE.Mesh(new THREE.CylinderGeometry(r2,r1,v.length(),software?7:12),m);o.position.copy(A.add(B).multiplyScalar(.5));o.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),v.normalize());o.castShadow=true;o.receiveShadow=true;p.add(o);return o;}
 // Chapter 1: a furnished bedroom. Solid meshes share the level collider data.
-const [furnitureAssets,npcAssets]=await Promise.all([loadFurniture(),loadNpcMannequins()]);
-const bedroom=renderBedroom({THREE,scene,box,ball,mat,floorMat,wall,dark,stripe,software,authored:furnitureAssets});
+const [furnitureAssets,npcAssets,surfaces]=await Promise.all([loadFurniture(),loadNpcMannequins(),surfacesReady,hdrReady]);
+const bedroom=renderBedroom({THREE,scene,box,ball,mat,floorMat,wall,dark,stripe,software,authored:furnitureAssets,surfaces});
 const ceilingMesh=bedroom.ceiling;
 const fireVFX=createFireVFX(THREE,scene);
 const nestGlow=new THREE.MeshBasicMaterial({color:0x91d79e,transparent:true,opacity:.72,side:THREE.DoubleSide});
@@ -290,9 +320,18 @@ loadRoachVisual(body,viewmodel,{software}).then(visual=>{
 
 function renderView(){
  const lens=camera.userData.macroLens;
- if(macroDOF&&lens?.blur>0&&!overview){
-  try{macroDOF.draw(scene,camera,lens.focus,lens.blur,lens.flow||0);}
-  catch(e){console.warn('Macro DOF fallback',e);macroDOF.dispose();macroDOF=null;renderer.setRenderTarget(null);renderer.render(scene,camera);}
+ if(macroDOF&&(ambientOcclusion||lens?.blur>0&&!overview)){
+  const useLens=!overview&&lens?.blur>0;
+  const ao=fireElapsed(world)<0?ambientOcclusion:null;
+  try{macroDOF.draw(scene,camera,lens?.focus||1,useLens?lens.blur:0,useLens?lens.flow||0:0,ao,{
+    touch:inputMode==='touch'||initialTouch,wide:overview
+  });}
+  catch(e){
+   console.warn('AO/DOF fallback',e);renderer.setRenderTarget(null);
+   if(ambientOcclusion){ambientOcclusion.dispose();ambientOcclusion=null;}
+   try{macroDOF.draw(scene,camera,lens?.focus||1,useLens?lens.blur:0,useLens?lens.flow||0:0);}
+   catch(error){console.warn('Macro DOF fallback',error);macroDOF.dispose();macroDOF=null;renderer.setRenderTarget(null);renderer.render(scene,camera);}
+  }
  }else renderer.render(scene,camera);
  if(software||overview)return;
  const background=scene.background,autoClear=renderer.autoClear,shadowUpdate=renderer.shadowMap.autoUpdate;
@@ -359,7 +398,7 @@ addEventListener('keydown',e=>{if(e.code==='Escape'&&started&&world.status==='pl
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&started&&world.status==='playing')setPaused(true);});
 let viewportWidth=0,viewportHeight=0,renderRatio=0,inputMode='desktop';
 function resize(){
- const w=Math.max(1,root.clientWidth),h=Math.max(1,root.clientHeight),ratio=Math.min(devicePixelRatio,inputMode==='touch'?1.35:1.75);
+ const w=Math.max(1,root.clientWidth),h=Math.max(1,root.clientHeight),ratio=Math.min(devicePixelRatio,software?1.25:qualityProfile(inputMode==='touch'||initialTouch).pixelRatio);
  if(viewportWidth===w&&viewportHeight===h&&renderRatio===ratio)return;
  viewportWidth=w;viewportHeight=h;renderRatio=ratio;camera.aspect=w/h;camera.updateProjectionMatrix();
  renderer.setPixelRatio(ratio);renderer.setSize(w,h);

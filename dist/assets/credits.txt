@@ -67,3 +67,14 @@ v34 first-person-only macro chitin materials: source color maps left intact;
 fine normal relief, spatial roughness map and restrained clearcoat added.
 Camera moved back 8mm; camera-mounted head framed to show more of the original
 pronotum and antennae. Third-person model, animation and physics unchanged.
+
+v41 render assets (all original, CC0)
+Poly Haven: Studio Small 03 HDRI https://polyhaven.com/a/studio_small_03
+Wood Floor by Dimitrios Savva https://polyhaven.com/a/wood_floor
+Painted Plaster Wall by Amal Kumar https://polyhaven.com/a/painted_plaster_wall
+Floor Tiles 06 by Rob Tuytel https://polyhaven.com/a/floor_tiles_06
+Textures use original 1K albedo, OpenGL tangent-space normal, roughness maps
+recompressed to WebP. HDRI original 1K RGBE file, verified against source MD5.
+N8AO 2.1.2 CC0 https://github.com/N8python/n8ao
+pmndrs/postprocessing 6.37.8 Zlib https://github.com/pmndrs/postprocessing
+Three.js r179 RGBELoader and Pass addons (MIT).
