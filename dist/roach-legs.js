@@ -1,20 +1,17 @@
 import * as THREE from './vendor/three.module.min.js';
+import {createTripodPlanner,solveLegPositions} from './hexapod-gait.js';
 
-// Retain the original artist's triangles, UVs, normal maps and skin weights.
-// The head asset already contains the same 36-joint bind pose.
-function legGeometry(source,pattern,strict=false){
+const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
+function bodyGeometry(source){
  const src=source.geometry,skin=src.attributes.skinIndex,weight=src.attributes.skinWeight;
- const names=source.skeleton.bones.map(b=>pattern.test(b.name));
- const influences=new Float32Array(skin.count);
- for(let i=0;i<skin.count;i++)for(let k=0;k<4;k++)if(names[skin.getComponent(i,k)])influences[i]+=weight.getComponent(i,k);
+ const antenna=source.skeleton.bones.map(b=>b.name.startsWith('antenna_'));
  const indices=[],used=new Map(),orig=[];
- const idx=src.index;
- for(let i=0;i<idx.count;i+=3){
-  const triangle=[idx.getX(i),idx.getX(i+1),idx.getX(i+2)];
-  if(strict?triangle.some(j=>influences[j]<.83):triangle.reduce((sum,j)=>sum+influences[j],0)<1.65)continue;
-  for(const j of triangle){if(!used.has(j)){used.set(j,orig.length);orig.push(j);}indices.push(used.get(j));}
+ for(let i=0;i<src.index.count;i+=3){
+  const tri=[src.index.getX(i),src.index.getX(i+1),src.index.getX(i+2)];
+  let sum=0;for(const j of tri)for(let k=0;k<4;k++)if(antenna[skin.getComponent(j,k)])sum+=weight.getComponent(j,k);
+  if(sum>1.3)continue; // The subdivided macro head already contains antennae.
+  for(const j of tri){if(!used.has(j)){used.set(j,orig.length);orig.push(j);}indices.push(used.get(j));}
  }
- if(!indices.length)return null;
  const geo=new THREE.BufferGeometry();
  for(const [name,attr] of Object.entries(src.attributes)){
   const array=new attr.array.constructor(orig.length*attr.itemSize);
@@ -23,70 +20,113 @@ function legGeometry(source,pattern,strict=false){
  }
  geo.setIndex(indices);geo.computeBoundingBox();geo.computeBoundingSphere();return geo;
 }
-const clamp=(v,min,max)=>Math.max(min,Math.min(max,v));
-export function createFirstPersonLegs(world,head,walkClip,{software=false}={}){
- const sources=[],headParts=[];
- world.traverse(o=>{if(o.isSkinnedMesh&&(o.material.name==='smokey_br'||(!software&&o.material.name.startsWith('smokey_br_spikes'))))sources.push(o);});
- head.traverse(o=>{if(o.isSkinnedMesh&&o.material.name==='smokey_br')headParts.push(o);});
- const base=headParts[0];if(!base||!sources.length)throw new Error('Missing authored legs or head bind pose');
- const skeleton=base.skeleton;
- const meshes=[];
- for(const source of sources){
-  if(source.skeleton.bones.some((b,i)=>b.name!==skeleton.bones[i]?.name||!source.skeleton.boneInverses[i].equals(skeleton.boneInverses[i])))throw new Error('Leg bind pose mismatch');
-  for(const pair of ['fr','mid']){
-   const geo=legGeometry(source,new RegExp('^(?:IK_)?leg_'+pair+'(?:_|[LR])'),pair==='mid');
-   if(!geo)continue;
-   const mesh=new THREE.SkinnedMesh(geo,source.material);
-   mesh.name='FP_'+pair+'_'+source.material.name;mesh.userData.firstPerson=true;mesh.userData.authoredRoach=true;mesh.userData.fpLeg=true;
-   mesh.layers.set(1);mesh.frustumCulled=false;mesh.castShadow=mesh.receiveShadow=false;
-   mesh.position.copy(base.position);mesh.quaternion.copy(base.quaternion);mesh.scale.copy(base.scale);
-   base.parent.add(mesh);mesh.bind(skeleton,base.bindMatrix);meshes.push(mesh);
-  }
+export function createFirstPersonLegs(world,head,walkClip,bodyParent,{software=false}={}){
+ // One physical skeleton and one solver for both the overview and the
+ // first-person body. Ground gait doesn't use the baked Walk clip anymore.
+ const originals=[],sources=[];
+ world.traverse(o=>{if(o.isMesh){originals.push({mesh:o,visible:o.visible});if(o.isSkinnedMesh&&(o.material.name==='smokey_br'||(!software&&o.material.name.startsWith('smokey_br_spikes'))))sources.push(o);}});
+ const source=sources[0];if(!source)throw new Error('Missing authored roach body');
+ const skeleton=source.skeleton,meshCopy=[];
+ for(const src of sources){
+  const mesh=new THREE.SkinnedMesh(bodyGeometry(src),src.material);
+  mesh.name='FP_Physical_'+src.material.name;mesh.userData={...src.userData,firstPerson:true,fpLeg:true};
+  mesh.layers.set(1);mesh.frustumCulled=false;mesh.castShadow=mesh.receiveShadow=false;
+  mesh.position.copy(src.position);mesh.quaternion.copy(src.quaternion);mesh.scale.copy(src.scale);src.parent.add(mesh);mesh.bind(skeleton,src.bindMatrix);
+  mesh.visible=false;meshCopy.push(mesh);
  }
- head.updateMatrixWorld(true);
- const rotation=head.parent.getWorldQuaternion(new THREE.Quaternion()),origin=head.parent.getWorldPosition(new THREE.Vector3());
- const bones=skeleton.bones.filter(b=>/^(?:IK_)?leg_(fr|mid)(?:_|[LR])/.test(b.name)).map(b=>{
-  const inv=b.parent.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(rotation);
-  const track=walkClip.tracks.find(t=>t.name===b.name+'.quaternion'),positionTrack=walkClip.tracks.find(t=>t.name===b.name+'.position');
-  const isIK=b.name.startsWith('IK_'),side=b.name.endsWith('L')?'L':'R',pair=b.name.includes('leg_fr')?'fr':'mid';
-  const rootBone=skeleton.bones.find(x=>x.name==='leg_'+pair+'_01'+side);
-  const footPivot=isIK?b.parent.worldToLocal(rootBone.getWorldPosition(new THREE.Vector3())):null;
-  return {bone:b,rest:b.quaternion.clone(),restPosition:b.position.clone(),pivot:b.parent.worldToLocal(origin.clone()),axisX:new THREE.Vector3(1,0,0).applyQuaternion(inv),axisY:new THREE.Vector3(0,1,0).applyQuaternion(inv),sample:track?.createInterpolant(),positionSample:positionTrack?.createInterpolant(),footPivot};
- });
- const q=new THREE.Quaternion(),qx=new THREE.Quaternion(),qy=new THREE.Quaternion(),p=new THREE.Vector3();
- let walk=0,tuck=0,look=0,phase=0;
+ world.updateWorldMatrix(true,true);world.updateMatrixWorld(true);
+ const planner=createTripodPlanner(),legs=[];
+ const pos=new THREE.Vector3(),scale=world.getWorldScale(new THREE.Vector3()).x;
+ for(const pair of ['fr','mid','back'])for(const side of ['L','R']){
+  const chain=skeleton.bones.filter(b=>b.name.startsWith('leg_'+pair+'_')&&b.name.endsWith(side)).sort((a,b)=>a.name.localeCompare(b.name));
+  const ik=skeleton.bones.find(b=>b.name==='IK_leg_'+pair+(pair==='fr'?'_':'')+side);
+  if(chain.length<3||!ik)throw new Error('Missing authored '+pair+side+' chain');
+  const joints=chain.map(b=>b.getWorldPosition(new THREE.Vector3()));
+  const localTip=world.worldToLocal(joints.at(-1).clone()),localHip=world.worldToLocal(joints[0].clone());
+  // Give the naturally long hind legs room to extend before a foot slips.
+  localTip.x=THREE.MathUtils.lerp(localHip.x,localTip.x,.90);
+  localTip.z=THREE.MathUtils.lerp(localHip.z,localTip.z,.90);
+  const bodyGeo=source.geometry,inds=bodyGeo.attributes.skinIndex,w=bodyGeo.attributes.skinWeight;
+  const match=skeleton.bones.map(b=>chain.includes(b)||b===ik);
+  let minY=Infinity;
+  for(let i=0;i<inds.count;i++){
+   let weight=0;for(let k=0;k<4;k++)if(match[inds.getComponent(i,k)])weight+=w.getComponent(i,k);
+   if(weight<.80)continue;
+   source.getVertexPosition(i,pos).applyMatrix4(source.matrixWorld);minY=Math.min(minY,pos.y);
+  }
+  const soleOffset=clamp((joints.at(-1).y-minY)/Math.max(scale,1e-8),0,.24);
+  legs.push({id:pair+side,chain,ik,localTip,localHip,soleOffset,rest:chain.map(b=>b.quaternion.clone()),ikRest:ik.quaternion.clone(),ikPosition:ik.position.clone(),ikOrientation:chain.at(-1).getWorldQuaternion(new THREE.Quaternion()).invert().multiply(ik.getWorldQuaternion(new THREE.Quaternion()))});
+ }
+ const q=new THREE.Quaternion(),worldQ=new THREE.Quaternion(),parentQ=new THREE.Quaternion(),a=new THREE.Vector3(),b=new THREE.Vector3();
+ let tuck=0,lastTargets=new Map(),previous=null;
+ let defaultHead={position:head.position.clone(),quaternion:head.quaternion.clone(),scale:head.scale.clone()};
+ function setView(wide,look=0){
+  for(const o of originals)o.mesh.visible=wide&&o.visible;
+  for(const mesh of meshCopy)mesh.visible=!wide&&look>.12;
+ }
+ function restoreRest(){
+  for(const l of legs){l.chain.forEach((bone,i)=>bone.quaternion.copy(l.rest[i]));l.ik.position.copy(l.ikPosition);l.ik.quaternion.copy(l.ikRest);}
+  world.updateWorldMatrix(true,false);world.updateMatrixWorld(true);
+ }
+ function applyIK(leg,target){
+  const chain=leg.chain,points=chain.map(j=>j.getWorldPosition(new THREE.Vector3())),goal=solveLegPositions(points,target);
+  for(let i=0;i<chain.length-1;i++){
+   const joint=chain[i],child=chain[i+1],origin=joint.getWorldPosition(new THREE.Vector3());
+   a.copy(child.getWorldPosition(new THREE.Vector3())).sub(origin).normalize();b.copy(goal[i+1]).sub(origin).normalize();
+   if(a.lengthSq()<1e-9||b.lengthSq()<1e-9)continue;
+   q.setFromUnitVectors(a,b);worldQ.copy(joint.getWorldQuaternion(new THREE.Quaternion())).premultiply(q);
+   parentQ.copy(joint.parent.getWorldQuaternion(new THREE.Quaternion())).invert();joint.quaternion.copy(parentQ.multiply(worldQ)).normalize();
+   joint.updateMatrixWorld(true);
+  }
+  // The asset also weights its tarsus to a separate original IK bone.
+  // Keep that bone at the actual solved endpoint, preventing detached claws.
+  const end=chain.at(-1),tip=end.getWorldPosition(new THREE.Vector3());
+  leg.ik.position.copy(leg.ik.parent.worldToLocal(tip.clone()));
+  leg.ik.quaternion.copy(leg.ik.parent.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(end.getWorldQuaternion(new THREE.Quaternion()).multiply(leg.ikOrientation)));
+  leg.ik.updateMatrixWorld(true);
+  return tip;
+ }
  function tick(input,dt){
-  const speed=input.speed||0;
-  const traveling=!input.flying&&(input.groundDistance===undefined?input.moving:input.groundDistance>1e-6);
-  const target=traveling?clamp(speed/.16,0,1):0;
-  const follow=(x,t,k)=>x+(t-x)*(1-Math.exp(-Math.max(0,dt)*k));
-  walk=follow(walk,target,16);tuck=follow(tuck,input.flying?1:clamp(input.launchPrep||0,0,1)*.38,12);
-  look=follow(look,clamp((.20-(input.viewPitch??.42))/.80,0,1),16);
-  if(input.sense?.phase!==undefined)phase=input.sense.phase;
-  else if(traveling)phase+=Math.max(0,dt)*speed/.045;
-  const time=((phase%1)+1)%1*walkClip.duration;
-  for(const j of bones){
-   const b=j.bone,isFront=b.name.includes('leg_fr'),root=b.name.includes('_01'),ik=!!j.footPivot,side=b.name.endsWith('L')?-1:1;
-   b.quaternion.copy(j.rest);b.position.copy(j.restPosition);
-   const stride=walk*(1-tuck);
-   if(j.sample)b.quaternion.slerp(q.fromArray(j.sample.evaluate(time)),stride);
-   if(j.positionSample)b.position.lerp(p.fromArray(j.positionSample.evaluate(time)),stride);
-   // Slightly frame the forelegs in the lower peripheral field. Reveal the
-   // midlegs only when looking down, and fold both pairs under the body aloft.
-   if(root||ik){
-    const tilt=(isFront?.06:.32)*look;
-    const lift=(isFront?.34+.12*look:.03+.26*look)-tuck*.64;
-    const fold=side*.12*tuck;
-    // The author weights the distal foot to a separate IK bone. Transform
-    // that bone with the leg root so the tarsus never floats or stretches.
-    if(ik)b.position.sub(j.footPivot).applyAxisAngle(j.axisX,lift).applyAxisAngle(j.axisY,fold).add(j.footPivot);
-    if(tilt>0)b.position.sub(j.pivot).applyAxisAngle(j.axisX,tilt).add(j.pivot);
-    qx.setFromAxisAngle(j.axisX,lift+tilt);qy.setFromAxisAngle(j.axisY,fold);
-    b.quaternion.premultiply(qx).premultiply(qy);
+  if(dt===0&&input.clock!==undefined)return [];
+  restoreRest();
+  const scale=world.getWorldScale(new THREE.Vector3()).x;
+  const center=bodyParent.getWorldPosition(new THREE.Vector3());
+  const airborne=!!input.flying||input.grounded===false;
+  tuck+=(Number(airborne)-tuck)*(1-Math.exp(-Math.max(0,dt)*14));
+  const context=legs.map(l=>{
+   const joints=l.chain.map(b=>b.getWorldPosition(new THREE.Vector3()));
+   return {id:l.id,hip:joints[0],neutral:world.localToWorld(l.localTip.clone()),reach:joints.slice(1).reduce((sum,p,i)=>sum+p.distanceTo(joints[i]),0),soleOffset:l.soleOffset*scale};
+  });
+  const bodyFloor=Number.isFinite(input.supportHeight)?input.supportHeight:center.y-.006;
+  const targets=planner.tick(dt,{legs:context,position:center,heading:input.heading||0,speed:input.speed||0,flying:airborne,bodyFloor,grounded:!airborne});
+  const contacts=[];lastTargets=new Map();
+  for(let i=0;i<legs.length;i++){
+   const leg=legs[i],ctx=context[i],plan=targets.get(leg.id),old=previous?.get(leg.id);
+   let target=plan?.target;
+   if(!target){
+    // Airborne posture is a reachable compact goal solved by the same IK.
+    const compact=ctx.neutral.clone().lerp(ctx.hip,.23);compact.y+=ctx.reach*.18;
+    target=ctx.neutral.clone().lerp(compact,tuck);
    }
+   const tip=applyIK(leg,target.clone());lastTargets.set(leg.id,{target:target.clone(),tip:tip.clone(),swing:plan?.swing??false,group:plan?.group});
+   if(old?.swing&&!plan?.swing&&plan)contacts.push({side:leg.id.endsWith('L')?-1:1,speed:input.speed||0,x:tip.x,y:bodyFloor,z:tip.z});
   }
-  for(const m of meshes)if(m.name.startsWith('FP_mid_'))m.visible=look>.48&&tuck<.70;
+  previous=targets;return contacts;
  }
- function reset(){walk=tuck=look=phase=0;tick({},0);}
- reset();return {tick,reset,meshes,bones};
+ const mountMatrix=new THREE.Matrix4(),p=new THREE.Vector3(),r=new THREE.Quaternion(),s=new THREE.Vector3();
+ function frameHead(pitch,wide){
+  const t=wide?0:clamp((-.12-pitch)/.53,0,1),blend=t*t*(3-2*t);
+  // Camera-relative macro head is retained in ordinary view. As the player
+  // looks down it aligns with the actual physical torso, so the feet can't
+  // appear detached from the oversized viewmodel.
+  head.parent.updateWorldMatrix(true,false);world.updateWorldMatrix(true,false);
+  mountMatrix.copy(head.parent.matrixWorld).invert().multiply(world.matrixWorld).decompose(p,r,s);
+  head.position.copy(defaultHead.position).lerp(p,blend);
+  head.quaternion.copy(defaultHead.quaternion).slerp(r,blend);
+  head.scale.copy(defaultHead.scale).lerp(s,blend);
+  setView(wide,blend);
+ }
+ function reset(){planner.reset();tuck=0;previous=null;lastTargets.clear();restoreRest();head.position.copy(defaultHead.position);head.quaternion.copy(defaultHead.quaternion);head.scale.copy(defaultHead.scale);}
+ reset();
+ return {tick,reset,meshes:meshCopy,legs,group:world,frameHead,setView,get targets(){return lastTargets;}};
 }

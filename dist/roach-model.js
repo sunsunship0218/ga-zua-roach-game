@@ -83,7 +83,7 @@ export async function loadRoachVisual(worldParent,headParent,{software=false}={}
  const fpModel=new THREE.Group();fpModel.name='Smokey Brown First Person';fpModel.layers.set(1);fpModel.add(head.scene);
  head.scene.rotation.y=Math.PI;head.scene.scale.setScalar(.034);head.scene.position.set(0,-.031,-.021);
  headParent.add(fpModel);
- const firstPersonLegs=createFirstPersonLegs(whole.scene,head.scene,named.Walk,{software});
+ const firstPersonLegs=createFirstPersonLegs(whole.scene,head.scene,named.Walk,worldParent,{software});
  const mixer=new THREE.AnimationMixer(whole.scene);
  const walk=mixer.clipAction(named.Walk).setLoop(THREE.LoopRepeat,Infinity).play();
  const spread=mixer.clipAction(named.WingOpen).setLoop(THREE.LoopOnce,1);spread.clampWhenFinished=true;spread.play();spread.paused=true;
@@ -92,13 +92,13 @@ export async function loadRoachVisual(worldParent,headParent,{software=false}={}
  const state=createRoachAnimationState();
  function tick(dt,input){
   advanceRoachAnimation(state,input,dt);
-  walk.setEffectiveWeight(state.walkWeight).setEffectiveTimeScale(state.walkSpeed);
+  walk.setEffectiveWeight(0).setEffectiveTimeScale(state.walkSpeed); // procedural six-leg IK replaces the baked ground walk
   spread.enabled=true;spread.paused=true;spread.time=named.WingOpen.duration*state.wingExtension;spread.setEffectiveWeight(1-state.flapWeight);
   flap.setEffectiveWeight(state.flapWeight).setEffectiveTimeScale(input.flapping?4.6:2.8);
   mixer.update(Math.max(0,dt));
   for(const mesh of morph)for(let i=0;i<mesh.morphTargetInfluences.length;i++)mesh.morphTargetInfluences[i]=state.wingExtension;
   updateHead(feelers,input);
-  firstPersonLegs.tick(input,dt);
+  return firstPersonLegs.tick(input,dt);
  }
  function reset(){
   Object.assign(state,createRoachAnimationState());firstPersonLegs.reset();

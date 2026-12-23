@@ -65,29 +65,38 @@ v.reset();assert(rest.morphTargetInfluences.every(i=>i===0));
 assert(Math.abs(samples()-closed)<.001,'reset returns actual wings to closed geometry');
 // Added first-person geometry is skinned by the original rig, and uses the
 // exact authored PBR leg/spike materials rather than synthetic appendages.
-const legMeshes=v.firstPersonLegs.meshes;
-assert.equal(legMeshes.length,4);
-for(const m of legMeshes){assert(m.isSkinnedMesh&&m.userData.fpLeg);assert(m.material.map);assert(m.geometry.attributes.skinWeight);assert.equal(m.skeleton.bones.length,36);}
-const front=legMeshes.find(m=>m.name==='FP_fr_smokey_br'),mid=legMeshes.find(m=>m.name==='FP_mid_smokey_br');
-const camera=new THREE.PerspectiveCamera(73,1.45,.0006,35);camera.add(head);
-function visibleY(mesh){
- camera.updateMatrixWorld(true);let top=-Infinity,visible=0;
- for(let i=0;i<mesh.geometry.attributes.position.count;i++){
-  const p=mesh.getVertexPosition(i,new THREE.Vector3()).applyMatrix4(mesh.matrixWorld).project(camera);
-  if(Math.abs(p.x)<1&&Math.abs(p.y)<1&&Math.abs(p.z)<1){top=Math.max(top,p.y);visible++;}
+assert.equal(v.firstPersonLegs.legs.length,6);
+for(const m of v.firstPersonLegs.meshes){assert(m.isSkinnedMesh&&m.userData.fpLeg&&m.material.map);assert(m.geometry.attributes.skinWeight);assert.equal(m.skeleton.bones.length,36);}
+const scene=new THREE.Scene(),roach=new THREE.Group(),body=new THREE.Group(),camera=new THREE.PerspectiveCamera(73,1.45,.0006,35),fp=new THREE.Group();
+scene.add(roach,camera);roach.add(body);camera.add(fp);roach.scale.setScalar(.034);roach.position.y=.006;
+const physical=await loadRoachVisual(body,fp,{software:true});
+physical.tick(.016,{supportHeight:0,grounded:true,speed:0});
+const all=physical.firstPersonLegs.targets;
+assert.equal(all.size,6,'all six limbs solve independently');
+const locked=all.get('frL').target.clone();
+physical.tick(.016,{supportHeight:0,grounded:true,speed:0,viewPitch:-.8});
+assert(physical.firstPersonLegs.targets.get('frL').target.distanceTo(locked)<1e-8,'looking down cannot move a planted foot');
+physical.firstPersonLegs.frameHead(-.9,false);
+assert(physical.firstPersonLegs.meshes.every(m=>m.visible),'physical torso and legs are visible when looking down');
+physical.firstPersonLegs.frameHead(.42,false);
+assert(physical.firstPersonLegs.meshes.every(m=>!m.visible),'normal macro head remains unobstructed');
+physical.firstPersonLegs.frameHead(.42,true);
+assert(physical.firstPersonLegs.meshes.every(m=>!m.visible),'overview uses the same solved original skeleton');
+let previous=new Map(physical.firstPersonLegs.targets),swingGroups=new Set(),planted=0;
+for(let i=0;i<90;i++){
+ roach.position.z-=.001;
+ physical.tick(.01,{supportHeight:0,grounded:true,speed:.10,heading:0,groundDistance:.001});
+ const now=physical.firstPersonLegs.targets;
+ for(const [id,state] of now){
+  if(state.swing)swingGroups.add(state.group);
+  else if(previous.get(id)&&!previous.get(id).swing&&state.target.distanceTo(previous.get(id).target)<1e-7)planted++;
+  assert(state.target.distanceTo(state.tip)<.012,'actual IK tip remains within bounded physical reach');
  }
- return {top,visible};
+ previous=new Map(now);
 }
-v.reset();const idle=visibleY(front);assert(idle.visible>0&&idle.top<-.60,'front legs stay at bottom edge');
-assert(!mid.visible,'middle pair hidden in default view');
-const fl=v.fpModel.getObjectByName('leg_fr_01L'),fr=v.fpModel.getObjectByName('leg_fr_01R');
-v.tick(.06,{moving:true,speed:.5,groundDistance:.03,viewPitch:.42,sense:{phase:.2}});
-const fl1=fl.quaternion.clone(),fr1=fr.quaternion.clone();
-v.tick(.06,{moving:true,speed:.5,groundDistance:.03,viewPitch:.42,sense:{phase:.7}});
-assert(fl.quaternion.angleTo(fl1)>.1&&fr.quaternion.angleTo(fr1)>.1,'actual authored front joints alternate');
-for(let i=0;i<20;i++)v.tick(.05,{moving:false,viewPitch:-.8,groundDistance:0});
-assert(mid.visible&&visibleY(mid).visible>0,'looking down reveals the middle pair');
-for(let i=0;i<20;i++)v.tick(.05,{flying:true,viewPitch:.42});
-assert(!mid.visible&&visibleY(front).top<idle.top-.10,'airborne legs tuck out of sight');
-v.reset();
+assert.equal(swingGroups.size,2,'both alternating tripods swing');
+assert(planted>100,'world-space stance feet stay anchored across real body movement');
+physical.tick(.05,{flying:true,supportHeight:0,grounded:false});
+assert([...physical.firstPersonLegs.targets.values()].every(s=>!s.swing),'flight disengages stance contacts');
+physical.reset();
 console.log('authored CC0 roach: walk, extend, flap, glide, land/reset, head mesh verified');

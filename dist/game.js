@@ -483,13 +483,14 @@ let prev=performance.now();function frame(now){
  roach.position.y=.006+altitude+(flying?Math.sin(clock*8)*.008:0);roach.rotation.y=heading;
  body.position.y=flying?0:insect.bodyBob/.034;
  body.rotation.x=flying?Math.atan2(verticalVelocity,Math.max(.35,airSpeed))*.55+insect.launch*.10:insect.bodyPitch;
- if(active&&insect.step)audioSystem.crawlStep({...insect.step,x:roach.position.x,z:roach.position.z,y:altitude});
+ if(active&&!authoredRoach&&insect.step)audioSystem.crawlStep({...insect.step,x:roach.position.x,z:roach.position.z,y:altitude});
  for(const {g,s,i} of legs){g.rotation.y=moving&&!flying?Math.sin(insect.phase*Math.PI*2+i*Math.PI+s*Math.PI*.5)*.37:0;g.rotation.z=flying?-s*.40:(moving?Math.max(0,Math.sin(insect.phase*Math.PI*2+i*Math.PI+s*Math.PI*.5))*s*.18:0);}
  for(const {a,s} of antennae)a.rotation.y=s*(Math.sin(clock*4+s)*.09+(s<0?insect.left:insect.right)*.24);
  for(const {a,s} of fpAntennae){const amplitude=cinematicEnabled?.72:.30;const contact=s<0?insect.left:insect.right;a.rotation.y=s*(Math.sin(clock*5+s)*.19*amplitude+contact*.32);a.rotation.z=s*(Math.sin(clock*4+s*.4)*.075*amplitude-contact*.16);}
  for(const {wing,s} of wings){wing.rotation.y=THREE.MathUtils.lerp(wing.rotation.y,s*(flying?.80:prep*.65),1-Math.exp(-dt*10));wing.rotation.z=s*(flying?.33:prep*.28);}
  for(const {f,s} of flyWings){f.visible=flying||altitude>landingHeight+.035;f.rotation.y=s*.78;f.rotation.z=s*Math.sin(clock*54)*(gliding&&!input.flightHeld?.12:.52);}
- authoredRoach?.tick(active?dt:0,{flying,gliding,flapping:active&&input.flightHeld,moving,speed:Math.hypot(velocityX,velocityZ),clock,cinematic:cinematicEnabled,launchPrep:prep,sense:insect,viewPitch:camPitch,groundDistance});
+ const footContacts=authoredRoach?.tick(active?dt:0,{flying,gliding,flapping:active&&input.flightHeld,moving,speed:Math.hypot(velocityX,velocityZ),clock,cinematic:cinematicEnabled,launchPrep:prep,sense:insect,viewPitch:camPitch,groundDistance,bodyBob:insect.bodyBob,supportHeight:landingHeight,grounded:!flying&&Math.abs(altitude-landingHeight)<.003,heading});
+ if(active&&footContacts?.length)audioSystem.crawlStep(footContacts[0]);
  audioSystem.wing({flying:active&&flying,gliding,flapping:active&&input.flightHeld,speed:Math.hypot(velocityX,velocityZ)});
  const p=playerState();if(!paused&&world.status==='playing'){
  let remaining=dt;while(remaining>0&&world.status==='playing'){const step=Math.min(.025,remaining);updateRound(world,p,step);for(const e of world.events)if(e.type==='ScreamEvent'||e.type==='VoiceEvent')audioSystem.play(e,p,camYaw);else if(e.type==='KitchenAccidentEvent')audioSystem.clatter(e);remaining-=step;}
@@ -517,7 +518,7 @@ let prev=performance.now();function frame(now){
  style.key=heat>0?new THREE.Color(0xffd2a0).lerp(new THREE.Color(0xff8b43),heat*.75).getHex():0xffd2a0;
  sun.color.set(style.key);style.keyPower=3.5+heat*1.3;sun.intensity=style.keyPower;
  updateHUD(p);shadow.position.x=ring.position.x=roach.position.x;shadow.position.z=ring.position.z=roach.position.z;shadow.material.opacity=.12;shadow.scale.setScalar(.038);ring.scale.setScalar(.048);
- ceilingMesh.visible=!wide;bedroom.walls.front.visible=!wide;bedroom.walls.right.visible=!wide;bedroom.partition.visible=!wide;bedroom.cutaway.visible=wide;camera.userData.overview=wide;scene.fog.near=wide?17:6;scene.fog.far=wide?32:18;roach.visible=wide;shadow.visible=wide;ring.visible=wide;viewmodel.visible=!wide;
+ ceilingMesh.visible=!wide;bedroom.walls.front.visible=!wide;bedroom.walls.right.visible=!wide;bedroom.partition.visible=!wide;bedroom.cutaway.visible=wide;camera.userData.overview=wide;scene.fog.near=wide?17:6;scene.fog.far=wide?32:18;roach.visible=wide||!!authoredRoach;if(authoredRoach)authoredRoach.worldModel.visible=true;shadow.visible=wide;ring.visible=wide;viewmodel.visible=!wide;
  flightShot=flightCinema.tick(dt,{enabled:cinematicEnabled,flying,overview:false,mobile:inputMode==='touch',yaw:camYaw,vx:velocityX,vz:velocityZ,vy:verticalVelocity});
  // Apply visual attitude to the actual roach model in the overview as well.
  body.rotation.z=cinematicEnabled?(flying?flightShot.roll:insect.headRoll):0;if(flying&&cinematicEnabled)body.rotation.x+=flightShot.pitch*.75;
@@ -535,7 +536,9 @@ let prev=performance.now();function frame(now){
  }
  else{
  const cameraBob=cinematicEnabled?(flying?Math.sin(clock*8)*.0028:0):0;
- eye.set(roach.position.x-.010*Math.sin(camYaw),altitude+.013+cameraBob,roach.position.z-.010*Math.cos(camYaw));camera.position.copy(eye);
+ const inspectBody=flying?0:THREE.MathUtils.smoothstep(-camPitch,.12,.65);
+ const eyeForward=.010+.002*inspectBody;
+ eye.set(roach.position.x-eyeForward*Math.sin(camYaw),altitude+.013+cameraBob+.014*inspectBody,roach.position.z-eyeForward*Math.cos(camYaw));camera.position.copy(eye);
  look.set(-Math.sin(camYaw)*Math.cos(camPitch),Math.sin(camPitch),-Math.cos(camYaw)*Math.cos(camPitch));
  const focusPoints=[];for(const m of models){const head=m.voicePosition();focusPoints.push(head,{x:head.x,y:head.y-.47,z:head.z},{x:head.x,y:.18,z:head.z});}
  const focusTarget=chooseFocus(eye,look,focusPoints,altitude);
@@ -550,6 +553,7 @@ let prev=performance.now();function frame(now){
  // Reframe the physical first-person head on narrow screens so it doesn't cover the control area.
  const narrow=THREE.MathUtils.clamp((.90-camera.aspect)/.45,0,1);viewmodel.position.set(0,-.020*narrow+(flying?0:insect.headBob),-.009*narrow);viewmodel.rotation.set(flightShot.bodyPitch*.70+(flying?-insect.launch*.035:insect.headPitch),flying?0:insect.headTurn,flightShot.bodyRoll*.70+(flying?0:insect.headRoll));
  camera.updateMatrixWorld();
+ authoredRoach?.firstPersonLegs.frameHead(flying?.42:camPitch,wide);
  camera.getWorldDirection(audioForward);audioUp.set(0,1,0).applyQuaternion(camera.quaternion);
  audioSystem.spatialFrame(camera.position,audioForward,audioUp,models.map((m,i)=>[world.npcs[i].profile.id,m.voicePosition()]),!paused&&world.status==='playing');
  camera.updateProjectionMatrix();renderView();
