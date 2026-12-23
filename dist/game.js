@@ -13,7 +13,7 @@ import {TAKEOFF_SPEED,TAKEOFF_VERTICAL,steerInput,advanceAirMotion,flightViewPit
 import {moveHorizontal,verticalBounds,ROOM_FLIGHT_TOP,settleSupport,supportSurface} from './collision.js';
 import {renderBedroom} from './bedroom-render.js';
 import {ENDINGS} from './ending-system.js';
-import {HOT_POT,potElapsed,potDirector,potPose,potCameraPose,potCameraTransition,POT_STRUGGLE_END} from './hot-pot.js';
+import {HOT_POT,potElapsed,potDirector,potPose,potCameraPose,potCameraTransition,potSplashLens,POT_DEATH_END,POT_CUT_AT,POT_STRUGGLE_END} from './hot-pot.js';
 import {fireElapsed,endingDirection} from './fire-timeline.js';
 import {createFireVFX} from './fire-vfx.js';
 import {DOORWAY,COOK_STATION,inKitchen} from './bedroom.js';
@@ -338,7 +338,7 @@ function renderView(){
    catch(error){console.warn('Macro DOF fallback',error);macroDOF.dispose();macroDOF=null;renderer.setRenderTarget(null);renderer.render(scene,camera);}
   }
  }else renderer.render(scene,camera);
- if(software||overview||currentDirection().directing)return;
+ if(software||overview||(currentDirection().directing&&!camera.userData.potPOV))return;
  const background=scene.background,autoClear=renderer.autoClear,shadowUpdate=renderer.shadowMap.autoUpdate;
  try{renderer.autoClear=false;renderer.shadowMap.autoUpdate=false;scene.background=null;camera.layers.set(1);renderer.clearDepth();renderer.render(scene,camera);}
  finally{camera.layers.set(0);scene.background=background;renderer.autoClear=autoClear;renderer.shadowMap.autoUpdate=shadowUpdate;}
@@ -402,7 +402,7 @@ function land(n=null){
 }
 function playerState(){return {x:roach.position.x,z:roach.position.z,y:altitude,flying,flightID,flightAge,perchedOn};}
 function toggleView(){if(currentDirection().directing)return;overview=!overview;cinematic.reset();flightCinema.reset();$('view').textContent=overview?'蟑螂視角':'俯視視角';if(!paused)root.focus();}
-function reset(){potEntryCamera=null;$('potCredits').hidden=true;$('endingCollection').hidden=true;body.rotation.set(0,0,0);authoredRoach?.reset();audioSystem.stop();cinematic.reset();flightCinema.reset();groundMotor.reset();groundSense.reset();insectLaunch.reset();headPerformance.reset();roach.position.set(0,.006,.80);flying=gliding=false;altitude=verticalVelocity=velocityX=velocityZ=bank=heading=yaw=camYaw=airHeading=airSpeed=blockedFor=groundFallVelocity=0;pitch=camPitch=groundPitch=.42;flightID=0;flightAge=99;perchedOn=null;perchOffset=null;resetNPC();$('fireCurtain').style.setProperty('--cut-fade','0');$('fireCurtain').style.setProperty('--cut-bars','0');document.body.dataset.fireCinema='false';document.body.style.setProperty('--cinema-ui-opacity','1');updateMode();}
+function reset(){potEntryCamera=null;$('potSplashLens').hidden=true;camera.userData.potPOV=false;$('potCredits').hidden=true;$('endingCollection').hidden=true;body.rotation.set(0,0,0);authoredRoach?.reset();audioSystem.stop();cinematic.reset();flightCinema.reset();groundMotor.reset();groundSense.reset();insectLaunch.reset();headPerformance.reset();roach.position.set(0,.006,.80);flying=gliding=false;altitude=verticalVelocity=velocityX=velocityZ=bank=heading=yaw=camYaw=airHeading=airSpeed=blockedFor=groundFallVelocity=0;pitch=camPitch=groundPitch=.42;flightID=0;flightAge=99;perchedOn=null;perchOffset=null;resetNPC();$('fireCurtain').style.setProperty('--cut-fade','0');$('fireCurtain').style.setProperty('--cut-bars','0');document.body.dataset.fireCinema='false';document.body.style.setProperty('--cinema-ui-opacity','1');updateMode();}
 function setPaused(value){paused=value;if(value){audioSystem.stop();insectLaunch.reset();groundMotor.reset();}document.body.dataset.paused=String(value);$('pauseScreen').hidden=!value||!started||world.status!=='playing';input.clear();if(!paused)root.focus();}
 function begin(){reviewingEnding=false;started=true;$('startScreen').hidden=true;reset();setPaused(false);}
 $('start').addEventListener('click',begin);
@@ -503,7 +503,7 @@ let prev=performance.now();function frame(now){
  for(const {f,s} of flyWings){f.visible=flying||altitude>landingHeight+.035;f.rotation.y=s*.78;f.rotation.z=s*Math.sin(clock*54)*(gliding&&!input.flightHeld?.12:.52);}
  const headPose=headPerformance.tick(active?dt:0,{vx:velocityX,vz:velocityZ,yaw:camYaw,heading,vertical:verticalVelocity,flying,grounded:!flying&&Math.abs(altitude-landingHeight)<.003,phase:insect.phase,launchPrep:prep,enabled:cinematicEnabled});
  const deathAge=potElapsed(world),dying=deathAge>=0&&deathAge<POT_STRUGGLE_END;
- const footContacts=authoredRoach?.tick(active||dying?dt:0,{flying:flying||dying,gliding,flapping:dying||(active&&input.flightHeld),moving,speed:Math.hypot(velocityX,velocityZ),clock,cinematic:cinematicEnabled,launchPrep:prep,sense:insect,viewPitch:camPitch,groundDistance,bodyBob:insect.bodyBob,headPose,supportHeight:landingHeight,grounded:!flying&&Math.abs(altitude-landingHeight)<.003,heading});
+ const footContacts=authoredRoach?.tick(active||(deathAge>=0&&deathAge<POT_DEATH_END)?dt:0,{flying:deathAge>=0?dying:flying,gliding:deathAge>=0?false:gliding,flapping:dying||(active&&input.flightHeld),moving:active&&moving,speed:Math.hypot(velocityX,velocityZ),clock,cinematic:cinematicEnabled,launchPrep:prep,sense:insect,viewPitch:camPitch,groundDistance,bodyBob:insect.bodyBob,headPose,supportHeight:landingHeight,grounded:!flying&&Math.abs(altitude-landingHeight)<.003,heading});
  if(active&&footContacts?.length)audioSystem.crawlStep(footContacts[0]);
  audioSystem.wing({flying:active&&flying,gliding,flapping:active&&input.flightHeld,speed:Math.hypot(velocityX,velocityZ)});
  const p={...playerState(),previous:previousPlayer};if(!paused&&world.status==='playing'){
@@ -520,7 +520,10 @@ let prev=performance.now();function frame(now){
   }
  }
  bedroom.kitchenAction(world);
- const fireShot=fireVFX.tick(world,inputMode==='touch'||software),potAge=potElapsed(world),potActive=potAge>=0,direction=currentDirection(),wide=overview||direction.wide;
+ const fireShot=fireVFX.tick(world,inputMode==='touch'||software),potAge=potElapsed(world),potActive=potAge>=0,direction=currentDirection();
+ const potPOV=potActive&&!!potEntryCamera&&potAge<POT_CUT_AT,wide=overview||direction.wide||(potActive&&!potPOV);
+ const wet=potSplashLens(potAge),wetLens=$('potSplashLens');wetLens.hidden=wet.opacity<=0;wetLens.style.opacity=String(wet.opacity);wetLens.style.transform='translateY('+(wet.slide*100)+'%)';
+ camera.userData.potPOV=potPOV;
  if(potActive){const pose=potPose(potAge,world.endingState.potEntry);roach.position.set(pose.x,pose.y,pose.z);roach.rotation.y=heading+pose.yaw;body.position.y=0;body.rotation.set(pose.pitch,0,pose.roll);$('potCredits').hidden=direction.credits<=0||world.status!=='playing';$('potCredits').style.opacity=String(direction.credits);if(direction.creditCard){putText($('potCreditRole'),direction.creditCard.role);putText($('potCreditName'),direction.creditCard.name);}}
  if(direction.directing&&document.body.dataset.fireCinema!=='true')input.clear();
  document.body.dataset.fireCinema=direction.directing?'true':'false';
@@ -533,19 +536,21 @@ let prev=performance.now();function frame(now){
  style.key=heat>0?new THREE.Color(0xffd2a0).lerp(new THREE.Color(0xff8b43),heat*.75).getHex():0xffd2a0;
  sun.color.set(style.key);style.keyPower=3.5+heat*1.3;sun.intensity=style.keyPower;
  updateHUD(p);shadow.position.x=ring.position.x=roach.position.x;shadow.position.z=ring.position.z=roach.position.z;shadow.material.opacity=.12;shadow.scale.setScalar(.038);ring.scale.setScalar(.048);
- ceilingMesh.visible=!wide;bedroom.walls.front.visible=!wide;bedroom.walls.right.visible=!wide;bedroom.partition.visible=!wide;bedroom.cutaway.visible=wide;camera.userData.overview=wide;camera.userData.hotPotShot=potActive;scene.fog.near=wide?17:6;scene.fog.far=wide?32:18;roach.visible=wide||!!authoredRoach;if(authoredRoach)authoredRoach.worldModel.visible=true;shadow.visible=wide&&!potActive;ring.visible=wide&&!potActive;viewmodel.visible=!wide;
+ ceilingMesh.visible=!wide;bedroom.walls.front.visible=!wide;bedroom.walls.right.visible=!wide;bedroom.partition.visible=!wide;bedroom.cutaway.visible=wide;camera.userData.overview=wide;camera.userData.hotPotShot=potActive&&!potPOV;scene.fog.near=wide?17:6;scene.fog.far=wide?32:18;roach.visible=!potPOV&&(wide||!!authoredRoach);if(authoredRoach)authoredRoach.worldModel.visible=true;shadow.visible=wide&&!potActive;ring.visible=wide&&!potActive;viewmodel.visible=!wide;
  flightShot=flightCinema.tick(dt,{enabled:cinematicEnabled,flying,overview:false,mobile:inputMode==='touch',yaw:camYaw,vx:velocityX,vz:velocityZ,vy:verticalVelocity});
  // Apply visual attitude to the actual roach model in the overview as well.
  if(!potActive){body.rotation.z=cinematicEnabled?(flying?flightShot.roll:insect.headRoll):0;if(flying&&cinematicEnabled)body.rotation.x+=flightShot.pitch*.75;}
- if(wide){
+ if(potPOV){
+  const shot=potCameraTransition(potAge,potEntryCamera,potCameraPose(camera.aspect));
+  camera.fov=shot.fov;camera.position.set(shot.x,shot.y,shot.z);camera.quaternion.copy(potEntryCamera.rotation);
+  camera.userData.macroLens={blur:0,focus:.18};
+ }else if(wide){
   camera.fov=baseFov(camera.aspect,true);camera.userData.macroLens={blur:0,focus:2};
   if(potActive){
-   // Continue the live eye pose into the splash, then smoothly pull back
-   // above the rim. Keep the camera stable for the actual overturn.
-   const shot=potCameraTransition(potAge,potEntryCamera,potCameraPose(camera.aspect,direction.push));
+   // The fixed exterior shot starts behind the fully obscuring splash.
+   const shot=potCameraPose(camera.aspect);
    camera.fov=shot.fov;camera.position.set(shot.x,shot.y,shot.z);
    camera.lookAt(shot.focus.x,shot.focus.y,shot.focus.z);
-   if(potEntryCamera&&shot.turn<1)camera.quaternion.copy(potEntryCamera.rotation.clone().slerp(camera.quaternion,shot.turn));
   }else if(direction.wide){
    // No interpolating a first-person pose through ceilings or furniture.
    // The new shot is revealed only after the blackout.

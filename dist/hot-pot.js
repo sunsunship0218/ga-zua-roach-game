@@ -1,9 +1,9 @@
 // Gameplay trigger and timed authored cinematic; no actual thermal simulation.
 export const HOT_POT=Object.freeze({x:6.70,z:-3.02,base:.947,outer:.174,opening:.142,liquid:1.058,rim:1.105});
-export const POT_DEATH_END=2.65, POT_MUSIC_START=2.78, POT_DURATION=9.55;
-export const POT_REVEAL_END=.88, POT_STRUGGLE_END=1.82;
+export const POT_DEATH_END=2.58, POT_MUSIC_START=3.06, POT_DURATION=9.83;
+export const POT_CUT_AT=.18, POT_STRUGGLE_END=1.65;
 export const POT_CREDITS=Object.freeze([{role:"Directed by",name:"ROBERT B. WEIDE",start:0},{role:"Executive Producer",name:"LARRY DAVID",start:2.45},{role:"Executive Producer",name:"JEFF GARLIN",start:4.25}]);
-export function potCreditCard(elapsed){const t=elapsed-POT_MUSIC_START;return t<0||elapsed>=POT_DURATION?null:[...POT_CREDITS].reverse().find(c=>t>=c.start);}
+export function potCreditCard(elapsed){const t=elapsed-POT_MUSIC_START;return t<0||elapsed>=POT_DURATION?null:[...POT_CREDITS].reverse().find(c=>t+1e-9>=c.start);}
 const clamp=x=>Math.max(0,Math.min(1,x));
 const smooth=(a,b,t)=>{const q=clamp((t-a)/(b-a));return q*q*(3-2*q);};
 export const potElapsed=w=>w.endingState.potAt===null||w.endingState.potAt===undefined?-1:w.time-w.endingState.potAt;
@@ -15,46 +15,52 @@ export function potEntry(previous,current){
  const x=previous.x+(current.x-previous.x)*q,z=previous.z+(current.z-previous.z)*q;
  // A centre inset accounts for the roach's physical body; merely brushing
  // the metal rim, flying above it or touching the adjacent stove is safe.
- return Math.hypot(x-HOT_POT.x,z-HOT_POT.z)<=HOT_POT.opening-.018?{x,z,y:HOT_POT.liquid}:null;
+ if(Math.hypot(x-HOT_POT.x,z-HOT_POT.z)>HOT_POT.opening-.018)return null;
+ const dx=current.x-previous.x,dz=current.z-previous.z,len=Math.hypot(dx,dz);
+ return {x,z,y:HOT_POT.liquid,dx:len>1e-5?dx/len:0,dz:len>1e-5?dz/len:0};
+}
+// A splash briefly covers the lens. The perspective changes at peak
+// occlusion, not during an exposed interpolation through the insect mesh.
+export function potSplashLens(elapsed){
+ const t=Math.max(0,elapsed);
+ return {opacity:elapsed<0?0:smooth(0,.095,t)*(1-smooth(.235,.49,t)),
+  progress:smooth(0,.10,t),slide:1-smooth(0,.10,t)+smooth(.255,.49,t)*.7};
 }
 export function potDirector(elapsed){
  if(elapsed<0)return {directing:false,wide:false,fade:0,bars:0,ui:1,push:0,credits:0,creditCard:null};
- // A tiny splash and struggling shot, then an abrupt black director credit card and original music excerpt.
- return {directing:true,wide:true,fade:elapsed>=POT_MUSIC_START?1:0,bars:smooth(0,.30,elapsed),ui:0,push:smooth(POT_REVEAL_END,POT_DEATH_END,elapsed),credits:elapsed>=POT_MUSIC_START&&elapsed<POT_DURATION?1:0,creditCard:potCreditCard(elapsed)};
+ return {directing:true,wide:elapsed>=POT_CUT_AT,fade:elapsed>=POT_MUSIC_START?1:0,bars:smooth(.12,.42,elapsed),ui:0,push:0,credits:elapsed>=POT_MUSIC_START&&elapsed<POT_DURATION?1:0,creditCard:potCreditCard(elapsed)};
 }
 export function potPose(elapsed,entry){
- const t=Math.max(0,elapsed),settle=smooth(0,.55,t);
- // Contact, a short buoyant rebound, then a desperate flutter and overturn.
- const impact=Math.sin(Math.PI*clamp(t/.34))*.027;
- const struggle=smooth(.10,.30,t)*(1-smooth(1.32,POT_STRUGGLE_END,t));
- const sink=smooth(1.91,POT_DEATH_END,t),jitter=.011*struggle;
- const buoyancy=.021*smooth(0,.34,t);
- return {x:entry.x+(HOT_POT.x-entry.x)*settle+Math.sin(t*24)*jitter,
-  z:entry.z+(HOT_POT.z-entry.z)*settle+Math.sin(t*27)*jitter,
-  y:HOT_POT.liquid+.006+impact+buoyancy+.009*Math.sin(t*28)*struggle-.091*sink,
-  roll:Math.PI*smooth(.65,1.68,t)+Math.sin(t*29)*.18*struggle,
+ const t=Math.max(0,elapsed),settle=smooth(.08,.70,t);
+ const impact=Math.sin(Math.PI*clamp(t/.31))*.027;
+ const struggle=smooth(.11,.29,t)*(1-smooth(1.10,POT_STRUGGLE_END,t));
+ const sink=smooth(1.83,POT_DEATH_END,t),jitter=.013*struggle;
+ const buoyancy=.021*smooth(0,.32,t);
+ // Carry a little of the entering flight's direction into the splash; the
+ // contact point remains continuous and the physical animation never teleports.
+ const drift=.019*Math.sin(Math.PI*clamp(t/.54));
+ let x=entry.x+(HOT_POT.x-entry.x)*settle+(entry.dx||0)*drift+Math.sin(t*24)*jitter;
+ let z=entry.z+(HOT_POT.z-entry.z)*settle+(entry.dz||0)*drift+Math.sin(t*27)*jitter;
+ const radius=Math.hypot(x-HOT_POT.x,z-HOT_POT.z),limit=HOT_POT.opening-.016;
+ if(radius>limit){x=HOT_POT.x+(x-HOT_POT.x)*limit/radius;z=HOT_POT.z+(z-HOT_POT.z)*limit/radius;}
+ return {x,z,y:HOT_POT.liquid+.006+impact+buoyancy+.009*Math.sin(t*28)*struggle-.091*sink,
+  roll:Math.PI*smooth(.65,1.55,t)+Math.sin(t*29)*.18*struggle,
   pitch:.15*Math.sin(t*21)*struggle,yaw:.48*smooth(.16,1.05,t)-.32*smooth(1.05,1.82,t),
   alive:1-sink,splash:1-smooth(0,.55,t)};
 }
 
-// Frame the opening from the side opposite the propped lid (+X), with an
-// elevated macro shot. The insect remains visible during its complete roll.
-export function potCameraPose(aspect,push=0){
- const p=clamp(push),portrait=aspect<1;
- const distance=portrait?1.12:1;
- return {x:HOT_POT.x-(.25-.025*p)*distance,
-  y:HOT_POT.liquid+(.43-.025*p)*distance,z:HOT_POT.z+(.29-.018*p)*distance,
-  focus:{x:HOT_POT.x,y:HOT_POT.liquid+.008,z:HOT_POT.z},fov:portrait?66:43};
+// Locked, low oblique close-up from the side opposite the propped lid.
+// Aim through the opening, not directly down at the insect like an overview.
+export function potCameraPose(aspect){
+ const portrait=aspect<1,distance=portrait?1.14:1;
+ return {x:HOT_POT.x-.36*distance,y:HOT_POT.liquid+.245*distance,z:HOT_POT.z+.19*distance,
+  focus:{x:HOT_POT.x,y:HOT_POT.liquid+.013,z:HOT_POT.z},fov:portrait?67:44};
 }
-
-// Pull up out of the opening before moving sideways, rather than snapping
-// from the player's live eye to the overview or crossing the metal lid.
+// Keep the live camera's orientation until the wet-lens cut. The short
+// downward jolt is measured in centimetres, not a sweeping camera move.
 export function potCameraTransition(elapsed,entryCamera,shot){
- if(!entryCamera)return {...shot,turn:1};
- const t=Math.max(0,elapsed),lift=smooth(0,.36,t),orbit=smooth(.16,POT_REVEAL_END,t);
- const turn=smooth(.035,POT_REVEAL_END,t),mix=(a,b,q)=>a+(b-a)*q;
- const clearance=Math.max(entryCamera.y,HOT_POT.rim+.19);
- return {...shot,x:mix(entryCamera.x,shot.x,orbit),
- y:mix(mix(entryCamera.y,clearance,lift),shot.y,orbit),
- z:mix(entryCamera.z,shot.z,orbit),fov:mix(entryCamera.fov,shot.fov,turn),turn};
+ if(!entryCamera||elapsed>=POT_CUT_AT)return {...shot,turn:1,pov:false};
+ const drop=.022*smooth(0,.095,elapsed);
+ return {x:entryCamera.x,y:Math.max(HOT_POT.liquid+.004,entryCamera.y-drop),
+ z:entryCamera.z,fov:entryCamera.fov,turn:0,pov:true};
 }

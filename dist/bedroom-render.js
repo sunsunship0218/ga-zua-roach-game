@@ -151,7 +151,8 @@ export function renderBedroom({THREE,scene,box,ball,mat,floorMat,wall,dark,strip
  ball(lid,lidMat,0,.096,0,.146,.024,.14);ball(lid,trim,0,.13,0,.027,.021,.027);
  // Lid is propped beside the hot pot, leaving the opening genuinely visible.
  const bubbles=Array.from({length:7},(_,i)=>ball(pan,mat(i%2?0xe9b571:0xc08c46,.36),0,liquidY,0,.017,.008,.017));
- const drops=Array.from({length:9},()=>ball(scene,mat(0xd39142,.42),0,0,0,.008,.01,.008));for(const d of drops)d.userData.hotPotProp=true;
+ const drops=Array.from({length:15},(_,i)=>ball(scene,mat(i%3?0xd39142:0xeec184,.42),0,0,0,.008,.011,.008));for(const d of drops)d.userData.hotPotProp=true;
+ const ripples=Array.from({length:2},()=>{const m=new THREE.Mesh(new THREE.RingGeometry(.88,1,40),new THREE.MeshBasicMaterial({color:0xe8ad67,transparent:true,opacity:0,depthWrite:false,side:THREE.DoubleSide}));m.rotation.x=-Math.PI/2;m.position.y=liquidY+.002;m.visible=false;pan.add(m);return m;});
  const warm=new THREE.MeshBasicMaterial({color:0xe9a55a});const indicator=ball(scene,warm,stoveX,.95,stoveZ,.12,.008,.13);
  const steamMat=new THREE.MeshStandardMaterial({color:0xdce4de,transparent:true,opacity:.17,depthWrite:false,roughness:1});
  const steam=Array.from({length:6},()=>ball(scene,steamMat,stoveX,1.14,stoveZ,.035,.06,.035));for(const o of steam)o.userData.hotPotProp=true;
@@ -170,9 +171,16 @@ export function renderBedroom({THREE,scene,box,ball,mat,floorMat,wall,dark,strip
    const q=(world.time*(potAge>=0?1.7:.85)+i/bubbles.length)%1,a=i*2.399;
    const o=bubbles[i];o.visible=after<0;o.position.set(Math.cos(a)*(.085+(i%3)*.014),liquidY+.004*Math.sin(q*Math.PI),Math.sin(a)*(.085+(i%3)*.014));o.scale.setScalar(.003+.009*Math.sin(q*Math.PI));
   }
+  const hit=world.endingState.potEntry;
   for(let i=0;i<drops.length;i++){
-   const d=drops[i],q=potAge,a=i*2.399;d.visible=q>=0&&q<.44;
-   if(d.visible)d.position.set(stoveX+Math.cos(a)*(.032+q*.25),HOT_POT.liquid+.65*q-1.5*q*q,stoveZ+Math.sin(a)*(.032+q*.25));
+   const d=drops[i],q=potAge-i%3*.018,a=i*2.399,speed=.16+(i%5)*.038,up=.60+(i%4)*.105;
+   d.visible=!!hit&&q>=0&&q<.46;
+   if(d.visible){d.position.set(hit.x+Math.cos(a)*(.014+q*speed),HOT_POT.liquid+.008+up*q-1.95*q*q,hit.z+Math.sin(a)*(.014+q*speed));d.scale.setScalar(.62+(i%4)*.19);}
+  }
+  for(let i=0;i<ripples.length;i++){
+   const r=ripples[i],q=potAge-i*.10;
+   r.visible=!!hit&&q>=0&&q<.62;
+   if(r.visible){const radius=.016+q*.18;r.position.set((hit.x-stoveX)*(1-q/.62),liquidY+.002+i*.0005,(hit.z-stoveZ)*(1-q/.62));r.scale.setScalar(radius);r.material.opacity=.52*(1-q/.62);}
   }
   for(let i=0;i<steam.length;i++){
    const o=steam[i],q=(world.time*.65+i/steam.length)%1;

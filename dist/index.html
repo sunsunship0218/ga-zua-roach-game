@@ -86,6 +86,7 @@ body[data-input="touch"] .help-desktop{display:none}
 }
 /* Film matte is composited outside WebGL and cannot affect flight physics. */
 #fireCurtain{position:absolute;inset:0;z-index:1;pointer-events:none;--cut-fade:0;--cut-bars:0}
+#potSplashLens{position:absolute;inset:0;width:100%;height:100%;z-index:6;pointer-events:none;opacity:0;transform:translateY(100%);will-change:transform,opacity}
 #fireCurtain .fade{position:absolute;inset:0;background:#080706;opacity:var(--cut-fade)}
 #fireCurtain .matte{position:absolute;left:0;right:0;height:clamp(22px,7dvh,72px);background:#080706;transform:scaleY(var(--cut-bars))}
 #fireCurtain .matte.top{top:0;transform-origin:top}
@@ -100,6 +101,13 @@ body[data-fire-cinema="true"] #touchControls{touch-action:none}
 <div id="stage">
 <main id="game" tabindex="0" aria-label="嘎抓！3D 蟑螂遊戲"></main>
 <div id="fireCurtain" aria-hidden="true"><div class="fade"></div><div class="matte top"></div><div class="matte bottom"></div></div>
+<svg id="potSplashLens" aria-hidden="true" viewBox="0 0 100 100" preserveAspectRatio="none" hidden>
+ <defs><linearGradient id="brothFilm" x1="0%" y1="0%" x2="45%" y2="100%"><stop offset="0" stop-color="#e6b36a"/><stop offset=".37" stop-color="#bd743b"/><stop offset="1" stop-color="#6f3519"/></linearGradient></defs>
+ <path fill="url(#brothFilm)" d="M-8,110 L-8,-13 Q10,-7 20,-15 T47,-12 Q61,-5 75,-14 T108,-13 L108,110 Z"/>
+ <path fill="#edb76a" opacity=".45" d="M-8,18 Q19,7 34,17 T68,13 T108,2 L108,12 Q81,25 64,24 T28,29 Q9,23 -8,34Z"/>
+ <path fill="none" stroke="#f7d8a2" stroke-width=".55" opacity=".40" d="M-2,52 Q13,41 30,51 T59,60 T104,48 M-3,79 Q23,68 45,76 T104,68"/>
+ <g fill="#f0b864" stroke="#f9d994" stroke-width=".3" opacity=".60"><ellipse cx="12" cy="19" rx="2.8" ry="4.1"/><ellipse cx="78" cy="13" rx="1.5" ry="2.3"/><ellipse cx="38" cy="64" rx="3.2" ry="4.7"/><ellipse cx="88" cy="72" rx="2.4" ry="3.1"/><ellipse cx="62" cy="41" rx="1.1" ry="1.6"/></g>
+ </svg>
 <div id="potCredits" aria-hidden="true" hidden><span id="potCreditRole">Directed by</span><strong id="potCreditName">ROBERT B. WEIDE</strong></div>
 <div class="hud">
  <div class="objective">
