@@ -4,10 +4,10 @@ const clamp=(n,min,max)=>Math.min(max,Math.max(min,n));
 export function groundMove(move,sprint=false){
  return {x:move.x,y:move.y,speed:.68*(sprint?1.6:1),response:15};
 }
-export function skyAltitude(height,velocity,targetVelocity,dt,floor=0,ceiling=ROOM_FLIGHT_TOP){
+export function skyAltitude(height,velocity,targetVelocity,dt,floor=0,ceiling=ROOM_FLIGHT_TOP,responsive=false){
  if(dt<=0)return {height,velocity,landed:false};
  const upper=Math.max(floor,Math.min(ROOM_FLIGHT_TOP,ceiling));
- const nextVelocity=velocity+(targetVelocity-velocity)*(1-Math.exp(-dt*(targetVelocity>velocity?8:5)));
+ const nextVelocity=velocity+(targetVelocity-velocity)*(1-Math.exp(-dt*(targetVelocity>velocity?(responsive?13:8):(responsive?11:5))));
  let nextHeight=height+(velocity+nextVelocity)*.5*dt;
  if(nextHeight>=upper)return {height:upper,velocity:Math.min(0,nextVelocity),landed:false};
  if(nextHeight<=floor&&nextVelocity<=0)return {height:floor,velocity:0,landed:true};

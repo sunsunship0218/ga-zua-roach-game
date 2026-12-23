@@ -99,11 +99,11 @@ export function createGroundSense(){
 }
 
 export function createInsectLaunch(){
- let elapsed=null;
- function request(clearance=1){if(elapsed!==null||clearance<.028)return false;elapsed=0;return true;}
+ let elapsed=null,duration=LAUNCH_PREP;
+ function request(clearance=1,prep=LAUNCH_PREP){if(elapsed!==null||clearance<.028)return false;duration=Math.max(.02,prep);elapsed=0;return true;}
  function tick(dt){if(elapsed===null)return {prep:0,launch:false};
-  elapsed+=Math.max(0,dt);if(elapsed>=LAUNCH_PREP){elapsed=null;return {prep:1,launch:true};}
-  return {prep:elapsed/LAUNCH_PREP,launch:false};
+  elapsed+=Math.max(0,dt);if(elapsed>=duration){elapsed=null;return {prep:1,launch:true};}
+  return {prep:elapsed/duration,launch:false};
  }
  return {request,tick,reset(){elapsed=null;},get preparing(){return elapsed!==null;}};
 }

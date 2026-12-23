@@ -85,7 +85,7 @@ export function createInputRouter({root,canvas,onFlight,onView,onReset,onLook,on
    lookStart={x:lastX,y:lastY};
    // A short camera swipe never triggers takeoff. Holding the right half
    // for a beat applies wing thrust; the same thumb can then steer.
-   holdTimer=setTimeout(()=>{holdTimer=null;if(lookId===e.pointerId&&isActive())setFlap(true,'touch');},170);
+   holdTimer=setTimeout(()=>{holdTimer=null;if(lookId===e.pointerId&&isActive())setFlap(true,'touch');},115);
   }
  });
  canvas.addEventListener('pointermove',e=>{
