@@ -52,6 +52,15 @@ const x1=samples();v.tick(.05,{flying:true,flapping:true,clock:1,speed:.8});asse
 let count=0;v.fpModel.traverse(o=>{if(o.isMesh){assert(o.layers.isEnabled(1));assert(!o.castShadow);count+=o.geometry.index.count/3;}});
 assert.equal(count,11232,'first-person head has baked Catmull-Clark subdivision level two');
 let skinned=0;v.fpModel.traverse(o=>{if(o.isSkinnedMesh){skinned++;assert(o.geometry.attributes.normal);assert(o.geometry.attributes.skinWeight);assert.equal(o.skeleton.bones.length,36);assert(o.material.isMeshPhysicalMaterial);assert.equal(o.material.metalness,0);assert(o.material.roughnessMap);assert(o.material.normalMap);assert(o.material.clearcoatRoughnessMap);assert.equal(o.material.roughness,1);assert(o.material.normalScale.x>=.75);assert(o.material.clearcoat<=.12);}});assert.equal(skinned,2);
-v.reset();assert.equal(v.state.wingExtension,0);assert(rest.morphTargetInfluences.every(i=>i===0));
+v.reset();assert.equal(v.state.wingExtension,0);
+const left=v.fpModel.getObjectByName('antenna_02L'),right=v.fpModel.getObjectByName('antenna_02R');
+v.tick(.016,{flying:false,clock:1,sense:{left:0,right:0}});
+const l0=left.quaternion.clone(),r0=right.quaternion.clone();
+v.tick(.016,{flying:false,clock:1,sense:{left:1,right:0}});
+assert(left.quaternion.angleTo(l0)>.15,'actual left flagellum bone flexes on contact');
+assert(right.quaternion.angleTo(r0)<1e-6,'opposite feeler retains independent pose');
+v.reset();v.tick(.04,{flying:false,launchPrep:.6,clock:1});
+assert(v.state.wingExtension>.1&&v.state.wingExtension<1,'authored wings begin opening before liftoff');
+v.reset();assert(rest.morphTargetInfluences.every(i=>i===0));
 assert(Math.abs(samples()-closed)<.001,'reset returns actual wings to closed geometry');
 console.log('authored CC0 roach: walk, extend, flap, glide, land/reset, head mesh verified');

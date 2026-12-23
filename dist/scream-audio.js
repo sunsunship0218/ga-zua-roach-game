@@ -1,3 +1,4 @@
+import {crawlSurface,crawlSoundProfile} from './insect-motion.js';
 import {createSpatialMixer} from './spatial-audio.js';
 import {WING_PATHS,createWingMixer} from './wing-audio.js';
 import {NPC_VOICE_CLIPS} from './npc-voices.js';
@@ -8,6 +9,7 @@ export function createScreamAudio(button){
  const voices=new Map();
  const buffers=new Map(),decoding=new Map(),active=new Map(),activeSteps=new Set(),lastStep=new Map();
  const wingMixer=createWingMixer();
+ const selfSteps=new Set(),crawlBuffers=[];
  const paths={...WING_PATHS,scream:'./assets/scream.mp3',...Object.fromEntries(Object.keys(NPC_VOICE_CLIPS).map(k=>[k,'./assets/voices-real/'+k+'.mp3'])),...Object.fromEntries([...STEP_CLIPS.run,...STEP_CLIPS.walk].map(k=>[k,'./assets/steps/'+k+'.mp3']))};
  // Fetch small local files early. AudioContext still unlocks only on an actual gesture.
  const bytes=new Map(Object.entries(paths).map(([key,path])=>[key,fetch(path).then(r=>{if(!r.ok)throw Error('sound');return r.arrayBuffer();}).catch(()=>null)]));
@@ -27,7 +29,7 @@ export function createScreamAudio(button){
  function stopSource(source,fade=false){const old=active.get(source);if(old){try{
   if(fade){const t=ctx.currentTime;old.gain.gain.cancelScheduledValues(t);old.gain.gain.setValueAtTime(old.gain.gain.value,t);old.gain.gain.linearRampToValueAtTime(0,t+.06);old.src.stop(t+.065);}else old.src.stop();
  }catch{}active.delete(source);}}
- function stop(){if(ctx)wingMixer.stop(ctx,true);spatial?.mute(true);epoch++;for(const source of [...active.keys()])stopSource(source);for(const step of activeSteps){try{step.src.stop()}catch{}step.emitter.dispose();}activeSteps.clear();lastStep.clear();}
+ function stop(){if(ctx)wingMixer.stop(ctx,true);for(const src of selfSteps){try{src.stop();}catch{}}selfSteps.clear();spatial?.mute(true);epoch++;for(const source of [...active.keys()])stopSource(source);for(const step of activeSteps){try{step.src.stop()}catch{}step.emitter.dispose();}activeSteps.clear();lastStep.clear();}
  document.addEventListener('pointerdown',unlock,{passive:true});document.addEventListener('keydown',unlock);
  button.addEventListener('click',()=>{muted=!muted;button.textContent=muted?'開啟音效':'關閉音效';button.setAttribute('aria-pressed',String(muted));if(muted)stop();});
  function start(event,player,yaw,buffer){
@@ -60,6 +62,44 @@ export function createScreamAudio(button){
    activeSteps.add(step);src.onended=()=>{emitter.dispose();activeSteps.delete(step);};src.start();console.info('FootstepAudio started: NPC '+n.profile.id+' '+key+' '+speed.toFixed(2)+' m/s');
   }catch{}
  }
+ // Very quiet short friction transients generated once, then reused:
+ // unlike human shoes, the player's feet sound like six tiny hard contacts.
+ // Different floor materials change the filter and decay, not a recording
+ // of a human foot sped up. No audio while stationary or airborne.
+ function crawlStep({x,y,z,speed,side}){
+  if(muted||!ctx||!spatial||ctx.state!=='running'||speed<.03||selfSteps.size>=4)return;
+  try{
+   if(!crawlBuffers.length){
+    const length=Math.ceil(ctx.sampleRate*.043);
+    for(let i=0;i<4;i++){
+     const buffer=ctx.createBuffer(1,length,ctx.sampleRate),a=buffer.getChannelData(0);
+     let seed=(0x7819+i*61)>>>0,prev=0;
+     for(let j=0;j<length;j++){
+      seed=(Math.imul(seed,1664525)+1013904223)>>>0;
+      const noise=(seed/4294967296)*2-1;
+      const t=j/ctx.sampleRate,edge=noise-prev*.72;prev=noise;
+      // Three quick overlapping taps, individually attenuated.
+      let envelope=0;
+      for(const [k,delay] of [0,.0045,.009].entries()){
+       const age=t-delay;if(age>=0)envelope+=Math.min(age/.0012,1)*Math.exp(-age/(.0048+k*.001))*(1-k*.21);
+      }
+      a[j]=edge*envelope*.28;
+     }
+     crawlBuffers.push(buffer);
+    }
+   }
+   const surface=crawlSurface(x,y,z),profile=crawlSoundProfile(surface,speed);
+   const source=ctx.createBufferSource(),filter=ctx.createBiquadFilter(),gain=ctx.createGain();
+   source.buffer=crawlBuffers[Math.floor(Math.random()*crawlBuffers.length)];
+   source.playbackRate.value=profile.rate*(.91+Math.random()*.18);
+   filter.type='bandpass';filter.frequency.value=profile.hz*(.91+Math.random()*.18);filter.Q.value=profile.q;gain.gain.value=profile.gain;
+   source.connect(filter);filter.connect(gain);
+   const pan=ctx.createStereoPanner?.();
+   if(pan){pan.pan.value=side*.16;gain.connect(pan);pan.connect(spatial.master);}else gain.connect(spatial.master);
+   selfSteps.add(source);source.onended=()=>{selfSteps.delete(source);try{source.disconnect();filter.disconnect();gain.disconnect();pan?.disconnect();}catch{}};
+   source.start();
+  }catch{}
+ }
  function clatter(e){
   if(muted||!ctx||!spatial||ctx.state!=='running')return;
   try{
@@ -72,7 +112,7 @@ export function createScreamAudio(button){
    }
   }catch{}
  }
- return {stop,footstep,clatter,
+ return {stop,footstep,crawlStep,clatter,
   spatialFrame(position,direction,up,sourcePositions,enabled){
    if(!spatial)return;
    spatial.pose(position,direction,up);spatial.mute(muted||!enabled);
