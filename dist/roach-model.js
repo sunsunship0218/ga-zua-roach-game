@@ -105,11 +105,11 @@ export async function loadRoachVisual(worldParent,headParent,{software=false}={}
   for(const mesh of morph)for(let i=0;i<mesh.morphTargetInfluences.length;i++)mesh.morphTargetInfluences[i]=state.wingExtension;
   updateHead(feelers,input);anatomy.tick(input);
   const contacts=firstPersonLegs.tick(input,dt);
-  macroWings.tick(state.wingExtension>.12&&(input.flying||input.launchPrep>0),input,state.wingExtension);
+  macroWings.tick(input,state.wingExtension,dt);
   return contacts;
  }
  function reset(){
-  Object.assign(state,createRoachAnimationState());firstPersonLegs.reset();
+  Object.assign(state,createRoachAnimationState());firstPersonLegs.reset();macroWings.reset();
   walk.reset().play();spread.reset().play();spread.paused=true;flap.reset().play();
   tick(0,{flying:false,moving:false,clock:0});
  }

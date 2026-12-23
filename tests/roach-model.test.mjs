@@ -4,6 +4,8 @@ import * as THREE from '../dist/vendor/three.module.min.js';
 import {createRoachAnimationState,advanceRoachAnimation,loadRoachVisual} from '../dist/roach-model.js';
 
 globalThis.self=globalThis;
+// Canvas shim for the authored compound-eye texture; these tests inspect geometry, not pixels.
+globalThis.document={createElement:()=>({width:0,height:0,getContext:()=>({fillRect(){},beginPath(){},lineTo(){},closePath(){},fill(){},createRadialGradient(){return {addColorStop(){}}}})})};
 globalThis.ProgressEvent=class {constructor(type,init){this.type=type;Object.assign(this,init)}};
 globalThis.createImageBitmap=async()=>({width:1024,height:1024,close(){}});
 const fetchOriginal=globalThis.fetch;
@@ -49,7 +51,7 @@ assert.equal(v.state.wingExtension,1);assert(rest.morphTargetInfluences.every(i=
 assert(samples()>closed*1.5,'wings physically spread');
 for(let i=0;i<20;i++)v.tick(.016,{flying:true,flapping:true,clock:i*.016,speed:.8});
 const x1=samples();v.tick(.05,{flying:true,flapping:true,clock:1,speed:.8});assert(Math.abs(samples()-x1)>.001,'authored flap moves mesh');
-let count=0;v.fpModel.traverse(o=>{if(o.isMesh){assert(o.layers.isEnabled(1));assert(!o.castShadow);if(!o.userData.fpLeg)count+=o.geometry.index.count/3;}});
+let count=0;v.fpModel.traverse(o=>{if(o.isMesh){assert(o.layers.isEnabled(1));assert(!o.castShadow);if(o.isSkinnedMesh&&!o.userData.fpLeg)count+=o.geometry.index.count/3;}});
 assert.equal(count,11232,'first-person head has baked Catmull-Clark subdivision level two');
 let skinned=0;v.fpModel.traverse(o=>{if(o.isSkinnedMesh&&!o.userData.fpLeg){skinned++;assert(o.geometry.attributes.normal);assert(o.geometry.attributes.skinWeight);assert.equal(o.skeleton.bones.length,36);assert(o.material.isMeshPhysicalMaterial);assert.equal(o.material.metalness,0);assert(o.material.roughnessMap);assert(o.material.normalMap);assert(o.material.clearcoatRoughnessMap);assert.equal(o.material.roughness,1);assert(o.material.normalScale.x>=.75);assert(o.material.clearcoat<=.12);}});assert.equal(skinned,2);
 v.reset();assert.equal(v.state.wingExtension,0);
