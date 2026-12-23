@@ -7,7 +7,7 @@ import {createFlightCinema} from './flight-cinema.js';
 import {createFlightStreaks} from './flight-streaks.js';
 import {createInputRouter} from './input.js';
 import {createFreeLookController} from './free-look.js';
-import {createMobileFlightController,MOBILE_LAUNCH_VERTICAL,mobileLaunchLift} from './mobile-flight-controller.js';
+import {createMobileFlightController,MOBILE_LAUNCH_VERTICAL,mobileLaunchLift,mobileAirCommand} from './mobile-flight-controller.js';
 import {skyAltitude} from './sky-flight.js';
 import {createGroundMotor,createGroundSense,createInsectLaunch} from './insect-motion.js';
 import {createHeadPerformance} from './head-performance.js';
@@ -378,12 +378,16 @@ function currentDirection(){const age=potElapsed(world);return age>=0?potDirecto
 function updateMode(){document.body.dataset.flight=flying?(gliding?'glide':'powered'):'ground';}
 function flap(){
  if(paused||world.status!=='playing'||currentDirection().directing)return;
- if(!flying)insectLaunch.request(verticalBounds(roach.position.x,roach.position.z,altitude).ceiling-altitude,inputMode==='touch'?.042:undefined);
+ if(!flying){
+  // The explicit flap action lifts immediately on touch. Animation follows
+  // the launch rather than holding the input until preparation finishes.
+  if(inputMode==='touch')takeoff();
+  else insectLaunch.request(verticalBounds(roach.position.x,roach.position.z,altitude).ceiling-altitude);
+ }
 }
 function takeoff(){
  if(flying)return;
- // The wind-up is short (<90ms); the actual launch keeps the familiar
- // forward air-control scheme and initial vertical velocity.
+ // Desktop keeps its existing anticipation; mobile launch is immediate.
  if(verticalBounds(roach.position.x,roach.position.z,altitude).ceiling-altitude<.028)return;
  {
   freeLook.reset();mobilePilot.reset();const mobile=inputMode==='touch';flying=true;gliding=false;verticalVelocity=mobile?MOBILE_LAUNCH_VERTICAL:TAKEOFF_VERTICAL;groundPitch=pitch;pitch=Math.min(pitch,.18);
@@ -455,7 +459,7 @@ let prev=performance.now();function frame(now){
  const mobileFlight=inputMode==='touch'&&flying;
  let throttle=rawMove.y;
  if(active&&mobileFlight){
-  const control=mobilePilot.steer({heading:airHeading,pitch,move:rawMove,dt});
+  const control=mobilePilot.steer({heading:airHeading,pitch,move:rawMove,speed:airSpeed,dt});
   airHeading=yaw=control.heading;pitch=control.pitch;throttle=control.throttle;
  }else{
   mobilePilot.reset();
@@ -469,10 +473,13 @@ let prev=performance.now();function frame(now){
  let verticalTarget=0,groundDistance=0;
  if(active&&dt>0){
   if(flying){
-   const air=advanceAirMotion({heading:airHeading,speed:airSpeed,desiredYaw:yaw,throttle,pitch,flapping,blocked:blockedFor>.085},dt);
+   const blocked=blockedFor>.085;
+   const command=mobileFlight?mobileAirCommand({move:rawMove,pitch,speed:airSpeed,flapping,blocked}):undefined;
+   const air=advanceAirMotion({heading:airHeading,speed:airSpeed,desiredYaw:yaw,throttle,pitch,flapping,blocked,command,
+    ...(mobileFlight?{acceleration:4.6,deceleration:6.2}:{})},dt);
    airHeading=air.heading;airSpeed=air.speed;
    const travel=mobileFlight?mobilePilot.velocity({x:air.x,z:air.z,age:flightAge,blocked:blockedFor>.085}):air;
-   velocityX=travel.x;velocityZ=travel.z;verticalTarget=mobileFlight?mobileLaunchLift(air.vertical,flightAge,flapping,blockedFor>.085):air.vertical;
+   velocityX=travel.x;velocityZ=travel.z;verticalTarget=mobileFlight?mobileLaunchLift(air.vertical,flightAge,flapping,blockedFor>.085,rawMove.y):air.vertical;
   }else{
    const vel=groundMotor.tick(dt,{vx:velocityX,vz:velocityZ,move:rawMove,yaw:overview?0:camYaw,sprint:input.sprint(),preparing:insectLaunch.preparing});velocityX=vel.x;velocityZ=vel.z;
   }

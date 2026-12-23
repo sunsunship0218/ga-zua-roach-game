@@ -38,10 +38,10 @@ export function airCommand({speed,throttle=0,pitch=0,flapping,blocked=false}){
  if(blocked)targetVertical=Math.min(targetVertical,-.46);
  return {targetSpeed,targetVertical,nose,glideAcceleration};
 }
-export function advanceAirMotion({heading,speed,desiredYaw,throttle,pitch,flapping,blocked},dt){
+export function advanceAirMotion({heading,speed,desiredYaw,throttle,pitch,flapping,blocked,command:overrideCommand,acceleration=3.9,deceleration=2.8},dt){
  const nextHeading=steerHeading(heading,desiredYaw,dt,speed);
- const command=airCommand({speed,throttle,pitch,flapping,blocked});
- const nextSpeed=flapping?Math.max(0,approach(speed,command.targetSpeed,command.targetSpeed>speed?3.9:2.8,dt)):clamp(speed+command.glideAcceleration*dt,0,2.55);
+ const command=overrideCommand||airCommand({speed,throttle,pitch,flapping,blocked});
+ const nextSpeed=flapping?Math.max(0,approach(speed,command.targetSpeed,command.targetSpeed>speed?acceleration:deceleration,dt)):clamp(speed+command.glideAcceleration*dt,0,2.55);
  // A turn changes the forward velocity vector; the insect never strafes.
  return {heading:nextHeading,speed:nextSpeed,x:-Math.sin(nextHeading)*nextSpeed,z:-Math.cos(nextHeading)*nextSpeed,vertical:command.targetVertical,nose:command.nose};
 }

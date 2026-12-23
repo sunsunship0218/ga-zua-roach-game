@@ -16,7 +16,7 @@ export function createFlightCinema(){
   // Camera banks into a turn and into lateral flight even while hovering.
   // Use actual mouse/touch yaw velocity, not a discrete "glide" state.
   const rollMax=.36*scale;
-  const turnGain=.108*(.50+.50*clamp(horizontal/.8,0,1));
+  const turnGain=.108*(s.mobile?(.18+.82*clamp(horizontal/1.25,0,1)):(.50+.50*clamp(horizontal/.8,0,1)));
   const rollTarget=flying?clamp(rate*turnGain-lateral*.24*(1-.82*clamp(Math.abs(rate)/2,0,1)),-rollMax,rollMax):0;
   // Aircraft-like nose attitude follows actual climb/dive rate, not input alone.
   const travelAngle=Math.atan2(s.vy,Math.max(.45,horizontal));
