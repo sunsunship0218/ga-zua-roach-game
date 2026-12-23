@@ -1,6 +1,7 @@
 // First-person anatomical detail. All dimensions are in the authored GLB's
 // local units; the existing scaled macro head controls projection and rig.
 import * as THREE from './vendor/three.module.min.js';
+import {mergeGeometries} from './vendor/utils/BufferGeometryUtils.js';
 
 function fp(mesh){
  mesh.layers.set(1);mesh.userData.firstPerson=true;
@@ -15,6 +16,42 @@ function palpSegment(parent,from,to,r0,r1,material){
  const m=fp(new THREE.Mesh(new THREE.CylinderGeometry(r1,r0,v.length(),10,1),material));
  m.position.copy(a).addScaledVector(v,.5);m.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),v.normalize());
  parent.add(m);return m;
+}
+// Merge parts that move together into one indexed mesh. Palp detail costs
+// one draw call per articulated palp rather than one per tiny segment.
+function mergeRigidParts(parent,material){
+ const parts=parent.children.filter(o=>o.isMesh),geometries=[];
+ if(parts.length<2)return;
+ for(const part of parts){part.updateMatrix();geometries.push(part.geometry.clone().applyMatrix4(part.matrix));}
+ const merged=mergeGeometries(geometries,false);
+ for(const g of geometries)g.dispose();
+ if(!merged)return;
+ for(const part of parts){parent.remove(part);part.geometry.dispose();}
+ parent.add(fp(new THREE.Mesh(merged,material)));
+}
+// The original macro GLB is a deliberately cropped *open* head mesh.
+// Continue its posterior rim into the actual artist's body geometry, instead
+// of inventing a triangular cap or leaving the head floating over the floor.
+export function createMacroTorso(world,head){
+ let source=null;
+ world.traverse(o=>{if(!source&&o.isSkinnedMesh&&o.material?.name==='smokey_br')source=o;});
+ if(!source)return {visible(){}};
+ const bodyIndex=source.skeleton.bones.findIndex(b=>b.name==='body');
+ if(bodyIndex<0)return {visible(){}};
+ const src=source.geometry,skin=src.attributes.skinIndex,weights=src.attributes.skinWeight;
+ const bodyWeight=i=>{let w=0;for(let j=0;j<4;j++)if(skin.getComponent(i,j)===bodyIndex)w+=weights.getComponent(i,j);return w;};
+ const indices=[];
+ for(let i=0;i<src.index.count;i+=3){
+  const a=src.index.getX(i),b=src.index.getX(i+1),c=src.index.getX(i+2);
+  if(bodyWeight(a)>.45&&bodyWeight(b)>.45&&bodyWeight(c)>.45)indices.push(a,b,c);
+ }
+ if(!indices.length)return {visible(){}};
+ const geometry=src.clone();geometry.setIndex(indices);geometry.deleteAttribute('skinIndex');geometry.deleteAttribute('skinWeight');geometry.morphAttributes={};
+ // The high-resolution macro head uses the same source mesh coordinates
+ // before the reduced-scale world armature transform. Match its rest space.
+ const torso=fp(new THREE.Mesh(geometry,source.material));torso.name='FP authored connected thorax and abdomen';
+ torso.position.y=.13061696;head.add(torso);
+ return {visible(value){torso.visible=value;},mesh:torso};
 }
 function ommatidiaMap(){
  // Tiny low-contrast hexagonal relief, not large black-white eyes or pupils.
@@ -32,7 +69,7 @@ export function createMacroAnatomy(head,{software=false}={}){
  const group=new THREE.Group();group.name='Macro lateral compound eyes and chewing mouthparts';group.layers.set(1);
  // The mesh primitive is under the original armature offset.
  group.position.y=.13061696;head.add(group);
- const eyes=new THREE.MeshPhysicalMaterial({color:0x211614,roughness:.42,metalness:0,clearcoat:.24,clearcoatRoughness:.36});
+ const eyes=new THREE.MeshPhysicalMaterial({color:0x211614,roughness:.55,metalness:0,clearcoat:.08,clearcoatRoughness:.48});
  if(!software){eyes.bumpMap=ommatidiaMap();eyes.bumpScale=.000032;}
  const cuticle=new THREE.MeshStandardMaterial({color:0x643822,roughness:.47,metalness:0});
  const mandibleMat=new THREE.MeshStandardMaterial({color:0x452718,roughness:.37,metalness:0});
@@ -41,15 +78,15 @@ export function createMacroAnatomy(head,{software=false}={}){
  for(const s of [-1,1]){
   // Compound eyes wrap around the lateral head; mostly recessed in the
   // capsule. No large forward-facing pupils.
-  const eye=ellipsoid(group,eyes,[s*.174,.314,.478],[.065,.084,.103],32);
+  const eye=ellipsoid(group,eyes,[s*.157,.288,.485],[.048,.061,.085],24);
   eye.rotation.z=-s*.24;eye.rotation.y=s*.23;
-  const jaw=new THREE.Group();jaw.position.set(s*.066,.247,.615);jaw.layers.set(1);group.add(jaw);
-  const base=ellipsoid(jaw,mandibleMat,[s*.015,-.003,.019],[.052,.040,.065],20);
+  const jaw=new THREE.Group();jaw.position.set(s*.060,.195,.592);jaw.layers.set(1);group.add(jaw);
+  const base=ellipsoid(jaw,mandibleMat,[s*.015,-.003,.019],[.041,.028,.047],16);
   base.rotation.y=-s*.23;
-  const tip=ellipsoid(jaw,mandibleMat,[-s*.019,-.009,.058],[.036,.025,.043],18);tip.rotation.y=-s*.52;
-  jaws.push({jaw,s});
+  const tip=ellipsoid(jaw,mandibleMat,[-s*.019,-.009,.058],[.027,.018,.032],14);tip.rotation.y=-s*.52;
+  mergeRigidParts(jaw,mandibleMat);jaws.push({jaw,s});
   // Five short maxillary palp segments; three smaller labial segments.
-  for(const [n,x,y,z,length] of [[5,.115,.229,.595,.145],[3,.047,.219,.638,.078]]){
+  for(const [n,x,y,z,length] of [[5,.099,.181,.568,.111],[3,.040,.174,.607,.061]]){
    const pivot=new THREE.Group();pivot.layers.set(1);pivot.position.set(s*x,y,z);group.add(pivot);
    let p=[0,0,0];for(let i=0;i<n;i++){
     const u=(i+1)/n,next=[s*length*(.53*u-.18*u*u),-.026*u,length*u];
@@ -58,11 +95,11 @@ export function createMacroAnatomy(head,{software=false}={}){
     if(i<n-1)ellipsoid(pivot,jointMat,next,[r1,r1*.85,r1],12);
     p=next;
    }
-   palps.push({pivot,s,phase:n===5?0:1.2});
+   mergeRigidParts(pivot,cuticle);palps.push({pivot,s,phase:n===5?0:1.2});
   }
  }
  // Labrum is a modest plate above the paired mandibles, not a long beak.
- ellipsoid(group,cuticle,[0,.282,.627],[.086,.028,.045],24);
+ ellipsoid(group,cuticle,[0,.219,.615],[.066,.023,.033],18);
  function tick({clock=0,flying=false}={}){
   for(const {jaw,s} of jaws)jaw.rotation.y=s*(.045+.035*Math.sin(clock*2.6+s));
   for(const {pivot,s,phase} of palps){

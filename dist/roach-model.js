@@ -1,7 +1,7 @@
 import * as THREE from './vendor/three.module.min.js';
 import {GLTFLoader} from './vendor/loaders/GLTFLoader.js';
 import {createFirstPersonLegs} from './roach-legs.js';
-import {createMacroAnatomy,createMacroWings} from './roach-firstperson.js';
+import {createMacroAnatomy,createMacroWings,createMacroTorso} from './roach-firstperson.js';
 
 // These three baked clips are the artist's original actions, not simulations.
 export const ROACH_ASSETS={world:'./assets/american-roach.glb',head:'./assets/american-head-macro.glb'};
@@ -86,6 +86,7 @@ export async function loadRoachVisual(worldParent,headParent,{software=false}={}
  const fpModel=new THREE.Group();fpModel.name='Smokey Brown First Person';fpModel.layers.set(1);fpModel.add(head.scene);
  head.scene.rotation.y=Math.PI;head.scene.scale.setScalar(.034);head.scene.position.set(0,-.037,-.034);
  headParent.add(fpModel);
+ const torso=createMacroTorso(whole.scene,head.scene);
  const anatomy=createMacroAnatomy(head.scene,{software});
  const macroWings=createMacroWings(whole.scene,head.scene);
  const firstPersonLegs=createFirstPersonLegs(whole.scene,head.scene,named.Walk,worldParent,{software});
@@ -113,5 +114,9 @@ export async function loadRoachVisual(worldParent,headParent,{software=false}={}
   tick(0,{flying:false,moving:false,clock:0});
  }
  reset();
- return {tick,reset,worldModel,fpModel,state,clips:named,firstPersonLegs};
+ function frameHead(pitch,wide){
+  const blend=firstPersonLegs.frameHead(pitch,wide);
+  torso.visible(!wide&&blend<=.85);
+ }
+ return {tick,reset,worldModel,fpModel,state,clips:named,firstPersonLegs,frameHead};
 }

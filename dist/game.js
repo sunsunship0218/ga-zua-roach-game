@@ -2,6 +2,7 @@ import * as THREE from './vendor/three.module.min.js';
 import {createCinematicCamera,baseFov,chooseFocus} from './cinematic-camera.js';
 import {balancedViewPitch,balancedCameraEffects} from './camera-balance.js';
 import {createMacroDOF} from './macro-dof.js';
+import {createMobileRenderBudget} from './mobile-render-budget.js';
 import {createAO,loadHDR,loadSurfaces,qualityProfile} from './render-quality.js';
 import {createFlightCinema} from './flight-cinema.js';
 import {createFlightStreaks} from './flight-streaks.js';
@@ -150,7 +151,7 @@ const hdrReady=software?Promise.resolve(null):loadHDR(scene,renderer).then(env=>
  console.info('HDR PMREM environment ready');
  return env;
 }).catch(e=>{console.warn('HDR environment fallback',e);return null;});
-const surfacesReady=software?Promise.resolve({}):loadSurfaces(renderer).catch(e=>{console.warn('PBR surface fallback',e);return {};});
+const surfacesReady=software?Promise.resolve({}):loadSurfaces(renderer,{touch:initialTouch}).catch(e=>{console.warn('PBR surface fallback',e);return {};});
 console.info('3D renderer:',software?'CPU':'WebGL');
 const sphere=new THREE.SphereGeometry(1,software?9:24,software?6:16), cube=new THREE.BoxGeometry(1,1,1);
 function mesh(parent,geo,m,x,y,z,sx=1,sy=1,sz=1){const o=new THREE.Mesh(geo,m);o.position.set(x,y,z);o.scale.set(sx,sy,sz);o.castShadow=true;o.receiveShadow=true;parent.add(o);return o;}
@@ -325,18 +326,25 @@ loadRoachVisual(body,viewmodel,{software}).then(visual=>{
  console.info('Smokey Brown Cockroach: authored model and all three clips loaded');
 }).catch(error=>console.warn('Authored roach could not load; existing model retained',error));
 
-function renderView(){
+let lastShadowRender=-Infinity;
+function renderView(now){
+ const touch=inputMode==='touch'||initialTouch,q=qualityProfile(touch,mobileRenderBudget.tier);
  const lens=camera.userData.macroLens;
- if(macroDOF&&(ambientOcclusion||lens?.blur>0&&!overview)){
-  const useLens=!overview&&lens?.blur>0;
-  const ao=fireElapsed(world)<0?ambientOcclusion:null;
-  try{macroDOF.draw(scene,camera,lens?.focus||1,useLens?lens.blur:0,useLens?lens.flow||0:0,ao,{
-    touch:inputMode==='touch'||initialTouch,wide:overview
+ const blur=(!overview?(lens?.blur||0):0)*q.lensScale,flow=(!overview?(lens?.flow||0):0)*q.lensScale;
+ // Shadows retain full authored lighting but refresh at 30 Hz on touch.
+ if(!software){
+  renderer.shadowMap.autoUpdate=!touch;
+  if(touch&&now-lastShadowRender>=33){renderer.shadowMap.needsUpdate=true;lastShadowRender=now;}
+ }
+ const ao=fireElapsed(world)<0&&q.ao?ambientOcclusion:null;
+ if(macroDOF&&(ao||blur>0||flow>0)){
+  try{macroDOF.draw(scene,camera,lens?.focus||1,blur,flow,ao,{
+    touch,wide:overview,tier:mobileRenderBudget.tier
   });}
   catch(e){
    console.warn('AO/DOF fallback',e);renderer.setRenderTarget(null);
    if(ambientOcclusion){ambientOcclusion.dispose();ambientOcclusion=null;}
-   try{macroDOF.draw(scene,camera,lens?.focus||1,useLens?lens.blur:0,useLens?lens.flow||0:0);}
+   try{macroDOF.draw(scene,camera,lens?.focus||1,blur,flow);}
    catch(error){console.warn('Macro DOF fallback',error);macroDOF.dispose();macroDOF=null;renderer.setRenderTarget(null);renderer.render(scene,camera);}
   }
  }else renderer.render(scene,camera);
@@ -429,9 +437,10 @@ $('home').addEventListener('click',()=>{started=false;reviewingEnding=false;rese
 $('retry').addEventListener('click',()=>{if(reviewingEnding){reviewingEnding=false;$('roundEnd').hidden=true;$('endingCollection').hidden=false;return;}begin();});
 addEventListener('keydown',e=>{if(e.code==='Escape'&&started&&world.status==='playing'&&!e.repeat)setPaused(!paused);});
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&started&&world.status==='playing')setPaused(true);});
+const mobileRenderBudget=createMobileRenderBudget();
 let viewportWidth=0,viewportHeight=0,renderRatio=0,inputMode='desktop';
 function resize(){
- const w=Math.max(1,root.clientWidth),h=Math.max(1,root.clientHeight),ratio=Math.min(devicePixelRatio,software?1.25:qualityProfile(inputMode==='touch'||initialTouch).pixelRatio);
+ const w=Math.max(1,root.clientWidth),h=Math.max(1,root.clientHeight),ratio=Math.min(devicePixelRatio,software?1.25:qualityProfile(inputMode==='touch'||initialTouch,mobileRenderBudget.tier).pixelRatio);
  if(viewportWidth===w&&viewportHeight===h&&renderRatio===ratio)return;
  viewportWidth=w;viewportHeight=h;renderRatio=ratio;camera.aspect=w/h;camera.updateProjectionMatrix();
  renderer.setPixelRatio(ratio);renderer.setSize(w,h);
@@ -441,14 +450,15 @@ const input=createInputRouter({root,canvas:renderer.domElement,onFlight:flap,onV
  }else{
   const sensitivity=mode==='touch'?.00365:.0042;
   yaw-=dx*sensitivity;pitch=THREE.MathUtils.clamp(pitch-dy*sensitivity,flying?-1.35:-.9,1.43);
- }},onMode:(mode)=>{inputMode=mode;freeLook.reset();mobilePilot.reset();resize();},isActive:()=>!paused&&world.status==='playing'&&!currentDirection().directing,isFlying:()=>flying});
+ }},onMode:(mode)=>{inputMode=mode;mobileRenderBudget.reset();freeLook.reset();mobilePilot.reset();resize();},isActive:()=>!paused&&world.status==='playing'&&!currentDirection().directing,isFlying:()=>flying});
 const audioForward=new THREE.Vector3(),audioUp=new THREE.Vector3();
 const target=new THREE.Vector3(),camTarget=new THREE.Vector3(),look=new THREE.Vector3(),eye=new THREE.Vector3(),offset=new THREE.Vector3(0,2.5,3.5);
 addEventListener('resize',resize);window.visualViewport?.addEventListener('resize',resize);new ResizeObserver(resize).observe(root);resize();
 function label(el,world){const local=world.clone().applyMatrix4(camera.matrixWorldInverse),v=world.clone().project(camera);el.style.display=(local.z>=0||Math.abs(v.x)>1||Math.abs(v.y)>1||v.z>1)?'none':'block';el.style.left=((v.x+1)*viewportWidth*.5)+'px';el.style.top=((1-v.y)*viewportHeight*.5)+'px';}
 let prev=performance.now();function frame(now){
- const dt=paused?0:Math.max(0,Math.min((now-prev)/1000,.15));prev=now;clock+=dt;flightAge+=dt;
+ const frameMs=now-prev,dt=paused?0:Math.max(0,Math.min(frameMs/1000,.15));prev=now;clock+=dt;flightAge+=dt;
  const active=!paused&&world.status==='playing'&&!currentDirection().directing;
+ if(mobileRenderBudget.tick(frameMs,active&&!software&&(inputMode==='touch'||initialTouch)))resize();
  const previousPlayer=playerState();
  const rawMove=active?input.move():{x:0,y:0};
  const flapping=active&&input.flightHeld;
@@ -618,10 +628,10 @@ let prev=performance.now();function frame(now){
  camera.updateMatrixWorld();
  // Keep the macro rig in camera-local space during flight. A blended world
  // body mount can intersect the near plane on steep dives.
- authoredRoach?.firstPersonLegs.frameHead(flying?.42:camPitch,wide);
+ authoredRoach?.frameHead(flying?.42:camPitch,wide);
  camera.getWorldDirection(audioForward);audioUp.set(0,1,0).applyQuaternion(camera.quaternion);
  audioSystem.spatialFrame(camera.position,audioForward,audioUp,models.map((m,i)=>[world.npcs[i].profile.id,m.voicePosition()]),!paused&&world.status==='playing');
- camera.updateProjectionMatrix();renderView();
+ camera.updateProjectionMatrix();renderView(now);
  flightStreaks.draw(direction.directing||wide?0:(camera.userData.macroLens?.flow||0),clock,flightShot.roll,inputMode==='touch');
  if(world.endingState.stage==='pursue'){
  const inside=inKitchen(roach.position);

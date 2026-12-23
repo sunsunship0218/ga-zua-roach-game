@@ -62,7 +62,7 @@ export function createFirstPersonLegs(world,head,walkClip,bodyParent,{software=f
  let defaultHead={position:head.position.clone(),quaternion:head.quaternion.clone(),scale:head.scale.clone()};
  function setView(wide,look=0){
   for(const o of originals)o.mesh.visible=wide&&o.visible;
-  for(const mesh of meshCopy)mesh.visible=!wide&&look>.12;
+  for(const mesh of meshCopy)mesh.visible=!wide&&look>.85;
  }
  function restoreRest(){
   for(const l of legs){l.chain.forEach((bone,i)=>bone.quaternion.copy(l.rest[i]));l.ik.position.copy(l.ikPosition);l.ik.quaternion.copy(l.ikRest);}
@@ -124,7 +124,7 @@ export function createFirstPersonLegs(world,head,walkClip,bodyParent,{software=f
   head.position.copy(defaultHead.position).lerp(p,blend);
   head.quaternion.copy(defaultHead.quaternion).slerp(r,blend);
   head.scale.copy(defaultHead.scale).lerp(s,blend);
-  setView(wide,blend);
+  setView(wide,blend);return blend;
  }
  function reset(){planner.reset();tuck=0;previous=null;lastTargets.clear();restoreRest();head.position.copy(defaultHead.position);head.quaternion.copy(defaultHead.quaternion);head.scale.copy(defaultHead.scale);}
  reset();

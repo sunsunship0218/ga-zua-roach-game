@@ -3,10 +3,14 @@ import {RGBELoader} from './vendor/loaders/RGBELoader.js';
 import {N8AOPostPass} from './vendor/N8AO.js';
 
 export const QUALITY_PROFILES=Object.freeze({
- desktop:Object.freeze({samples:16,denoiseSamples:8,halfRes:true,pixelRatio:1.5,shadowMap:1536}),
- touch:Object.freeze({samples:8,denoiseSamples:4,halfRes:true,pixelRatio:1.15,shadowMap:1024})
+ desktop:Object.freeze({samples:16,denoiseSamples:8,denoiseIterations:2,halfRes:true,pixelRatio:1.5,shadowMap:1536,ao:true,lensScale:1}),
+ touch:Object.freeze({samples:8,denoiseSamples:4,denoiseIterations:1,halfRes:true,pixelRatio:1.15,shadowMap:1024,ao:true,lensScale:.7})
 });
-export function qualityProfile(touch){return touch?QUALITY_PROFILES.touch:QUALITY_PROFILES.desktop;}
+const touchTiers=[QUALITY_PROFILES.touch,
+ Object.freeze({...QUALITY_PROFILES.touch,samples:4,lensScale:.25}),
+ Object.freeze({...QUALITY_PROFILES.touch,ao:false,lensScale:0,pixelRatio:1.05}),
+ Object.freeze({...QUALITY_PROFILES.touch,ao:false,lensScale:0,pixelRatio:.90})];
+export function qualityProfile(touch,tier=0){return touch?touchTiers[Math.max(0,Math.min(3,tier))]:QUALITY_PROFILES.desktop;}
 
 // Original CC0 measured HDR radiance, prefiltered by Three's PMREM engine
 // for roughness-dependent image-based lighting. It is never the background.
@@ -27,9 +31,9 @@ const surfaceData={
  plaster:{meters:2,roughness:1,normal:.38,color:0xe9e7dc},
  tile:{meters:2,roughness:.80,normal:.46,color:0xe4e9e3}
 };
-export async function loadSurfaces(renderer){
+export async function loadSurfaces(renderer,{touch=false}={}){
  const loader=new THREE.TextureLoader();
- const maxAnisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());
+ const maxAnisotropy=Math.min(touch?4:8,renderer.capabilities.getMaxAnisotropy());
  const materials={};
  await Promise.all(Object.entries(surfaceData).map(async([name,s])=>{
   const textures=await Promise.all(['base','normal','rough'].map(async key=>{
@@ -70,10 +74,10 @@ export function createAO(scene,camera){
  c.aoRadius=.25;c.distanceFalloff=1;c.intensity=2.1;c.denoiseRadius=6;
  let active=null;
  const output=new THREE.WebGLRenderTarget(2,2,{type:THREE.HalfFloatType,depthBuffer:false,minFilter:THREE.LinearFilter,magFilter:THREE.LinearFilter});
- function draw(renderer,input,{touch=false,wide=false}={}){
-  const q=qualityProfile(touch);
+ function draw(renderer,input,{touch=false,wide=false,tier=0}={}){
+  const q=qualityProfile(touch,tier);
   if(q!==active){
-   c.aoSamples=q.samples;c.denoiseSamples=q.denoiseSamples;c.denoiseIterations=2;active=q;
+   c.aoSamples=q.samples;c.denoiseSamples=q.denoiseSamples;c.denoiseIterations=q.denoiseIterations;active=q;
   }
   c.aoRadius=wide?.45:.25;
   if(output.width!==input.width||output.height!==input.height){
