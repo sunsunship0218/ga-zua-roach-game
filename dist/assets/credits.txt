@@ -49,3 +49,10 @@ Original Blender 2.63 body, wing, antenna rig and walk/open/flap actions,
 diffuse texture and height map (converted to standard glTF PBR normal map).
 Converted to GLB; particles omitted for real-time use, first-person head extracted
 from the original skin, and playback synchronized with existing flight physics.
+
+v32 material variant: Periplaneta americana-inspired red/chestnut chitin,
+tan pronotum rim with two darker lobes, original authored UVs and normal relief.
+No anatomy, rig, geometry, physics or animation changes. Biological references:
+University of Florida IFAS, American Cockroach: https://ask.ifas.ufl.edu/publication/IN298
+Texas A&M Urban Entomology: https://urbanentomology.tamu.edu/cockroaches/american/
+Material map derived from OndoreLibre's CC0 original.

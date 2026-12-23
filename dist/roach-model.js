@@ -2,7 +2,7 @@ import * as THREE from './vendor/three.module.min.js';
 import {GLTFLoader} from './vendor/loaders/GLTFLoader.js';
 
 // These three baked clips are the artist's original actions, not simulations.
-export const ROACH_ASSETS={world:'./assets/smokey-roach.glb',head:'./assets/smokey-head.glb'};
+export const ROACH_ASSETS={world:'./assets/american-roach.glb',head:'./assets/american-head.glb'};
 
 const approach=(value,target,delta)=>value<target?Math.min(target,value+delta):Math.max(target,value-delta);
 export function createRoachAnimationState(){return {wingExtension:0,flapWeight:0,walkWeight:0,walkSpeed:.9};}
