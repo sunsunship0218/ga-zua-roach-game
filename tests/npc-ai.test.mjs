@@ -18,12 +18,13 @@ assert.equal(w.endingState.accidentAt,null,'no accident without a cook encounter
 p={...p,x:chef.x,z:chef.z+.38,y:1.3,flying:true,flightID:2,flightAge:0};simulate(w,p,.35,()=>p.flightAge+=1/60);
 assert.equal(chef.action,'stumble');assert.equal(w.endingState.stage,'pursue');
 simulate(w,p,1.1,()=>p.flightAge+=1/60);
-assert.equal(w.endingState.stage,'escape');assert.equal(w.status,'playing','accident only opens escape phase');
+assert.equal(w.endingState.stage,'burn');assert.equal(w.status,'playing','accident only opens escape phase');
 assert.ok(chef.bb.accidentDone);assert.ok(w.history.some(e=>e.type==='KitchenAccidentEvent'));
 const cookBefore={x:chef.x,z:chef.z};p={...p,x:6.5,z:0,y:.9,flying:true};simulate(w,p,2);
 assert.ok(Math.hypot(chef.x-cookBefore.x,chef.z-cookBefore.z)>1,'cook visibly runs away after accident');
-p={...p,x:NEST.x,z:NEST.z,y:.4,flying:true};simulate(w,p,.3);assert.equal(w.status,'playing');
-p={...p,y:0,flying:false};simulate(w,p,.1);assert.equal(w.status,'won');assert.equal(w.ending,'fire');
+p={...p,x:6.5,z:0,y:.8,flying:true};simulate(w,p,4);
+assert.equal(w.status,'playing','visible sequence must finish first');
+simulate(w,p,6);assert.equal(w.status,'won');assert.equal(w.ending,'fire');
 w=createRound();p={x:1.00,z:-.65,y:0,flying:false,flightAge:99,flightID:0};simulate(w,p,1);assert.equal(w.status,'lost');assert.ok(w.history.some(e=>e.type==='HitEvent'));
 w=createRound();p={x:DESK.x,z:DESK.z,y:.01,flying:false,flightAge:99,flightID:0};assert.ok(isHidden(p));simulate(w,p,1);assert.equal(w.status,'playing');assert.ok(w.npcs.every(n=>!n.bb.seen));
 w=createRound();p={x:-.15,z:.4,y:.4,flying:true,flightAge:0,flightID:1};w.npcs[1].yaw=Math.PI;simulate(w,p,1/60,()=>p.flightAge+=1/60);assert.ok(w.history.some(e=>e.type==='HeardScreamEvent'));p={x:0,z:1.85,y:0,flying:false,flightAge:99,flightID:1};simulate(w,p,.2);assert.ok(['Investigate','Assist','Panic'].includes(w.npcs[1].state));

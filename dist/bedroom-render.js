@@ -112,9 +112,7 @@ export function renderBedroom({THREE,scene,box,ball,mat,floorMat,wall,dark,strip
  ball(lid,lidMat,0,.096,0,.146,.024,.14);ball(lid,trim,0,.13,0,.027,.021,.027);
  const warm=new THREE.MeshBasicMaterial({color:0xe9a55a});const indicator=ball(scene,warm,stoveX,.95,stoveZ,.12,.008,.13);
  const steamMat=new THREE.MeshStandardMaterial({color:0xdce4de,transparent:true,opacity:.17,depthWrite:false,roughness:1});
- const smokeMat=new THREE.MeshStandardMaterial({color:0x62666b,transparent:true,opacity:.55,depthWrite:false,roughness:1});
  const steam=Array.from({length:6},()=>ball(scene,steamMat,stoveX,1.14,stoveZ,.035,.06,.035));
- const smoke=Array.from({length:9},()=>ball(scene,smokeMat,stoveX,1.14,stoveZ,.10,.13,.10));
  const flashMat=new THREE.MeshBasicMaterial({color:0xffa64a,transparent:true,opacity:.75,depthWrite:false});
  const flash=ball(scene,flashMat,stoveX,1.12,stoveZ,.18,.22,.18);
  function kitchenAction(world){
@@ -128,10 +126,6 @@ export function renderBedroom({THREE,scene,box,ball,mat,floorMat,wall,dark,strip
   for(let i=0;i<steam.length;i++){
    const o=steam[i],q=(world.time*.65+i/steam.length)%1;
    o.visible=after<0;o.position.set(stoveX+Math.sin(i+q*3)*.045,1.09+q*.50,stoveZ+Math.cos(i)*.035);o.scale.setScalar(.032+q*.047);
-  }
-  for(let i=0;i<smoke.length;i++){
-   const o=smoke[i],q=(Math.max(0,after)*.65+i/smoke.length)%1;
-   o.visible=after>=0;o.position.set(stoveX+Math.sin(i*2+q*4)*.14,1.02+q*1.40,stoveZ+Math.cos(i+q)*.12);o.scale.setScalar(.09+q*.14);
   }
   flash.visible=after>=0&&after<.45;flash.scale.setScalar(.13+Math.max(0,after)*.5);flash.material.opacity=Math.max(0,.75-after*1.6);
  }

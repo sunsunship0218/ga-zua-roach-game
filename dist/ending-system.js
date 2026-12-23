@@ -1,5 +1,6 @@
 // Ending progression listens to gameplay events; no real fire simulation.
-import {inKitchen,NEST} from './bedroom.js';
+import {inKitchen} from './bedroom.js';
+import {fireTimeline,fireElapsed} from './fire-timeline.js';
 export const ENDINGS=Object.freeze({fire:{id:'fire',title:'燒毀！',image:'./assets/fire-ending-photo.png'}});
 const CHAIN_WINDOW=8;
 export function createEndingState(){
@@ -7,7 +8,6 @@ export function createEndingState(){
   kitchenEntered:false,kitchenAt:null,accidentAt:null,ending:null};
 }
 export function kitchenPanic(n){return n.state==='Panic'&&inKitchen(n);}
-function arrivedAtNest(e){return !e.flying&&Number.isFinite(e.y)&&e.y<.07&&Math.hypot(e.x-NEST.x,e.z-NEST.z)<NEST.r;}
 export function consumeEndingEvents(world,events,emit){
  const state=world.endingState;if(state.ending||world.status!=='playing')return;
  const actors=world.npcs.filter(n=>n.profile.id==='A'||n.profile.id==='B');
@@ -25,13 +25,14 @@ export function consumeEndingEvents(world,events,emit){
   if(arrivant){state.kitchenEntered=true;state.kitchenAt=world.time;emit('KitchenReadyEvent',{source:arrivant.profile.id});}
  }
  for(const e of events){
-  // Only the cook completing the animated accident unlocks escape.
+  // Only the cook completing the animated accident starts the timed ending sequence.
   if(e.type==='KitchenAccidentEvent'&&state.stage==='pursue'&&state.kitchenEntered&&
      e.source==='C'&&e.time>=state.kitchenAt&&world.npcs.some(n=>n.profile.id==='C'&&n.bb?.accidentDone)){
-    state.stage='escape';state.accidentAt=e.time;emit('EscapeObjectiveEvent',{source:e.source});
-  }else if(e.type==='NestReturnEvent'&&state.stage==='escape'&&e.time>state.accidentAt&&arrivedAtNest(e)){
-    state.ending=ENDINGS.fire;state.stage='complete';world.ending=ENDINGS.fire.id;world.status='won';
-    emit('EndingEvent',{ending:world.ending});emit('WinEvent',{ending:world.ending});
+    state.stage='burn';state.accidentAt=e.time;emit('FireSequenceEvent',{source:e.source});
   }
+ }
+ if(state.stage==='burn'&&fireTimeline(fireElapsed(world)).complete){
+  state.ending=ENDINGS.fire;state.stage='complete';world.ending=ENDINGS.fire.id;world.status='won';
+  emit('HouseBurnedEvent',{});emit('EndingEvent',{ending:world.ending});emit('WinEvent',{ending:world.ending});
  }
 }

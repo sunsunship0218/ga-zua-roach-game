@@ -1,0 +1,4 @@
+Kenney Particle Pack (CC0 1.0): https://kenney.nl/assets/particle-pack
+Mirror used for the original unmodified PNG masks and accompanying license:
+https://github.com/Calinou/kenney-particle-pack
+Runtime tints these masks; no remote asset dependencies.

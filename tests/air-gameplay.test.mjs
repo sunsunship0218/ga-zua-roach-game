@@ -38,24 +38,16 @@ assert.equal(world.status,'playing');
 const target=world.npcs.find(n=>n.profile.id==='C');assert.ok(target);
 flightID++;flightAge=0;flying=true;vy=TAKEOFF_VERTICAL;
 heading=Math.atan2(x-target.x,z-target.z);speed=TAKEOFF_SPEED;blocked=0;
-for(let i=0;i<240&&world.endingState.stage!=='escape';i++){
+for(let i=0;i<240&&world.endingState.stage!=='burn';i++){
  const desiredYaw=Math.atan2(x-target.x,z-target.z);
  const r=advanceAirMotion({heading,speed,desiredYaw,throttle:0,pitch:.02,flapping:true,blocked:false},dt);
  heading=r.heading;const p=moveHorizontal(x,z,y,r.x*dt,r.z*dt);speed=Math.hypot(p.x-x,p.z-z)/dt;x=p.x;z=p.z;
  const bounds=verticalBounds(x,z,y),n=skyAltitude(y,vy,r.vertical,dt,bounds.floor,bounds.ceiling);y=n.height;vy=n.velocity;flightAge+=dt;stepRound();
 }
-assert.equal(world.endingState.stage,'escape','new actual flight approach and cook accident trigger escape');
+assert.equal(world.endingState.stage,'burn','new actual flight approach and cook accident trigger escape');
 assert.equal(world.status,'playing');
-for(let i=0;i<360&&flying;i++){
- const desiredYaw=Math.atan2(x-4.6,z-1.94);
- const r=advanceAirMotion({heading,speed,desiredYaw,throttle:-.5,pitch:-.48,flapping:false,blocked:false},dt);
- heading=r.heading;const p=moveHorizontal(x,z,y,r.x*dt,r.z*dt);speed=Math.hypot(p.x-x,p.z-z)/dt;x=p.x;z=p.z;
- const bounds=verticalBounds(x,z,y),n=skyAltitude(y,vy,Math.min(r.vertical,-.45),dt,bounds.floor,bounds.ceiling);y=n.height;vy=n.velocity;flightAge+=dt;if(n.landed)flying=false;stepRound();
-}
-assert.equal(flying,false);
-if(world.status==='playing'){
- // Return through the same wall opening, then the open entrance to the nest.
- walkTo(6.66,1.94);walkTo(4.7,1.94);walkTo(4.7,1.35);walkTo(0,1.35);walkTo(0,1.85);
-}
+// Remain in the kitchen: the end is automatic after the timed presentation.
+for(let i=0;i<11*60&&world.status==='playing';i++)stepRound();
 assert.equal(world.status,'won');assert.equal(world.ending,'fire');
-console.log('PASS: launch scares both → independently cross doorway → fly close again → land and escape to nest');
+assert.ok(world.npcs.every(n=>n.evacuated),'all actors exited before the ending');
+console.log('PASS: launch scares both → independently cross doorway → startle cook → automatic fire ending without nest');

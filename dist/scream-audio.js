@@ -82,7 +82,7 @@ export function createScreamAudio(button){
   wing(state){wingMixer.update(ctx,buffers,!muted&&ctx?.state==='running',state,spatial?.master);},syncActions(npcs){
   for(const n of npcs){const old=active.get(n.profile.id);if(!old)continue;
    const longPanic=['a_pant','b_pant'].includes(old.clip);
-   if((n.state==='Daily Routine'&&n.action!=='cookAlert')||(longPanic&&n.action==='panicWait'&&old.level!=='pant')||(old.level==='pant'&&n.action==='flee'))stopSource(n.profile.id,true);
+   if(n.evacuated||(n.state==='Daily Routine'&&n.action!=='cookAlert')||(longPanic&&n.action==='panicWait'&&old.level!=='pant')||(old.level==='pant'&&n.action==='flee'))stopSource(n.profile.id,true);
   }
  },play(event,player,yaw){
   if(muted||!ctx||!spatial||ctx.state!=='running')return;

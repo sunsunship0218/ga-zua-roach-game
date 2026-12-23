@@ -1,5 +1,5 @@
 import {nextNpcVoice} from './npc-voices.js';
-import {NEST,CHAIR,DOORWAY,KITCHEN_REFUGE,COOK_STATION,KITCHEN_EXIT,inKitchen} from './bedroom.js';
+import {NEST,CHAIR,DOORWAY,KITCHEN_REFUGE,COOK_STATION,inKitchen} from './bedroom.js';
 import {createEndingState,consumeEndingEvents,kitchenPanic} from './ending-system.js';
 import {underFurniture,npcSpaceFree,segmentFurnitureBlocked} from './collision.js';
 export {NEST};
@@ -15,7 +15,7 @@ export const NPC_PROFILES=[
  {id:'C',name:'廚房',role:'cook',start:COOK_STATION,threshold:72,hearing:3.6,vision:1.52,courage:.45,run:1.60,patrol:[COOK_STATION]}
 ];
 export function createRound(){return {status:'playing',time:0,goalLatched:false,ending:null,endingState:createEndingState(),npcs:NPC_PROFILES.map(profile=>({
- profile,x:profile.start.x,z:profile.start.z,yaw:profile.role==='cook'?Math.PI:0,state:'Daily Routine',action:profile.role==='cook'?'cook':'wait',speed:0,previousSpeed:0,
+ profile,x:profile.start.x,z:profile.start.z,yaw:profile.role==='cook'?Math.PI:0,state:'Daily Routine',action:profile.role==='cook'?'cook':'wait',evacuated:false,speed:0,previousSpeed:0,
  bb:{fear:0,seen:false,lastSeen:null,lastSeenAt:-100,heard:null,heardUntil:0,lastFlight:-1,panicUntil:0,attackAt:0,attackReady:0,attackTarget:null,attackKind:null,kitchenReported:false,accidentStart:null,accidentDone:false,refugeReached:false,refugeIndex:0,helpFrom:null,assistReported:false,patrolIndex:0,waitUntil:3.5,searchArrivedAt:0,nextVoiceAt:0,recentVoices:[],voiceGroup:null,lastVoiceAt:-100,voiceProtectUntil:0},animTime:0
  })),events:[],history:[],seq:0};}
 export function isNest(p){return dist(p,NEST)<NEST.r&&p.y<.07;}
@@ -24,7 +24,7 @@ function segmentBlocked(a,b){
  return segmentFurnitureBlocked({x:a.x,y:a.action==='sit'?1.15:1.5,z:a.z},{x:b.x,y:b.y+.016,z:b.z});
 }
 function canSee(n,p){if(isHidden(p))return false;const d=dist(n,p);if(d<.22)return true;if(d>n.profile.vision+(p.flying?.20:0))return false;const facing=Math.cos(angle(n,p)-n.yaw);return facing>-.15&&!segmentBlocked(n,p);}
-function free(world,n,x,z){return npcSpaceFree(x,z)&&dist({x,z},NEST)>.34&&world.npcs.every(o=>o===n||dist(o,{x,z})>.32);}
+function free(world,n,x,z){return npcSpaceFree(x,z)&&dist({x,z},NEST)>.34&&world.npcs.every(o=>o===n||o.evacuated||dist(o,{x,z})>.32);}
 function navigate(world,n,target,speed,dt,away=false){
  // Route through the doorway rather than steering directly through a wall.
  if(!away&&Math.abs(n.x-target.x)>.18&&((n.x<DOORWAY.x-.12&&target.x>DOORWAY.x+.12)||(n.x>DOORWAY.x+.12&&target.x<DOORWAY.x-.12))){
@@ -46,18 +46,23 @@ function navigate(world,n,target,speed,dt,away=false){
 }
 function emit(world,type,payload){const e={type,id:++world.seq,time:world.time,...payload};world.events.push(e);world.history.unshift(e);world.history=world.history.slice(0,10);return e;}
 function change(n,state,action){n.state=state;n.action=action;}
+// The existing bedroom front door is the staged exit. Actors vanish beyond
+// its threshold; no additional player destination or collision rule is needed.
+function evacuate(world,n,dt){
+ const exit={x:2.50,z:3.12};
+ if(dist(n,exit)<.25){
+  n.evacuated=true;n.speed=0;change(n,'Evacuated','wait');
+  emit(world,'NpcEvacuatedEvent',{source:n.profile.id});return;
+ }
+ change(n,'Panic','flee');navigate(world,n,exit,n.profile.run,dt);
+}
 function panic(world,n,p,dt){const bb=n.bb;
  if(n.state!=='Panic'){bb.panicUntil=world.time+7.5;bb.attackAt=0;bb.attackTarget=null;const flyingPanic=n.profile.id==='B'&&p.flying;const clip=n.profile.id==='A'?'a_entry':flyingPanic?'b_entry_zh':'b_entry';bb.nextVoiceAt=world.time+(flyingPanic?3.0:n.profile.id==='A'?1.45:1.75);bb.voiceProtectUntil=bb.nextVoiceAt;bb.lastVoiceAt=world.time;bb.recentVoices=[flyingPanic?'b_run':clip,...bb.recentVoices].slice(0,2);emit(world,'ScreamEvent',{source:n.profile.id,x:n.x,z:n.z,radius:3.5,intensity:1,clip});if(n.profile.courage<.5)emit(world,'HelpRequestEvent',{source:n.profile.id,x:n.x,z:n.z,radius:3.5});}
  change(n,'Panic','flee');
  // The fear chain routes panicking humans to the adjoining room.
  if(world.goalLatched&&n.profile.id!=='C'){
   bb.panicUntil=Math.max(bb.panicUntil,world.time+1.0);
-  if(world.endingState.stage==='escape'){
-   const exit=n.profile.id==='A'?{x:1.55,z:2.62}:{x:2.72,z:1.60};
-   if(dist(n,exit)>.25)navigate(world,n,exit,n.profile.run,dt);
-   else {n.action='panicWait';turn(n,angle(n,p),dt);}
-   return;
-  }
+  if(world.endingState.stage==='burn'){evacuate(world,n,dt);return;}
   const refuge={x:KITCHEN_REFUGE.x,z:KITCHEN_REFUGE.z+(n.profile.id==='A'?.25:-.25)};
   if(dist(n,refuge)<.30)bb.refugeReached=true;
   if(!bb.refugeReached)navigate(world,n,refuge,n.profile.run,dt);
@@ -122,13 +127,7 @@ function cookEncounter(world,n,p){
 }
 function cookAction(world,n,p,dt){
  const bb=n.bb;
- if(bb.accidentDone){
-  change(n,'Panic','flee');
-  if(dist(n,KITCHEN_EXIT)<.35)bb.refugeReached=true;
-  const target=bb.refugeReached?{x:2.7,z:2.4}:KITCHEN_EXIT;
-  if(dist(n,target)>.25)navigate(world,n,target,n.profile.run,dt);else {n.action='panicWait';turn(n,angle(n,p),dt);}
-  return;
- }
+ if(bb.accidentDone){evacuate(world,n,dt);return;}
  if(bb.accidentStart!==null){
   change(n,'Panic','stumble');
   turn(n,Math.PI,dt);
@@ -166,6 +165,7 @@ export const PRIORITY_SELECTOR=[
 export function updateRound(world,p,dt){
  world.events=[];if(world.status!=='playing')return;world.time+=dt;
  for(const n of world.npcs){
+  if(n.evacuated){n.speed=0;continue;}
   const bb=n.bb,d=dist(n,p);n.previousSpeed=n.speed;n.speed=0;bb.seen=canSee(n,p);
   if(bb.seen){bb.lastSeen=copy(p);bb.lastSeenAt=world.time;
    const proximity=clamp(1.3-d,.15,1.1),rate=p.flying?(n.profile.courage<.5?60:38)*proximity:(n.profile.courage<.5?20:7)*proximity;
@@ -175,12 +175,12 @@ export function updateRound(world,p,dt){
   }else bb.fear-=dt*(n.state==='Panic'?5:12);
   bb.fear=clamp(bb.fear,0,100);
  }
- for(const n of world.npcs){const selected=PRIORITY_SELECTOR.find(node=>node.condition(world,n,p));selected.tick(world,n,p,dt);}
+ for(const n of world.npcs){if(n.evacuated)continue;const selected=PRIORITY_SELECTOR.find(node=>node.condition(world,n,p));selected.tick(world,n,p,dt);}
  // A sustained reaction may emit additional voice lines. These do not feed fear back into the BT.
- for(const n of world.npcs){const voice=nextNpcVoice(n,p,world.time);if(voice)emit(world,'VoiceEvent',{source:n.profile.id,x:n.x,z:n.z,...voice});}
+ for(const n of world.npcs){if(n.evacuated)continue;const voice=nextNpcVoice(n,p,world.time);if(voice)emit(world,'VoiceEvent',{source:n.profile.id,x:n.x,z:n.z,...voice});}
  // Deliver each scream event independently of sound playback. One event per panic entry.
  for(const e of [...world.events])if(e.type==='ScreamEvent'){
-  for(const n of world.npcs)if(n.profile.id!==e.source&&dist(n,e)<=Math.min(n.profile.hearing,e.radius)){
+  for(const n of world.npcs)if(!n.evacuated&&n.profile.id!==e.source&&dist(n,e)<=Math.min(n.profile.hearing,e.radius)){
    const bb=n.bb;bb.heard={x:e.x,z:e.z};bb.heardUntil=world.time+4.2;
    bb.fear=clamp(bb.fear+(n.profile.courage<.5?46:38),0,100);
    emit(world,'HeardScreamEvent',{source:e.source,target:n.profile.id,x:e.x,z:e.z,parent:e.id});
@@ -188,17 +188,13 @@ export function updateRound(world,p,dt){
  }
  // Help is a semantic event, not an audio trigger. Brave NPC may assist.
  for(const e of [...world.events])if(e.type==='HelpRequestEvent'){
-  for(const n of world.npcs)if(n.profile.id!==e.source&&dist(n,e)<=Math.min(n.profile.hearing,e.radius)){
+  for(const n of world.npcs)if(!n.evacuated&&n.profile.id!==e.source&&dist(n,e)<=Math.min(n.profile.hearing,e.radius)){
    n.bb.helpFrom=e.source;n.bb.heardUntil=Math.max(n.bb.heardUntil,world.time+5.5);n.bb.assistReported=false;
   }
  }
  for(const n of world.npcs){
   if(kitchenPanic(n)&&!n.bb.kitchenReported){n.bb.kitchenReported=true;emit(world,'KitchenPanicEvent',{source:n.profile.id,x:n.x,z:n.z});}
   else if(!kitchenPanic(n))n.bb.kitchenReported=false;
- }
- const ending=world.endingState;
- if(ending.stage==='escape'&&!p.flying&&isNest(p)){
-   emit(world,'NestReturnEvent',{x:p.x,y:p.y,z:p.z,flying:false});
  }
  consumeEndingEvents(world,[...world.events],(type,payload)=>emit(world,type,payload));
 }
