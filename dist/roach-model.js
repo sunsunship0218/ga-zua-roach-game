@@ -1,6 +1,7 @@
 import * as THREE from './vendor/three.module.min.js';
 import {GLTFLoader} from './vendor/loaders/GLTFLoader.js';
 import {createFirstPersonLegs} from './roach-legs.js';
+import {createMacroAnatomy,createMacroWings} from './roach-firstperson.js';
 
 // These three baked clips are the artist's original actions, not simulations.
 export const ROACH_ASSETS={world:'./assets/american-roach.glb',head:'./assets/american-head-macro.glb'};
@@ -83,8 +84,10 @@ export async function loadRoachVisual(worldParent,headParent,{software=false}={}
  whole.scene.rotation.y=Math.PI;whole.scene.scale.setScalar(.66);whole.scene.position.set(0,-.176,-.20);
  worldParent.add(worldModel);
  const fpModel=new THREE.Group();fpModel.name='Smokey Brown First Person';fpModel.layers.set(1);fpModel.add(head.scene);
- head.scene.rotation.y=Math.PI;head.scene.scale.setScalar(.034);head.scene.position.set(0,-.031,-.021);
+ head.scene.rotation.y=Math.PI;head.scene.scale.setScalar(.034);head.scene.position.set(0,-.037,-.034);
  headParent.add(fpModel);
+ const anatomy=createMacroAnatomy(head.scene,{software});
+ const macroWings=createMacroWings(whole.scene,head.scene);
  const firstPersonLegs=createFirstPersonLegs(whole.scene,head.scene,named.Walk,worldParent,{software});
  const mixer=new THREE.AnimationMixer(whole.scene);
  const walk=mixer.clipAction(named.Walk).setLoop(THREE.LoopRepeat,Infinity).play();
@@ -99,8 +102,10 @@ export async function loadRoachVisual(worldParent,headParent,{software=false}={}
   flap.setEffectiveWeight(state.flapWeight).setEffectiveTimeScale(input.flapping?4.6:2.8);
   mixer.update(Math.max(0,dt));
   for(const mesh of morph)for(let i=0;i<mesh.morphTargetInfluences.length;i++)mesh.morphTargetInfluences[i]=state.wingExtension;
-  updateHead(feelers,input);
-  return firstPersonLegs.tick(input,dt);
+  updateHead(feelers,input);anatomy.tick(input);
+  const contacts=firstPersonLegs.tick(input,dt);
+  macroWings.tick(state.wingExtension>.12&&(input.flying||input.launchPrep>0));
+  return contacts;
  }
  function reset(){
   Object.assign(state,createRoachAnimationState());firstPersonLegs.reset();

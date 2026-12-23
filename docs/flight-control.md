@@ -17,3 +17,6 @@ Touch flap applies lift immediately (the broader camera area still uses its shor
 Neutral input slows powered forward travel rather than accelerating to cruise. Up adds thrust and climb; down brakes and descends, including while flap is held. Release conserves forward motion with drag and descent; there is no sustained hover or reverse flight. The shared air integrator receives mobile commands and speed-response rates, leaving desktop defaults unchanged.
 
 Sources: Sky official flying controls, Infinite Flight control settings, and Unreal Engine Character Movement Component air-control boost. These are inspirations, not copied implementations.
+
+## First-person anatomy
+The macro head retains the authored subdivided mesh, antenna rig and PBR textures. `roach-firstperson.js` adds small lateral compound eyes, a labrum, paired mandibles and segmented palps. The mouthparts use subdued secondary motion; the wing membrane is sampled from the same authored mesh and WingOpen/WingFlap deformation. Camera position is slightly more dorsal/rearward; looking down lines up the macro model with the physical body in both ground and flight states. No changes to flight input, speed or collision. Anatomical reference: https://insects.ucr.edu/we-ch-4 and https://zenodo.org/records/7519633.

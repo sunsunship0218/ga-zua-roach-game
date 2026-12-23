@@ -599,9 +599,9 @@ let prev=performance.now();function frame(now){
  }
  else{
  const cameraBob=cinematicEnabled?(flying?Math.sin(clock*8)*.0028:0):0;
- const inspectBody=flying?0:THREE.MathUtils.smoothstep(-camPitch,.12,.65);
- const eyeForward=.010+.002*inspectBody;
- eye.set(roach.position.x-eyeForward*Math.sin(camYaw),altitude+.013+cameraBob+.014*inspectBody,roach.position.z-eyeForward*Math.cos(camYaw));camera.position.copy(eye);
+ const inspectBody=THREE.MathUtils.smoothstep(-camPitch,.12,.65);
+ const eyeForward=.003+.002*inspectBody;
+ eye.set(roach.position.x-eyeForward*Math.sin(camYaw),altitude+.015+cameraBob+.012*inspectBody,roach.position.z-eyeForward*Math.cos(camYaw));camera.position.copy(eye);
  look.set(-Math.sin(eyeYaw)*Math.cos(eyePitch),Math.sin(eyePitch),-Math.cos(eyeYaw)*Math.cos(eyePitch));
  const focusPoints=[];for(const m of models){const head=m.voicePosition();focusPoints.push(head,{x:head.x,y:head.y-.47,z:head.z},{x:head.x,y:.18,z:head.z});}
  const focusTarget=chooseFocus(eye,look,focusPoints,altitude);
@@ -614,9 +614,9 @@ let prev=performance.now();function frame(now){
  camera.rotateX(effect.pitch);camera.rotateZ(effect.roll);
  }
  // Reframe the physical first-person head on narrow screens so it doesn't cover the control area.
- const narrow=THREE.MathUtils.clamp((.90-camera.aspect)/.45,0,1);viewmodel.position.set(headPose.x,-.020*narrow+headPose.y+(flying?0:insect.headBob*.35),-.009*narrow+headPose.z);viewmodel.rotation.set(flightShot.bodyPitch*.70+(flying?-insect.launch*.035:insect.headPitch*.25)+headPose.pitch,headPose.yaw,flightShot.bodyRoll*.70+(flying?0:insect.headRoll*.35)+headPose.roll);
+ const narrow=THREE.MathUtils.clamp((.90-camera.aspect)/.45,0,1);viewmodel.position.set(headPose.x,-.010*narrow+headPose.y+(flying?0:insect.headBob*.35),-.004*narrow+headPose.z);viewmodel.rotation.set(flightShot.bodyPitch*.70+(flying?-insect.launch*.035:insect.headPitch*.25)+headPose.pitch,headPose.yaw,flightShot.bodyRoll*.70+(flying?0:insect.headRoll*.35)+headPose.roll);
  camera.updateMatrixWorld();
- authoredRoach?.firstPersonLegs.frameHead(flying?.42:camPitch,wide);
+ authoredRoach?.firstPersonLegs.frameHead(camPitch,wide);
  camera.getWorldDirection(audioForward);audioUp.set(0,1,0).applyQuaternion(camera.quaternion);
  audioSystem.spatialFrame(camera.position,audioForward,audioUp,models.map((m,i)=>[world.npcs[i].profile.id,m.voicePosition()]),!paused&&world.status==='playing');
  camera.updateProjectionMatrix();renderView();
