@@ -135,7 +135,7 @@ export function renderBedroom({THREE,scene,box,ball,mat,floorMat,wall,dark,strip
  // A visible cooking station and stylized accident animation. The prop
  // animation is scripted and the smoke is a purely fictional particle effect.
  const stoveX=HOT_POT.x,stoveZ=HOT_POT.z;
- const pan=new THREE.Group();scene.add(pan);
+ const pan=new THREE.Group();pan.userData.hotPotProp=true;scene.add(pan);
  const panMat=mat(0x53565a,.34,.82),lidMat=mat(0xadb0ae,.31,.75);
  // Hollow pot, an open rim and a visible soup surface at the exact trigger plane.
  const r=HOT_POT.outer,h=HOT_POT.rim-HOT_POT.base,liquidY=HOT_POT.liquid-HOT_POT.base;
@@ -151,10 +151,10 @@ export function renderBedroom({THREE,scene,box,ball,mat,floorMat,wall,dark,strip
  ball(lid,lidMat,0,.096,0,.146,.024,.14);ball(lid,trim,0,.13,0,.027,.021,.027);
  // Lid is propped beside the hot pot, leaving the opening genuinely visible.
  const bubbles=Array.from({length:7},(_,i)=>ball(pan,mat(i%2?0xe9b571:0xc08c46,.36),0,liquidY,0,.017,.008,.017));
- const drops=Array.from({length:9},()=>ball(scene,mat(0xd39142,.42),0,0,0,.012,.014,.012));
+ const drops=Array.from({length:9},()=>ball(scene,mat(0xd39142,.42),0,0,0,.008,.01,.008));for(const d of drops)d.userData.hotPotProp=true;
  const warm=new THREE.MeshBasicMaterial({color:0xe9a55a});const indicator=ball(scene,warm,stoveX,.95,stoveZ,.12,.008,.13);
  const steamMat=new THREE.MeshStandardMaterial({color:0xdce4de,transparent:true,opacity:.17,depthWrite:false,roughness:1});
- const steam=Array.from({length:6},()=>ball(scene,steamMat,stoveX,1.14,stoveZ,.035,.06,.035));
+ const steam=Array.from({length:6},()=>ball(scene,steamMat,stoveX,1.14,stoveZ,.035,.06,.035));for(const o of steam)o.userData.hotPotProp=true;
  const flashMat=new THREE.MeshBasicMaterial({color:0xffa64a,transparent:true,opacity:.75,depthWrite:false});
  const flash=ball(scene,flashMat,stoveX,1.12,stoveZ,.18,.22,.18);
  function kitchenAction(world){
@@ -168,7 +168,7 @@ export function renderBedroom({THREE,scene,box,ball,mat,floorMat,wall,dark,strip
   const potAge=potElapsed(world);
   for(let i=0;i<bubbles.length;i++){
    const q=(world.time*(potAge>=0?1.7:.85)+i/bubbles.length)%1,a=i*2.399;
-   const o=bubbles[i];o.visible=after<0;o.position.set(Math.cos(a)*(.04+(i%3)*.028),liquidY+.008*Math.sin(q*Math.PI),Math.sin(a)*(.04+(i%3)*.028));o.scale.setScalar(.008+.022*Math.sin(q*Math.PI));
+   const o=bubbles[i];o.visible=after<0;o.position.set(Math.cos(a)*(.085+(i%3)*.014),liquidY+.004*Math.sin(q*Math.PI),Math.sin(a)*(.085+(i%3)*.014));o.scale.setScalar(.003+.009*Math.sin(q*Math.PI));
   }
   for(let i=0;i<drops.length;i++){
    const d=drops[i],q=potAge,a=i*2.399;d.visible=q>=0&&q<.44;
@@ -176,7 +176,7 @@ export function renderBedroom({THREE,scene,box,ball,mat,floorMat,wall,dark,strip
   }
   for(let i=0;i<steam.length;i++){
    const o=steam[i],q=(world.time*.65+i/steam.length)%1;
-   o.visible=after<0;o.position.set(stoveX+Math.sin(i+q*3)*.045,1.09+q*.50,stoveZ+Math.cos(i)*.035);o.scale.setScalar(.032+q*.047);
+   o.visible=after<0;o.position.set(stoveX+Math.sin(i+q*3)*.045+(potAge>=0?.065:0),1.09+q*.50,stoveZ+Math.cos(i)*.035-(potAge>=0?.085:0));o.scale.setScalar(potAge>=0?.020+q*.025:.032+q*.047);
   }
   flash.visible=after>=0&&after<.45;flash.scale.setScalar(.13+Math.max(0,after)*.5);flash.material.opacity=Math.max(0,.75-after*1.6);
  }

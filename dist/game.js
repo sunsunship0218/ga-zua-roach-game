@@ -13,7 +13,7 @@ import {TAKEOFF_SPEED,TAKEOFF_VERTICAL,steerInput,advanceAirMotion,flightViewPit
 import {moveHorizontal,verticalBounds,ROOM_FLIGHT_TOP,settleSupport,supportSurface} from './collision.js';
 import {renderBedroom} from './bedroom-render.js';
 import {ENDINGS} from './ending-system.js';
-import {HOT_POT,potElapsed,potDirector,potPose} from './hot-pot.js';
+import {HOT_POT,potElapsed,potDirector,potPose,potCameraPose} from './hot-pot.js';
 import {fireElapsed,endingDirection} from './fire-timeline.js';
 import {createFireVFX} from './fire-vfx.js';
 import {DOORWAY,COOK_STATION,inKitchen} from './bedroom.js';
@@ -60,6 +60,7 @@ function softwareRenderer(){
    if(o.userData.npcShadow&&camera.position.y>.08){const center=o.getWorldPosition(new THREE.Vector3()),scale=o.getWorldScale(new THREE.Vector3()),sx=center.x-keyDir.x*center.y/keyDir.y,sz=center.z-keyDir.z*center.y/keyDir.y;
    const points=Array.from({length:8},(_,i)=>{const a=i*Math.PI/4;return new THREE.Vector3(sx+Math.cos(a)*Math.max(scale.x,scale.z),.0007,sz+Math.sin(a)*Math.max(scale.x,scale.z,scale.y*.7));});
    const clipped=clipNear(points.map(p=>p.applyMatrix4(camera.matrixWorldInverse)),camera.near);if(clipped.length>=3)shadows.push(clipped.map(p=>projectView(p,camera)));}
+   let hotPotForeground=false;if(camera.userData.hotPotShot)for(let a=o;a;a=a.parent)if(a.userData.hotPotProp){hotPotForeground=true;break;}
    const len=index?index.count:pos.count,pr=[],wr=[];
    for(let i=0;i<pos.count;i++){
     if(o.isSkinnedMesh){o.getVertexPosition(i,skinVertex);pr.push(skinVertex.clone().applyMatrix4(view));wr.push(skinVertex.clone().applyMatrix4(world));}
@@ -74,7 +75,7 @@ function softwareRenderer(){
     const key=.28*style.keyPower*Math.max(0,n.dot(keyDir)),fill=.22*style.fillPower*Math.max(0,n.dot(secondary));lit.r+=keyColor.r*key+fillColor.r*fill;lit.g+=keyColor.g*key+fillColor.g*fill;lit.b+=keyColor.b*key+fillColor.b*fill;
     rgb.copy(mt.color);if(mt.map){const tint=sampleTexture(mt.map,o.geometry.attributes.uv,ia,ib,ic);if(tint)rgb.multiply(tint);}else if(o.userData.authoredRoach)rgb.set(0x643724);rgb.multiply(lit).multiplyScalar(style.exposure);
     if(mt.roughness<.5){const half=keyDir.clone().add(toCamera.clone().normalize()).normalize(),spec=Math.pow(Math.max(0,n.dot(half)),30)*.26;rgb.r+=spec*keyColor.r;rgb.g+=spec*keyColor.g;rgb.b+=spec*keyColor.b;}
-   }rgb.lerp(fog,THREE.MathUtils.clamp((toCamera.length()-(camera.userData.overview?17:6))/12,0,.6));const points=clipped.map(p=>projectView(p,camera));polys.push({pts:points,z:-clipped.reduce((sum,p)=>sum+p.z,0)/clipped.length,color:'#'+rgb.getHexString(),alpha:mt.opacity??1,floor:o.userData.floor,floorLayer:o.userData.floorLayer||0,sortBias:o.userData.sortBias||0,firstPerson:o.userData.firstPerson});
+   }rgb.lerp(fog,THREE.MathUtils.clamp((toCamera.length()-(camera.userData.overview?17:6))/12,0,.6));const points=clipped.map(p=>projectView(p,camera));polys.push({pts:points,z:-clipped.reduce((sum,p)=>sum+p.z,0)/clipped.length,color:'#'+rgb.getHexString(),alpha:mt.opacity??1,floor:o.userData.floor,floorLayer:o.userData.floorLayer||0,sortBias:(o.userData.sortBias||0)+(hotPotForeground?100:0),firstPerson:o.userData.firstPerson});
    }
   });
   const drawItem=p=>{
@@ -271,7 +272,7 @@ function updateHUD(p){
  nestLabel.hidden=true;
 }
 function resetNPC(){world=createRound();for(let i=0;i<models.length;i++){models[i].human.position.set(world.npcs[i].x,0,world.npcs[i].z);models[i].human.rotation.y=0;}$('roundEnd').hidden=true;}
-const roach=new THREE.Group();roach.position.set(0,.006,.80);roach.scale.setScalar(.034);scene.add(roach);
+const roach=new THREE.Group();roach.position.set(0,.006,.80);roach.scale.setScalar(.034);roach.userData.hotPotProp=true;scene.add(roach);
 const body=new THREE.Group();roach.add(body);
 const legacyBody=new THREE.Group();body.add(legacyBody);
 ball(legacyBody,brown,0,0,.15,.31,.16,.61);
@@ -363,7 +364,7 @@ function showEnding(id,review=false){
  if(ending){$('roundImage').src=ending.image;$('roundImage').alt=ending.title;}else $('roundImage').removeAttribute('src');
  $('roundText').hidden=!!ending;$('roundText').textContent=ending?'':'挑戰失敗';
  $('retry').textContent=review?'返回':'再玩一次';$('home').hidden=review;
- $('potRip').hidden=true;overlay.hidden=false;
+ $('potCredits').hidden=true;overlay.hidden=false;
  if(ending&&!review)unlockEnding(id);refreshCollection();
 }
 refreshCollection();
@@ -401,7 +402,7 @@ function land(n=null){
 }
 function playerState(){return {x:roach.position.x,z:roach.position.z,y:altitude,flying,flightID,flightAge,perchedOn};}
 function toggleView(){if(currentDirection().directing)return;overview=!overview;cinematic.reset();flightCinema.reset();$('view').textContent=overview?'蟑螂視角':'俯視視角';if(!paused)root.focus();}
-function reset(){$('potRip').hidden=true;$('endingCollection').hidden=true;body.rotation.set(0,0,0);authoredRoach?.reset();audioSystem.stop();cinematic.reset();flightCinema.reset();groundMotor.reset();groundSense.reset();insectLaunch.reset();headPerformance.reset();roach.position.set(0,.006,.80);flying=gliding=false;altitude=verticalVelocity=velocityX=velocityZ=bank=heading=yaw=camYaw=airHeading=airSpeed=blockedFor=groundFallVelocity=0;pitch=camPitch=groundPitch=.42;flightID=0;flightAge=99;perchedOn=null;perchOffset=null;resetNPC();$('fireCurtain').style.setProperty('--cut-fade','0');$('fireCurtain').style.setProperty('--cut-bars','0');document.body.dataset.fireCinema='false';document.body.style.setProperty('--cinema-ui-opacity','1');updateMode();}
+function reset(){$('potCredits').hidden=true;$('endingCollection').hidden=true;body.rotation.set(0,0,0);authoredRoach?.reset();audioSystem.stop();cinematic.reset();flightCinema.reset();groundMotor.reset();groundSense.reset();insectLaunch.reset();headPerformance.reset();roach.position.set(0,.006,.80);flying=gliding=false;altitude=verticalVelocity=velocityX=velocityZ=bank=heading=yaw=camYaw=airHeading=airSpeed=blockedFor=groundFallVelocity=0;pitch=camPitch=groundPitch=.42;flightID=0;flightAge=99;perchedOn=null;perchOffset=null;resetNPC();$('fireCurtain').style.setProperty('--cut-fade','0');$('fireCurtain').style.setProperty('--cut-bars','0');document.body.dataset.fireCinema='false';document.body.style.setProperty('--cinema-ui-opacity','1');updateMode();}
 function setPaused(value){paused=value;if(value){audioSystem.stop();insectLaunch.reset();groundMotor.reset();}document.body.dataset.paused=String(value);$('pauseScreen').hidden=!value||!started||world.status!=='playing';input.clear();if(!paused)root.focus();}
 function begin(){reviewingEnding=false;started=true;$('startScreen').hidden=true;reset();setPaused(false);}
 $('start').addEventListener('click',begin);
@@ -520,7 +521,7 @@ let prev=performance.now();function frame(now){
  }
  bedroom.kitchenAction(world);
  const fireShot=fireVFX.tick(world,inputMode==='touch'||software),potAge=potElapsed(world),potActive=potAge>=0,direction=currentDirection(),wide=overview||direction.wide;
- if(potActive){const pose=potPose(potAge,world.endingState.potEntry);roach.position.set(pose.x,pose.y,pose.z);roach.rotation.y=heading+pose.yaw;body.position.y=0;body.rotation.set(pose.pitch,0,pose.roll);$('potRip').hidden=direction.rip<=0||world.status!=='playing';$('potRip').style.opacity=String(direction.rip);}
+ if(potActive){const pose=potPose(potAge,world.endingState.potEntry);roach.position.set(pose.x,pose.y,pose.z);roach.rotation.y=heading+pose.yaw;body.position.y=0;body.rotation.set(pose.pitch,0,pose.roll);$('potCredits').hidden=direction.credits<=0||world.status!=='playing';$('potCredits').style.opacity=String(direction.credits);}
  if(direction.directing&&document.body.dataset.fireCinema!=='true')input.clear();
  document.body.dataset.fireCinema=direction.directing?'true':'false';
  const curtain=$('fireCurtain');
@@ -532,7 +533,7 @@ let prev=performance.now();function frame(now){
  style.key=heat>0?new THREE.Color(0xffd2a0).lerp(new THREE.Color(0xff8b43),heat*.75).getHex():0xffd2a0;
  sun.color.set(style.key);style.keyPower=3.5+heat*1.3;sun.intensity=style.keyPower;
  updateHUD(p);shadow.position.x=ring.position.x=roach.position.x;shadow.position.z=ring.position.z=roach.position.z;shadow.material.opacity=.12;shadow.scale.setScalar(.038);ring.scale.setScalar(.048);
- ceilingMesh.visible=!wide;bedroom.walls.front.visible=!wide;bedroom.walls.right.visible=!wide;bedroom.partition.visible=!wide;bedroom.cutaway.visible=wide;camera.userData.overview=wide;scene.fog.near=wide?17:6;scene.fog.far=wide?32:18;roach.visible=wide||!!authoredRoach;if(authoredRoach)authoredRoach.worldModel.visible=true;shadow.visible=wide&&!potActive;ring.visible=wide&&!potActive;viewmodel.visible=!wide;
+ ceilingMesh.visible=!wide;bedroom.walls.front.visible=!wide;bedroom.walls.right.visible=!wide;bedroom.partition.visible=!wide;bedroom.cutaway.visible=wide;camera.userData.overview=wide;camera.userData.hotPotShot=potActive;scene.fog.near=wide?17:6;scene.fog.far=wide?32:18;roach.visible=wide||!!authoredRoach;if(authoredRoach)authoredRoach.worldModel.visible=true;shadow.visible=wide&&!potActive;ring.visible=wide&&!potActive;viewmodel.visible=!wide;
  flightShot=flightCinema.tick(dt,{enabled:cinematicEnabled,flying,overview:false,mobile:inputMode==='touch',yaw:camYaw,vx:velocityX,vz:velocityZ,vy:verticalVelocity});
  // Apply visual attitude to the actual roach model in the overview as well.
  if(!potActive){body.rotation.z=cinematicEnabled?(flying?flightShot.roll:insect.headRoll):0;if(flying&&cinematicEnabled)body.rotation.x+=flightShot.pitch*.75;}
@@ -540,9 +541,9 @@ let prev=performance.now();function frame(now){
   camera.fov=baseFov(camera.aspect,true);camera.userData.macroLens={blur:0,focus:2};
   if(potActive){
    // A stable, close third-person shot of the exact pot; death happens on screen.
-   const push=direction.push*.08;camera.fov=camera.aspect<1?55:49;
-   camera.position.set(HOT_POT.x+.37-push,HOT_POT.liquid+.31-push*.3,HOT_POT.z+.41-push);
-   camera.lookAt(HOT_POT.x,HOT_POT.liquid-.008,HOT_POT.z);
+   const shot=potCameraPose(camera.aspect,direction.push);camera.fov=shot.fov;
+   camera.position.set(shot.x,shot.y,shot.z);
+   camera.lookAt(shot.focus.x,shot.focus.y,shot.focus.z);
   }else if(direction.wide){
    // No interpolating a first-person pose through ceilings or furniture.
    // The new shot is revealed only after the blackout.

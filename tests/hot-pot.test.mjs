@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import {HOT_POT,potEntry,potDirector,potPose,potIsHot,potElapsed,POT_DURATION,POT_DEATH_END,POT_MUSIC_START} from '../dist/hot-pot.js';
+import {HOT_POT,potEntry,potDirector,potPose,potCameraPose,potIsHot,potElapsed,POT_DURATION,POT_DEATH_END,POT_MUSIC_START} from '../dist/hot-pot.js';
 import {createRound,updateRound} from '../dist/npc-ai.js';
 import {ENDINGS} from '../dist/ending-system.js';
 import {skyAltitude} from '../dist/sky-flight.js';
@@ -35,11 +35,22 @@ assert.equal(events.filter(e=>e.type==='PotMusicEvent').length,1);
 assert.equal(events.filter(e=>e.type==='EndingEvent').length,1);
 assert.equal(events.filter(e=>e.type==='WinEvent').length,0);
 assert.equal(ENDINGS.pot.title,'今晚加菜！呷飯囉！');
-assert.equal(potDirector(.5).rip,0);assert.equal(potDirector(POT_DEATH_END).rip,0);assert.equal(potDirector(POT_MUSIC_START+.3).fade,1);
+assert.equal(potDirector(.5).credits,0);assert.equal(potDirector(POT_DEATH_END).credits,0);assert.equal(potDirector(POT_MUSIC_START).fade,1);
 const start=potPose(0,inside),dead=potPose(POT_DEATH_END,inside);
 assert.ok(dead.y<start.y&&dead.roll>=3,'death animation flips and sinks');
 assert.equal(potElapsed(createRound()),-1);
-const audio=fs.readFileSync(new URL('../dist/assets/pot-rip.wav',import.meta.url));
-const audioDuration=(audio.length-44)/(audio.readUInt32LE(24)*2);assert.ok(POT_DURATION-POT_MUSIC_START>=audioDuration);
+const audio=fs.readFileSync(new URL('../dist/assets/pot-director.wav',import.meta.url));
+let off=12,dataBytes=0;while(off+8<=audio.length){const n=audio.readUInt32LE(off+4);if(audio.toString('ascii',off,off+4)==='data'){dataBytes=n;break;}off+=8+n+(n&1);} const audioDuration=dataBytes/audio.readUInt32LE(28);assert.ok(audioDuration>=6.4);assert.ok(POT_DURATION-POT_MUSIC_START>=audioDuration);
 assert.ok(fs.statSync(new URL('../dist/assets/pot-ending-photo.png',import.meta.url)).size>5000);
 console.log('PASS: real descending flight, rim/hover/tipped-pot exclusions, death before RIP/music, one unlock, cue completes before image');
+
+for(const aspect of [16/9,9/16])for(const push of [0,.5,1]){
+ const shot=potCameraPose(aspect,push);
+ assert.ok(shot.x<HOT_POT.x-.20,'camera is opposite lid');
+ assert.ok(shot.y>HOT_POT.rim+.33,'camera clears rim and looks down');
+ assert.equal(shot.focus.x,HOT_POT.x);
+}
+assert.ok(potPose(1.2,inside).y>HOT_POT.liquid,'fully turned roach remains above liquid before sink');
+assert.ok(potPose(1.2,inside).roll>2.9);
+
+assert.equal(potDirector(POT_MUSIC_START-.001).fade,0,'no early fade while the roach dies');assert.equal(potDirector(POT_MUSIC_START).credits,1,'hard cut begins with original music');assert.equal(potDirector(POT_DURATION).credits,0);

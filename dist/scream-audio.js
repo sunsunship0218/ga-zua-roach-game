@@ -10,7 +10,7 @@ export function createScreamAudio(button){
  const buffers=new Map(),decoding=new Map(),active=new Map(),activeSteps=new Set(),lastStep=new Map();
  const wingMixer=createWingMixer();
  const selfSteps=new Set(),cueSources=new Set(),crawlBuffers=[];
- const paths={...WING_PATHS,potSplash:'./assets/pot-splash.wav',potMusic:'./assets/pot-rip.wav',scream:'./assets/scream.mp3',...Object.fromEntries(Object.keys(NPC_VOICE_CLIPS).map(k=>[k,'./assets/voices-real/'+k+'.mp3'])),...Object.fromEntries([...STEP_CLIPS.run,...STEP_CLIPS.walk].map(k=>[k,'./assets/steps/'+k+'.mp3']))};
+ const paths={...WING_PATHS,potSplash:'./assets/pot-splash.wav',potMusic:'./assets/pot-director.wav',scream:'./assets/scream.mp3',...Object.fromEntries(Object.keys(NPC_VOICE_CLIPS).map(k=>[k,'./assets/voices-real/'+k+'.mp3'])),...Object.fromEntries([...STEP_CLIPS.run,...STEP_CLIPS.walk].map(k=>[k,'./assets/steps/'+k+'.mp3']))};
  // Fetch small local files early. AudioContext still unlocks only on an actual gesture.
  const bytes=new Map(Object.entries(paths).map(([key,path])=>[key,fetch(path).then(r=>{if(!r.ok)throw Error('sound');return r.arrayBuffer();}).catch(()=>null)]));
  function decode(key){
