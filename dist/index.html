@@ -61,6 +61,11 @@ body[data-input="touch"] .help-desktop{display:none}
 #roundImage{display:block;width:100%;height:auto;max-height:60dvh;object-fit:contain;border-radius:5px}
 #roundEnd.fire-result{background:#100b08f0}
 #roundEnd.fire-result .panel{width:min(100%,720px);background:#1e1410;border-color:#a55a326c;padding:14px;overflow:auto;animation:reveal-fire .7s ease-out both}
+#roundEnd.pot-result{background:#0b0908f4}
+#roundEnd.pot-result .panel{background:#201912;border-color:#a17d3d80}
+#potRip{position:absolute;inset:0;z-index:8;pointer-events:none;background:#080706;display:grid;place-content:center;text-align:center;color:#eee9dc;font-family:Georgia,"Noto Serif TC",serif;letter-spacing:.2em}
+#potRip strong{font-size:clamp(38px,10vw,80px);font-weight:400;line-height:1.2}
+#potRip span{font-size:clamp(14px,3vw,22px);margin-top:16px;letter-spacing:.08em}
 #roundEnd.fire-result h2{font-size:clamp(30px,8vw,48px);margin:0 0 10px;color:#ffb66b;text-shadow:0 3px 22px #f7531b55}
 @keyframes reveal-fire{from{opacity:0}to{opacity:1}}
 @media(prefers-reduced-motion:reduce){#roundEnd.fire-result .panel{animation:none}}
@@ -95,6 +100,7 @@ body[data-fire-cinema="true"] #touchControls{touch-action:none}
 <div id="stage">
 <main id="game" tabindex="0" aria-label="嘎抓！3D 蟑螂遊戲"></main>
 <div id="fireCurtain" aria-hidden="true"><div class="fade"></div><div class="matte top"></div><div class="matte bottom"></div></div>
+<div id="potRip" aria-hidden="true" hidden><strong>R.I.P.</strong><span>嘎抓！</span></div>
 <div class="hud">
  <div class="objective">
   <div id="goal" class="goal">同時嚇到兩人</div>
@@ -138,10 +144,11 @@ body[data-fire-cinema="true"] #touchControls{touch-action:none}
   <div class="help help-touch">左手拖曳搖桿 · 右手滑動視角<br>按住翅膀振翅 · 放開滑翔<br>空中搖桿左右轉向 · 前後調速度</div>
  </div>
 </div>
+<div id="endingCollection" class="overlay" hidden><div class="panel"><h2>結局收藏</h2><div id="endingList"></div><button id="collectionBack" class="menu-button">返回</button></div></div>
 <div id="roundEnd" class="overlay" hidden>
  <div class="panel">
   <h2 id="roundTitle"></h2>
-  <img id="roundImage" alt="蟑螂版燒毀迷因，背景是房屋火災" hidden>
+  <img id="roundImage" alt="解鎖的結局梗圖" hidden>
   <div id="roundText"></div>
   <button id="retry" class="menu-button primary">再玩一次</button>
   <button id="home" class="menu-button">返回主畫面</button>

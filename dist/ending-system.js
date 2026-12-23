@@ -1,11 +1,26 @@
 // Ending progression listens to gameplay events; no real fire simulation.
 import {inKitchen} from './bedroom.js';
 import {fireTimeline,fireElapsed} from './fire-timeline.js';
-export const ENDINGS=Object.freeze({fire:{id:'fire',title:'燒毀！',image:'./assets/fire-ending-photo.png'}});
+import {potEntry,potElapsed,potIsHot,POT_DURATION,POT_MUSIC_START} from './hot-pot.js';
+export const ENDINGS=Object.freeze({fire:{id:'fire',title:'燒毀！',image:'./assets/fire-ending-photo.png'},pot:{id:'pot',title:'今晚加菜！呷飯囉！',image:'./assets/pot-ending-photo.png'}});
 const CHAIN_WINDOW=8;
 export function createEndingState(){
  return {stage:'scare',screamAt:new Map(),relayAt:-Infinity,goalAt:-Infinity,
-  kitchenEntered:false,kitchenAt:null,accidentAt:null,ending:null};
+  kitchenEntered:false,kitchenAt:null,accidentAt:null,potAt:null,potEntry:null,potMusic:false,ending:null};
+}
+// Return true for the entire pot cinematic so NPC AI cannot interrupt it.
+export function advancePotEnding(world,p,emit){
+ const state=world.endingState;
+ if(world.status!=='playing')return false;
+ if(state.potAt===null&&potIsHot(world)){
+  const hit=potEntry(p.previous,p);
+  if(hit){state.potAt=world.time;state.potEntry=hit;state.stage='pot';emit('PotSplashEvent',hit);}
+ }
+ if(state.potAt===null)return false;
+ const age=potElapsed(world);
+ if(!state.potMusic&&age>=POT_MUSIC_START){state.potMusic=true;emit('PotMusicEvent',{});}
+ if(age>=POT_DURATION){state.ending=ENDINGS.pot;state.stage='complete';world.ending='pot';world.status='lost';emit('EndingEvent',{ending:'pot'});}
+ return true;
 }
 export function kitchenPanic(n){return n.state==='Panic'&&inKitchen(n);}
 export function consumeEndingEvents(world,events,emit){

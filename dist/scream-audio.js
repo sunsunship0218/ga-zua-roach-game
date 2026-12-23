@@ -9,8 +9,8 @@ export function createScreamAudio(button){
  const voices=new Map();
  const buffers=new Map(),decoding=new Map(),active=new Map(),activeSteps=new Set(),lastStep=new Map();
  const wingMixer=createWingMixer();
- const selfSteps=new Set(),crawlBuffers=[];
- const paths={...WING_PATHS,scream:'./assets/scream.mp3',...Object.fromEntries(Object.keys(NPC_VOICE_CLIPS).map(k=>[k,'./assets/voices-real/'+k+'.mp3'])),...Object.fromEntries([...STEP_CLIPS.run,...STEP_CLIPS.walk].map(k=>[k,'./assets/steps/'+k+'.mp3']))};
+ const selfSteps=new Set(),cueSources=new Set(),crawlBuffers=[];
+ const paths={...WING_PATHS,potSplash:'./assets/pot-splash.wav',potMusic:'./assets/pot-rip.wav',scream:'./assets/scream.mp3',...Object.fromEntries(Object.keys(NPC_VOICE_CLIPS).map(k=>[k,'./assets/voices-real/'+k+'.mp3'])),...Object.fromEntries([...STEP_CLIPS.run,...STEP_CLIPS.walk].map(k=>[k,'./assets/steps/'+k+'.mp3']))};
  // Fetch small local files early. AudioContext still unlocks only on an actual gesture.
  const bytes=new Map(Object.entries(paths).map(([key,path])=>[key,fetch(path).then(r=>{if(!r.ok)throw Error('sound');return r.arrayBuffer();}).catch(()=>null)]));
  function decode(key){
@@ -29,7 +29,7 @@ export function createScreamAudio(button){
  function stopSource(source,fade=false){const old=active.get(source);if(old){try{
   if(fade){const t=ctx.currentTime;old.gain.gain.cancelScheduledValues(t);old.gain.gain.setValueAtTime(old.gain.gain.value,t);old.gain.gain.linearRampToValueAtTime(0,t+.06);old.src.stop(t+.065);}else old.src.stop();
  }catch{}active.delete(source);}}
- function stop(){if(ctx)wingMixer.stop(ctx,true);for(const src of selfSteps){try{src.stop();}catch{}}selfSteps.clear();spatial?.mute(true);epoch++;for(const source of [...active.keys()])stopSource(source);for(const step of activeSteps){try{step.src.stop()}catch{}step.emitter.dispose();}activeSteps.clear();lastStep.clear();}
+ function stop(){if(ctx)wingMixer.stop(ctx,true);for(const src of selfSteps){try{src.stop();}catch{}}selfSteps.clear();for(const x of cueSources){try{x.stop();}catch{}}cueSources.clear();spatial?.mute(true);epoch++;for(const source of [...active.keys()])stopSource(source);for(const step of activeSteps){try{step.src.stop()}catch{}step.emitter.dispose();}activeSteps.clear();lastStep.clear();}
  document.addEventListener('pointerdown',unlock,{passive:true});document.addEventListener('keydown',unlock);
  button.addEventListener('click',()=>{muted=!muted;button.textContent=muted?'開啟音效':'關閉音效';button.setAttribute('aria-pressed',String(muted));if(muted)stop();});
  function start(event,player,yaw,buffer){
@@ -112,7 +112,20 @@ export function createScreamAudio(button){
    }
   }catch{}
  }
- return {stop,footstep,crawlStep,clatter,
+ // Cinematic music is non-spatial, but obeys the same mute/reset state.
+ function potCue(key){
+  if(muted||!ctx||ctx.state!=='running')return;
+  const current=epoch;
+  const play=buffer=>{
+   if(!buffer||muted||!ctx||current!==epoch)return;
+   const src=ctx.createBufferSource(),gain=ctx.createGain();src.buffer=buffer;
+   gain.gain.value=key==='potSplash'?.72:.51;src.connect(gain);gain.connect(ctx.destination);
+   cueSources.add(src);src.onended=()=>{cueSources.delete(src);try{src.disconnect();gain.disconnect();}catch{}};
+   src.start();console.info('PotEndingAudio:',key);
+  };
+  if(buffers.has(key))play(buffers.get(key));else decode(key).then(play);
+ }
+ return {stop,footstep,crawlStep,clatter,potCue,
   spatialFrame(position,direction,up,sourcePositions,enabled){
    if(!spatial)return;
    spatial.pose(position,direction,up);spatial.mute(muted||!enabled);

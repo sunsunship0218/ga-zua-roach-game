@@ -13,6 +13,7 @@ import {TAKEOFF_SPEED,TAKEOFF_VERTICAL,steerInput,advanceAirMotion,flightViewPit
 import {moveHorizontal,verticalBounds,ROOM_FLIGHT_TOP,settleSupport,supportSurface} from './collision.js';
 import {renderBedroom} from './bedroom-render.js';
 import {ENDINGS} from './ending-system.js';
+import {HOT_POT,potElapsed,potDirector,potPose} from './hot-pot.js';
 import {fireElapsed,endingDirection} from './fire-timeline.js';
 import {createFireVFX} from './fire-vfx.js';
 import {DOORWAY,COOK_STATION,inKitchen} from './bedroom.js';
@@ -336,7 +337,7 @@ function renderView(){
    catch(error){console.warn('Macro DOF fallback',error);macroDOF.dispose();macroDOF=null;renderer.setRenderTarget(null);renderer.render(scene,camera);}
   }
  }else renderer.render(scene,camera);
- if(software||overview)return;
+ if(software||overview||currentDirection().directing)return;
  const background=scene.background,autoClear=renderer.autoClear,shadowUpdate=renderer.shadowMap.autoUpdate;
  try{renderer.autoClear=false;renderer.shadowMap.autoUpdate=false;scene.background=null;camera.layers.set(1);renderer.clearDepth();renderer.render(scene,camera);}
  finally{camera.layers.set(0);scene.background=background;renderer.autoClear=autoClear;renderer.shadowMap.autoUpdate=shadowUpdate;}
@@ -345,26 +346,34 @@ let flying=false,gliding=false,altitude=0,verticalVelocity=0,velocityX=0,velocit
 let airHeading=0,airSpeed=0,blockedFor=0,groundFallVelocity=0;
 let started=false,paused=true;
 let reviewingEnding=false;
-const endingPreload=new Image();endingPreload.src=ENDINGS.fire.image;
-const unlocked=()=>{try{return JSON.parse(localStorage.getItem('gaga-endings-v1')||'[]');}catch{return [];}};
+const endingPreload=Object.values(ENDINGS).map(e=>{const img=new Image();img.src=e.image;return img;});
+const unlocked=()=>{try{const list=JSON.parse(localStorage.getItem('gaga-endings-v1')||'[]');return Array.isArray(list)?list.filter(id=>Object.hasOwn(ENDINGS,id)):[];}catch{return [];}};
 function unlockEnding(id){try{localStorage.setItem('gaga-endings-v1',JSON.stringify([...new Set([...unlocked(),id])]));}catch{}$('collection').hidden=false;}
-function showEnding(id,review=false){
- const fire=id==='fire',overlay=$('roundEnd');
- reviewingEnding=review;overlay.classList.toggle('fire-result',fire);
- $('roundTitle').textContent=fire?ENDINGS.fire.title:'被抓到了！';
- $('roundImage').hidden=!fire;
- if(fire)$('roundImage').src=ENDINGS.fire.image;
- $('roundText').hidden=fire;$('roundText').textContent=fire?'':'挑戰失敗';
- $('retry').textContent=review?'返回':'再玩一次';$('home').hidden=review;
- overlay.hidden=false;
- if(fire&&!review)unlockEnding(id);
+function refreshCollection(){
+ const list=unlocked();$('collection').hidden=list.length===0;
+ $('endingList').replaceChildren(...Object.values(ENDINGS).filter(e=>list.includes(e.id)).map(e=>{
+  const b=document.createElement('button');b.className='menu-button';b.textContent=e.title;b.addEventListener('click',()=>{$('endingCollection').hidden=true;showEnding(e.id,true);});return b;
+ }));
 }
-$('collection').hidden=!unlocked().includes('fire');
-$('collection').addEventListener('click',()=>{if(unlocked().includes('fire'))showEnding('fire',true);});
+function showEnding(id,review=false){
+ const ending=id&&Object.hasOwn(ENDINGS,id)?ENDINGS[id]:null,overlay=$('roundEnd');
+ reviewingEnding=review;overlay.classList.toggle('fire-result',!!ending);overlay.classList.toggle('pot-result',id==='pot');
+ $('roundTitle').textContent=ending?.title||'被抓到了！';
+ $('roundImage').hidden=!ending;
+ if(ending){$('roundImage').src=ending.image;$('roundImage').alt=ending.title;}else $('roundImage').removeAttribute('src');
+ $('roundText').hidden=!!ending;$('roundText').textContent=ending?'':'挑戰失敗';
+ $('retry').textContent=review?'返回':'再玩一次';$('home').hidden=review;
+ $('potRip').hidden=true;overlay.hidden=false;
+ if(ending&&!review)unlockEnding(id);refreshCollection();
+}
+refreshCollection();
+$('collection').addEventListener('click',()=>{refreshCollection();$('endingCollection').hidden=false;});
+$('collectionBack').addEventListener('click',()=>{$('endingCollection').hidden=true;});
+function currentDirection(){const age=potElapsed(world);return age>=0?potDirector(age):endingDirection(fireElapsed(world));}
 
 function updateMode(){document.body.dataset.flight=flying?(gliding?'glide':'powered'):'ground';}
 function flap(){
- if(paused||world.status!=='playing'||endingDirection(fireElapsed(world)).directing)return;
+ if(paused||world.status!=='playing'||currentDirection().directing)return;
  if(!flying)insectLaunch.request(verticalBounds(roach.position.x,roach.position.z,altitude).ceiling-altitude);
 }
 function takeoff(){
@@ -391,8 +400,8 @@ function land(n=null){
  if(n)perch(n);else console.info('LandingSurface:',supportSurface(roach.position.x,roach.position.z,altitude),altitude.toFixed(3)+' m');updateMode();
 }
 function playerState(){return {x:roach.position.x,z:roach.position.z,y:altitude,flying,flightID,flightAge,perchedOn};}
-function toggleView(){if(endingDirection(fireElapsed(world)).directing)return;overview=!overview;cinematic.reset();flightCinema.reset();$('view').textContent=overview?'蟑螂視角':'俯視視角';if(!paused)root.focus();}
-function reset(){authoredRoach?.reset();audioSystem.stop();cinematic.reset();flightCinema.reset();groundMotor.reset();groundSense.reset();insectLaunch.reset();headPerformance.reset();roach.position.set(0,.006,.80);flying=gliding=false;altitude=verticalVelocity=velocityX=velocityZ=bank=heading=yaw=camYaw=airHeading=airSpeed=blockedFor=groundFallVelocity=0;pitch=camPitch=groundPitch=.42;flightID=0;flightAge=99;perchedOn=null;perchOffset=null;resetNPC();$('fireCurtain').style.setProperty('--cut-fade','0');$('fireCurtain').style.setProperty('--cut-bars','0');document.body.dataset.fireCinema='false';document.body.style.setProperty('--cinema-ui-opacity','1');updateMode();}
+function toggleView(){if(currentDirection().directing)return;overview=!overview;cinematic.reset();flightCinema.reset();$('view').textContent=overview?'蟑螂視角':'俯視視角';if(!paused)root.focus();}
+function reset(){$('potRip').hidden=true;$('endingCollection').hidden=true;body.rotation.set(0,0,0);authoredRoach?.reset();audioSystem.stop();cinematic.reset();flightCinema.reset();groundMotor.reset();groundSense.reset();insectLaunch.reset();headPerformance.reset();roach.position.set(0,.006,.80);flying=gliding=false;altitude=verticalVelocity=velocityX=velocityZ=bank=heading=yaw=camYaw=airHeading=airSpeed=blockedFor=groundFallVelocity=0;pitch=camPitch=groundPitch=.42;flightID=0;flightAge=99;perchedOn=null;perchOffset=null;resetNPC();$('fireCurtain').style.setProperty('--cut-fade','0');$('fireCurtain').style.setProperty('--cut-bars','0');document.body.dataset.fireCinema='false';document.body.style.setProperty('--cinema-ui-opacity','1');updateMode();}
 function setPaused(value){paused=value;if(value){audioSystem.stop();insectLaunch.reset();groundMotor.reset();}document.body.dataset.paused=String(value);$('pauseScreen').hidden=!value||!started||world.status!=='playing';input.clear();if(!paused)root.focus();}
 function begin(){reviewingEnding=false;started=true;$('startScreen').hidden=true;reset();setPaused(false);}
 $('start').addEventListener('click',begin);
@@ -403,7 +412,7 @@ $('cinematic').addEventListener('click',()=>{cinematicEnabled=!cinematicEnabled;
 $('full').addEventListener('click',async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen();}catch{}});
 if(!document.fullscreenEnabled)$('full').hidden=true;
 $('home').addEventListener('click',()=>{started=false;reviewingEnding=false;reset();setPaused(true);$('startScreen').hidden=false;});
-$('retry').addEventListener('click',()=>{if(reviewingEnding){reviewingEnding=false;$('roundEnd').hidden=true;return;}begin();});
+$('retry').addEventListener('click',()=>{if(reviewingEnding){reviewingEnding=false;$('roundEnd').hidden=true;$('endingCollection').hidden=false;return;}begin();});
 addEventListener('keydown',e=>{if(e.code==='Escape'&&started&&world.status==='playing'&&!e.repeat)setPaused(!paused);});
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&started&&world.status==='playing')setPaused(true);});
 let viewportWidth=0,viewportHeight=0,renderRatio=0,inputMode='desktop';
@@ -413,14 +422,15 @@ function resize(){
  viewportWidth=w;viewportHeight=h;renderRatio=ratio;camera.aspect=w/h;camera.updateProjectionMatrix();
  renderer.setPixelRatio(ratio);renderer.setSize(w,h);
 }
-const input=createInputRouter({root,canvas:renderer.domElement,onFlight:flap,onView:toggleView,onReset:()=>{reset();setPaused(false);},onLook:(dx,dy,mode)=>{if(paused||overview||endingDirection(fireElapsed(world)).directing)return;const sensitivity=mode==='touch'?.00365:.0042;yaw-=dx*sensitivity;pitch=THREE.MathUtils.clamp(pitch-dy*sensitivity,flying?-1.35:-.9,1.43);},onMode:(mode)=>{inputMode=mode;resize();},isActive:()=>!paused&&world.status==='playing'&&!endingDirection(fireElapsed(world)).directing,isFlying:()=>flying});
+const input=createInputRouter({root,canvas:renderer.domElement,onFlight:flap,onView:toggleView,onReset:()=>{reset();setPaused(false);},onLook:(dx,dy,mode)=>{if(paused||overview||currentDirection().directing)return;const sensitivity=mode==='touch'?.00365:.0042;yaw-=dx*sensitivity;pitch=THREE.MathUtils.clamp(pitch-dy*sensitivity,flying?-1.35:-.9,1.43);},onMode:(mode)=>{inputMode=mode;resize();},isActive:()=>!paused&&world.status==='playing'&&!currentDirection().directing,isFlying:()=>flying});
 const audioForward=new THREE.Vector3(),audioUp=new THREE.Vector3();
 const target=new THREE.Vector3(),camTarget=new THREE.Vector3(),look=new THREE.Vector3(),eye=new THREE.Vector3(),offset=new THREE.Vector3(0,2.5,3.5);
 addEventListener('resize',resize);window.visualViewport?.addEventListener('resize',resize);new ResizeObserver(resize).observe(root);resize();
 function label(el,world){const local=world.clone().applyMatrix4(camera.matrixWorldInverse),v=world.clone().project(camera);el.style.display=(local.z>=0||Math.abs(v.x)>1||Math.abs(v.y)>1||v.z>1)?'none':'block';el.style.left=((v.x+1)*viewportWidth*.5)+'px';el.style.top=((1-v.y)*viewportHeight*.5)+'px';}
 let prev=performance.now();function frame(now){
  const dt=paused?0:Math.max(0,Math.min((now-prev)/1000,.15));prev=now;clock+=dt;flightAge+=dt;
- const active=!paused&&world.status==='playing'&&!endingDirection(fireElapsed(world)).directing;
+ const active=!paused&&world.status==='playing'&&!currentDirection().directing;
+ const previousPlayer=playerState();
  const rawMove=active?input.move():{x:0,y:0};
  const flapping=active&&input.flightHeld;
  const launchFrame=active&&!flying?insectLaunch.tick(dt):{prep:0,launch:false};
@@ -491,24 +501,26 @@ let prev=performance.now();function frame(now){
  for(const {wing,s} of wings){wing.rotation.y=THREE.MathUtils.lerp(wing.rotation.y,s*(flying?.80:prep*.65),1-Math.exp(-dt*10));wing.rotation.z=s*(flying?.33:prep*.28);}
  for(const {f,s} of flyWings){f.visible=flying||altitude>landingHeight+.035;f.rotation.y=s*.78;f.rotation.z=s*Math.sin(clock*54)*(gliding&&!input.flightHeld?.12:.52);}
  const headPose=headPerformance.tick(active?dt:0,{vx:velocityX,vz:velocityZ,yaw:camYaw,heading,vertical:verticalVelocity,flying,grounded:!flying&&Math.abs(altitude-landingHeight)<.003,phase:insect.phase,launchPrep:prep,enabled:cinematicEnabled});
- const footContacts=authoredRoach?.tick(active?dt:0,{flying,gliding,flapping:active&&input.flightHeld,moving,speed:Math.hypot(velocityX,velocityZ),clock,cinematic:cinematicEnabled,launchPrep:prep,sense:insect,viewPitch:camPitch,groundDistance,bodyBob:insect.bodyBob,headPose,supportHeight:landingHeight,grounded:!flying&&Math.abs(altitude-landingHeight)<.003,heading});
+ const deathAge=potElapsed(world),dying=deathAge>=0&&deathAge<1.35;
+ const footContacts=authoredRoach?.tick(active||dying?dt:0,{flying:flying||dying,gliding,flapping:dying||(active&&input.flightHeld),moving,speed:Math.hypot(velocityX,velocityZ),clock,cinematic:cinematicEnabled,launchPrep:prep,sense:insect,viewPitch:camPitch,groundDistance,bodyBob:insect.bodyBob,headPose,supportHeight:landingHeight,grounded:!flying&&Math.abs(altitude-landingHeight)<.003,heading});
  if(active&&footContacts?.length)audioSystem.crawlStep(footContacts[0]);
  audioSystem.wing({flying:active&&flying,gliding,flapping:active&&input.flightHeld,speed:Math.hypot(velocityX,velocityZ)});
- const p=playerState();if(!paused&&world.status==='playing'){
- let remaining=dt;while(remaining>0&&world.status==='playing'){const step=Math.min(.025,remaining);updateRound(world,p,step);for(const e of world.events)if(e.type==='ScreamEvent'||e.type==='VoiceEvent')audioSystem.play(e,p,camYaw);else if(e.type==='KitchenAccidentEvent')audioSystem.clatter(e);remaining-=step;}
+ const p={...playerState(),previous:previousPlayer};if(!paused&&world.status==='playing'){
+ let remaining=dt;while(remaining>0&&world.status==='playing'){const step=Math.min(.025,remaining);updateRound(world,p,step);for(const e of world.events)if(e.type==='ScreamEvent'||e.type==='VoiceEvent')audioSystem.play(e,p,camYaw);else if(e.type==='KitchenAccidentEvent')audioSystem.clatter(e);else if(e.type==='PotSplashEvent'){audioSystem.stop();audioSystem.potCue('potSplash');}else if(e.type==='PotMusicEvent')audioSystem.potCue('potMusic');remaining-=step;}
  audioSystem.syncActions(world.npcs);
  if(world.status!=='playing'){setPaused(true);showEnding(world.ending);}
  }
  for(let i=0;i<models.length;i++){
   const n=world.npcs[i],step=models[i].tick(n,dt);
-  if(!paused)for(const contact of step.contacts){
+  if(!paused&&!currentDirection().directing)for(const contact of step.contacts){
    const position=models[i].contactPosition(contact.side);
    audioSystem.footstep(n,contact.speed,position);
    if(cinematicEnabled&&!overview)cinematic.footstep({distance:Math.hypot(position.x-p.x,position.z-p.z),altitude:p.y,speed:contact.speed,side:contact.side});
   }
  }
  bedroom.kitchenAction(world);
- const fireShot=fireVFX.tick(world,inputMode==='touch'||software),direction=endingDirection(fireElapsed(world)),wide=overview||direction.wide;
+ const fireShot=fireVFX.tick(world,inputMode==='touch'||software),potAge=potElapsed(world),potActive=potAge>=0,direction=currentDirection(),wide=overview||direction.wide;
+ if(potActive){const pose=potPose(potAge,world.endingState.potEntry);roach.position.set(pose.x,pose.y,pose.z);roach.rotation.y=heading+pose.yaw;body.position.y=0;body.rotation.set(pose.pitch,0,pose.roll);$('potRip').hidden=direction.rip<=0||world.status!=='playing';$('potRip').style.opacity=String(direction.rip);}
  if(direction.directing&&document.body.dataset.fireCinema!=='true')input.clear();
  document.body.dataset.fireCinema=direction.directing?'true':'false';
  const curtain=$('fireCurtain');
@@ -520,13 +532,18 @@ let prev=performance.now();function frame(now){
  style.key=heat>0?new THREE.Color(0xffd2a0).lerp(new THREE.Color(0xff8b43),heat*.75).getHex():0xffd2a0;
  sun.color.set(style.key);style.keyPower=3.5+heat*1.3;sun.intensity=style.keyPower;
  updateHUD(p);shadow.position.x=ring.position.x=roach.position.x;shadow.position.z=ring.position.z=roach.position.z;shadow.material.opacity=.12;shadow.scale.setScalar(.038);ring.scale.setScalar(.048);
- ceilingMesh.visible=!wide;bedroom.walls.front.visible=!wide;bedroom.walls.right.visible=!wide;bedroom.partition.visible=!wide;bedroom.cutaway.visible=wide;camera.userData.overview=wide;scene.fog.near=wide?17:6;scene.fog.far=wide?32:18;roach.visible=wide||!!authoredRoach;if(authoredRoach)authoredRoach.worldModel.visible=true;shadow.visible=wide;ring.visible=wide;viewmodel.visible=!wide;
+ ceilingMesh.visible=!wide;bedroom.walls.front.visible=!wide;bedroom.walls.right.visible=!wide;bedroom.partition.visible=!wide;bedroom.cutaway.visible=wide;camera.userData.overview=wide;scene.fog.near=wide?17:6;scene.fog.far=wide?32:18;roach.visible=wide||!!authoredRoach;if(authoredRoach)authoredRoach.worldModel.visible=true;shadow.visible=wide&&!potActive;ring.visible=wide&&!potActive;viewmodel.visible=!wide;
  flightShot=flightCinema.tick(dt,{enabled:cinematicEnabled,flying,overview:false,mobile:inputMode==='touch',yaw:camYaw,vx:velocityX,vz:velocityZ,vy:verticalVelocity});
  // Apply visual attitude to the actual roach model in the overview as well.
- body.rotation.z=cinematicEnabled?(flying?flightShot.roll:insect.headRoll):0;if(flying&&cinematicEnabled)body.rotation.x+=flightShot.pitch*.75;
+ if(!potActive){body.rotation.z=cinematicEnabled?(flying?flightShot.roll:insect.headRoll):0;if(flying&&cinematicEnabled)body.rotation.x+=flightShot.pitch*.75;}
  if(wide){
   camera.fov=baseFov(camera.aspect,true);camera.userData.macroLens={blur:0,focus:2};
-  if(direction.wide){
+  if(potActive){
+   // A stable, close third-person shot of the exact pot; death happens on screen.
+   const push=direction.push*.08;camera.fov=camera.aspect<1?55:49;
+   camera.position.set(HOT_POT.x+.37-push,HOT_POT.liquid+.31-push*.3,HOT_POT.z+.41-push);
+   camera.lookAt(HOT_POT.x,HOT_POT.liquid-.008,HOT_POT.z);
+  }else if(direction.wide){
    // No interpolating a first-person pose through ceilings or furniture.
    // The new shot is revealed only after the blackout.
    const push=cinematicEnabled?direction.push:0,shotY=camera.aspect<1?13.9:10.9;

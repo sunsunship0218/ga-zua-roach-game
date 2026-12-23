@@ -1,4 +1,5 @@
 import {ROOM,KITCHEN,HOUSE,DOORWAY,DESK,BED,CHAIR,BEDROOM_PARTS,KITCHEN_PARTS} from './bedroom.js';
+import {HOT_POT,potElapsed,potPose} from './hot-pot.js';
 import {applySurface} from './render-quality.js';
 import {placeFurniture} from "./authored-assets.js";
 export function renderBedroom({THREE,scene,box,ball,mat,floorMat,wall,dark,stripe,software,authored={},surfaces={}}){
@@ -133,14 +134,24 @@ export function renderBedroom({THREE,scene,box,ball,mat,floorMat,wall,dark,strip
  box(scene,handle,7.73,1.12,-.52,.22,.035,.035);}
  // A visible cooking station and stylized accident animation. The prop
  // animation is scripted and the smoke is a purely fictional particle effect.
- const stoveX=6.70,stoveZ=-3.02;
+ const stoveX=HOT_POT.x,stoveZ=HOT_POT.z;
  const pan=new THREE.Group();scene.add(pan);
- const panMat=mat(0x53565a,.34,.82),inner=mat(0x262a2c,.65),lidMat=mat(0xadb0ae,.31,.75);
- ball(pan,panMat,0,.035,0,.15,.055,.145);
- ball(pan,inner,0,.065,0,.132,.026,.126);
- box(pan,trim,0,.05,.19,.033,.033,.19);
+ const panMat=mat(0x53565a,.34,.82),lidMat=mat(0xadb0ae,.31,.75);
+ // Hollow pot, an open rim and a visible soup surface at the exact trigger plane.
+ const r=HOT_POT.outer,h=HOT_POT.rim-HOT_POT.base,liquidY=HOT_POT.liquid-HOT_POT.base;
+ const profile=[[0,0],[r*.78,0],[r*.90,.023],[r,h-.012],[r,h],[r-.012,h],[HOT_POT.opening,h-.012],[HOT_POT.opening*.90,.018],[0,.018]].map(([x,y])=>new THREE.Vector2(x,y));
+ const potMesh=new THREE.Mesh(new THREE.LatheGeometry(profile,software?24:48),panMat);
+ potMesh.castShadow=true;potMesh.receiveShadow=true;pan.add(potMesh);
+ const soupMat=mat(0x9c6030,.39,.07),soup=new THREE.Mesh(new THREE.CircleGeometry(HOT_POT.opening*.99,software?24:48),soupMat);
+ soup.rotation.x=-Math.PI/2;soup.position.y=liquidY;pan.add(soup);
+ for(const side of [-1,1]){
+  box(pan,trim,side*(r+.038),h-.04,0,.080,.028,.045);
+ }
  const lid=new THREE.Group();pan.add(lid);
  ball(lid,lidMat,0,.096,0,.146,.024,.14);ball(lid,trim,0,.13,0,.027,.021,.027);
+ // Lid is propped beside the hot pot, leaving the opening genuinely visible.
+ const bubbles=Array.from({length:7},(_,i)=>ball(pan,mat(i%2?0xe9b571:0xc08c46,.36),0,liquidY,0,.017,.008,.017));
+ const drops=Array.from({length:9},()=>ball(scene,mat(0xd39142,.42),0,0,0,.012,.014,.012));
  const warm=new THREE.MeshBasicMaterial({color:0xe9a55a});const indicator=ball(scene,warm,stoveX,.95,stoveZ,.12,.008,.13);
  const steamMat=new THREE.MeshStandardMaterial({color:0xdce4de,transparent:true,opacity:.17,depthWrite:false,roughness:1});
  const steam=Array.from({length:6},()=>ball(scene,steamMat,stoveX,1.14,stoveZ,.035,.06,.035));
@@ -150,10 +161,19 @@ export function renderBedroom({THREE,scene,box,ball,mat,floorMat,wall,dark,strip
   const cook=world.npcs.find(n=>n.profile.role==='cook'),t=cook?.bb.accidentStart;
   const age=t===null||t===undefined?-1:world.time-t;
   const f=age<0?0:Math.min(1,Math.max(0,(age-.28)/.77));
-  pan.position.set(stoveX+.10*f,.947+.06*Math.sin(Math.PI*f),stoveZ+.18*f);
-  pan.rotation.set(-1.24*f,0,.30*f);lid.position.set(.11*f,.22*f*(1-f),.11*f);lid.rotation.z=1.1*f;
+  pan.position.set(stoveX+.10*f,HOT_POT.base+.06*Math.sin(Math.PI*f),stoveZ+.18*f);
+  pan.rotation.set(-1.24*f,0,.30*f);lid.position.set(.205+.11*f,.12+.22*f*(1-f),.04+.11*f);lid.rotation.z=1.32+1.1*f;
   const accident=world.endingState.accidentAt,after=accident===null?-1:world.time-accident;
   indicator.visible=after<0;
+  const potAge=potElapsed(world);
+  for(let i=0;i<bubbles.length;i++){
+   const q=(world.time*(potAge>=0?1.7:.85)+i/bubbles.length)%1,a=i*2.399;
+   const o=bubbles[i];o.visible=after<0;o.position.set(Math.cos(a)*(.04+(i%3)*.028),liquidY+.008*Math.sin(q*Math.PI),Math.sin(a)*(.04+(i%3)*.028));o.scale.setScalar(.008+.022*Math.sin(q*Math.PI));
+  }
+  for(let i=0;i<drops.length;i++){
+   const d=drops[i],q=potAge,a=i*2.399;d.visible=q>=0&&q<.44;
+   if(d.visible)d.position.set(stoveX+Math.cos(a)*(.032+q*.25),HOT_POT.liquid+.65*q-1.5*q*q,stoveZ+Math.sin(a)*(.032+q*.25));
+  }
   for(let i=0;i<steam.length;i++){
    const o=steam[i],q=(world.time*.65+i/steam.length)%1;
    o.visible=after<0;o.position.set(stoveX+Math.sin(i+q*3)*.045,1.09+q*.50,stoveZ+Math.cos(i)*.035);o.scale.setScalar(.032+q*.047);

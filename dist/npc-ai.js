@@ -1,6 +1,6 @@
 import {nextNpcVoice} from './npc-voices.js';
 import {NEST,CHAIR,DOORWAY,KITCHEN_REFUGE,COOK_STATION,inKitchen} from './bedroom.js';
-import {createEndingState,consumeEndingEvents,kitchenPanic} from './ending-system.js';
+import {createEndingState,consumeEndingEvents,kitchenPanic,advancePotEnding} from './ending-system.js';
 import {underFurniture,npcSpaceFree,segmentFurnitureBlocked} from './collision.js';
 import {npcSegmentClear,planNpcPath,KITCHEN_SPOTS} from './npc-navigation.js';
 export {NEST};
@@ -230,6 +230,7 @@ export const PRIORITY_SELECTOR=[
 ];
 export function updateRound(world,p,dt){
  world.events=[];if(world.status!=='playing')return;world.time+=dt;
+ if(advancePotEnding(world,p,(type,payload)=>emit(world,type,payload))){for(const n of world.npcs){n.previousSpeed=n.speed;n.speed=0;}return;}
  for(const n of world.npcs){
   if(n.evacuated){n.speed=0;continue;}
   const bb=n.bb,d=dist(n,p);n.previousSpeed=n.speed;n.speed=0;bb.seen=canSee(n,p);bb.buzz=p.flying&&d<.82&&!segmentBlocked(n,p);

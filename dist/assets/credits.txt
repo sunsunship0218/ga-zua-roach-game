@@ -104,3 +104,6 @@ https://pmc.ncbi.nlm.nih.gov/articles/PMC10926548/
 Game/robot procedural IK examples (conceptual references, no source code copied):
 https://github.com/majidmanzarpour/threejs-procedural-spider
 https://github.com/mithi/hexapod-kinematics-library
+
+Pot ending preview artwork: rabbit-in-pot source https://tenor.com/view/rabbit-rabbitseason-bath-looney-tunes-gif-21182540; side cockroach photograph source https://libyaschannel.com/wp-content/uploads/2016/02/cockroach-close-up-660-1132x670.jpg; manually composited with the previously sourced real dorsal photo. Rights to new third-party imagery not independently verified; review before public redistribution.
+Pot RIP sting: original synthesized performance of a public-domain funeral-march motif (Chopin, Sonata No. 2 Op. 35), no third-party recording. Original synthesized splash effect.
