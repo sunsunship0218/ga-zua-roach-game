@@ -2,7 +2,7 @@ import * as THREE from './vendor/three.module.min.js';
 import {GLTFLoader} from './vendor/loaders/GLTFLoader.js';
 
 // These three baked clips are the artist's original actions, not simulations.
-export const ROACH_ASSETS={world:'./assets/american-roach.glb',head:'./assets/american-head-smooth.glb'};
+export const ROACH_ASSETS={world:'./assets/american-roach.glb',head:'./assets/american-head-macro.glb'};
 
 const approach=(value,target,delta)=>value<target?Math.min(target,value+delta):Math.max(target,value-delta);
 export function createRoachAnimationState(){return {wingExtension:0,flapWeight:0,walkWeight:0,walkSpeed:.9};}
@@ -67,7 +67,7 @@ export async function loadRoachVisual(worldParent,headParent,{software=false}={}
  whole.scene.rotation.y=Math.PI;whole.scene.scale.setScalar(.66);whole.scene.position.set(0,-.176,-.20);
  worldParent.add(worldModel);
  const fpModel=new THREE.Group();fpModel.name='Smokey Brown First Person';fpModel.layers.set(1);fpModel.add(head.scene);
- head.scene.rotation.y=Math.PI;head.scene.scale.setScalar(.034);head.scene.position.set(0,-.031,-.008);
+ head.scene.rotation.y=Math.PI;head.scene.scale.setScalar(.034);head.scene.position.set(0,-.031,-.021);
  headParent.add(fpModel);
  const mixer=new THREE.AnimationMixer(whole.scene);
  const walk=mixer.clipAction(named.Walk).setLoop(THREE.LoopRepeat,Infinity).play();

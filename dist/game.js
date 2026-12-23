@@ -419,7 +419,7 @@ let prev=performance.now();function frame(now){
  if(overview){camera.fov=baseFov(camera.aspect,true);camera.userData.macroLens={blur:0,focus:2};camera.position.set(3.5+roach.position.x*.04,10.9,8.9+roach.position.z*.04);camera.lookAt(2,.24,-.15);}
  else{
  const cameraBob=cinematicEnabled?(flying?Math.sin(clock*8)*.0028:moving?Math.sin(clock*23)*.00035:0):0;
- eye.set(roach.position.x-.018*Math.sin(camYaw),altitude+.013+cameraBob,roach.position.z-.018*Math.cos(camYaw));camera.position.copy(eye);
+ eye.set(roach.position.x-.010*Math.sin(camYaw),altitude+.013+cameraBob,roach.position.z-.010*Math.cos(camYaw));camera.position.copy(eye);
  look.set(-Math.sin(camYaw)*Math.cos(camPitch),Math.sin(camPitch),-Math.cos(camYaw)*Math.cos(camPitch));
  const focusPoints=[];for(const m of models){const head=m.voicePosition();focusPoints.push(head,{x:head.x,y:head.y-.47,z:head.z},{x:head.x,y:.18,z:head.z});}
  const focusTarget=chooseFocus(eye,look,focusPoints,altitude);
@@ -432,7 +432,7 @@ let prev=performance.now();function frame(now){
  camera.rotateX(effect.pitch);camera.rotateZ(effect.roll);
  }
  // Reframe the physical first-person head on narrow screens so it doesn't cover the control area.
- const narrow=THREE.MathUtils.clamp((.90-camera.aspect)/.45,0,1);viewmodel.position.set(0,-.018*narrow,-.012*narrow);viewmodel.rotation.set(flightShot.bodyPitch*.70,0,flightShot.bodyRoll*.70);
+ const narrow=THREE.MathUtils.clamp((.90-camera.aspect)/.45,0,1);viewmodel.position.set(0,-.020*narrow,-.009*narrow);viewmodel.rotation.set(flightShot.bodyPitch*.70,0,flightShot.bodyRoll*.70);
  camera.updateMatrixWorld();
  camera.getWorldDirection(audioForward);audioUp.set(0,1,0).applyQuaternion(camera.quaternion);
  audioSystem.spatialFrame(camera.position,audioForward,audioUp,models.map((m,i)=>[world.npcs[i].profile.id,m.voicePosition()]),!paused&&world.status==='playing');
