@@ -345,15 +345,15 @@ let flying=false,gliding=false,altitude=0,verticalVelocity=0,velocityX=0,velocit
 let airHeading=0,airSpeed=0,blockedFor=0,groundFallVelocity=0;
 let started=false,paused=true;
 let reviewingEnding=false;
-const endingPreload=new Image();endingPreload.src=ENDINGS.fire.image;
+if(ENDINGS.fire.image){const endingPreload=new Image();endingPreload.src=ENDINGS.fire.image;}
 const unlocked=()=>{try{return JSON.parse(localStorage.getItem('gaga-endings-v1')||'[]');}catch{return [];}};
 function unlockEnding(id){try{localStorage.setItem('gaga-endings-v1',JSON.stringify([...new Set([...unlocked(),id])]));}catch{}$('collection').hidden=false;}
 function showEnding(id,review=false){
  const fire=id==='fire',overlay=$('roundEnd');
- reviewingEnding=review;overlay.classList.toggle('fire-result',fire);
+ reviewingEnding=review;overlay.classList.toggle('fire-result',fire&&!!ENDINGS.fire.image);
  $('roundTitle').textContent=fire?ENDINGS.fire.title:'被抓到了！';
- $('roundImage').hidden=!fire;
- if(fire)$('roundImage').src=ENDINGS.fire.image;
+ $('roundImage').hidden=!fire||!ENDINGS.fire.image;
+ if(fire&&ENDINGS.fire.image)$('roundImage').src=ENDINGS.fire.image;
  $('roundText').hidden=fire;$('roundText').textContent=fire?'':'挑戰失敗';
  $('retry').textContent=review?'返回':'再玩一次';$('home').hidden=review;
  overlay.hidden=false;
