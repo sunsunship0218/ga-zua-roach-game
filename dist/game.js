@@ -489,7 +489,7 @@ let prev=performance.now();function frame(now){
  for(const {a,s} of fpAntennae){const amplitude=cinematicEnabled?.72:.30;const contact=s<0?insect.left:insect.right;a.rotation.y=s*(Math.sin(clock*5+s)*.19*amplitude+contact*.32);a.rotation.z=s*(Math.sin(clock*4+s*.4)*.075*amplitude-contact*.16);}
  for(const {wing,s} of wings){wing.rotation.y=THREE.MathUtils.lerp(wing.rotation.y,s*(flying?.80:prep*.65),1-Math.exp(-dt*10));wing.rotation.z=s*(flying?.33:prep*.28);}
  for(const {f,s} of flyWings){f.visible=flying||altitude>landingHeight+.035;f.rotation.y=s*.78;f.rotation.z=s*Math.sin(clock*54)*(gliding&&!input.flightHeld?.12:.52);}
- authoredRoach?.tick(active?dt:0,{flying,gliding,flapping:active&&input.flightHeld,moving,speed:Math.hypot(velocityX,velocityZ),clock,cinematic:cinematicEnabled,launchPrep:prep,sense:insect});
+ authoredRoach?.tick(active?dt:0,{flying,gliding,flapping:active&&input.flightHeld,moving,speed:Math.hypot(velocityX,velocityZ),clock,cinematic:cinematicEnabled,launchPrep:prep,sense:insect,viewPitch:camPitch,groundDistance});
  audioSystem.wing({flying:active&&flying,gliding,flapping:active&&input.flightHeld,speed:Math.hypot(velocityX,velocityZ)});
  const p=playerState();if(!paused&&world.status==='playing'){
  let remaining=dt;while(remaining>0&&world.status==='playing'){const step=Math.min(.025,remaining);updateRound(world,p,step);for(const e of world.events)if(e.type==='ScreamEvent'||e.type==='VoiceEvent')audioSystem.play(e,p,camYaw);else if(e.type==='KitchenAccidentEvent')audioSystem.clatter(e);remaining-=step;}

@@ -1,5 +1,6 @@
 import * as THREE from './vendor/three.module.min.js';
 import {GLTFLoader} from './vendor/loaders/GLTFLoader.js';
+import {createFirstPersonLegs} from './roach-legs.js';
 
 // These three baked clips are the artist's original actions, not simulations.
 export const ROACH_ASSETS={world:'./assets/american-roach.glb',head:'./assets/american-head-macro.glb'};
@@ -82,6 +83,7 @@ export async function loadRoachVisual(worldParent,headParent,{software=false}={}
  const fpModel=new THREE.Group();fpModel.name='Smokey Brown First Person';fpModel.layers.set(1);fpModel.add(head.scene);
  head.scene.rotation.y=Math.PI;head.scene.scale.setScalar(.034);head.scene.position.set(0,-.031,-.021);
  headParent.add(fpModel);
+ const firstPersonLegs=createFirstPersonLegs(whole.scene,head.scene,named.Walk,{software});
  const mixer=new THREE.AnimationMixer(whole.scene);
  const walk=mixer.clipAction(named.Walk).setLoop(THREE.LoopRepeat,Infinity).play();
  const spread=mixer.clipAction(named.WingOpen).setLoop(THREE.LoopOnce,1);spread.clampWhenFinished=true;spread.play();spread.paused=true;
@@ -96,12 +98,13 @@ export async function loadRoachVisual(worldParent,headParent,{software=false}={}
   mixer.update(Math.max(0,dt));
   for(const mesh of morph)for(let i=0;i<mesh.morphTargetInfluences.length;i++)mesh.morphTargetInfluences[i]=state.wingExtension;
   updateHead(feelers,input);
+  firstPersonLegs.tick(input,dt);
  }
  function reset(){
-  Object.assign(state,createRoachAnimationState());
+  Object.assign(state,createRoachAnimationState());firstPersonLegs.reset();
   walk.reset().play();spread.reset().play();spread.paused=true;flap.reset().play();
   tick(0,{flying:false,moving:false,clock:0});
  }
  reset();
- return {tick,reset,worldModel,fpModel,state,clips:named};
+ return {tick,reset,worldModel,fpModel,state,clips:named,firstPersonLegs};
 }
