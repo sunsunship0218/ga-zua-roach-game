@@ -57,16 +57,18 @@ function bend(joint,pitch,yaw){
 function updateHead(antennae,input){
  const clock=input.clock||0,amplitude=input.cinematic===false?.4:1;
  const sense=input.sense||{},flying=!!input.flying,prep=input.launchPrep||0;
+ const motion=input.headPose||{},dragPitch=motion.antennaPitch||0,dragYaw=motion.antennaYaw||0,spread=motion.antennaSpread||0;
  for(const {side,joints} of antennae){
   const contact=flying?0:clamp01(side<0?sense.left:sense.right);
   const wave=Math.sin(clock*(side<0?3.8:4.35)+side)*.09+Math.sin(clock*1.67+side*2)*.055;
   // Slight asynchronous exploratory sweep. Contact flexes progressively
   // from the root into the following flagellum bones, never the camera.
-  bend(joints[0],-.62+wave*amplitude+.11*contact-.06*prep,
-    side*(Math.sin(clock*(side<0?4.6:5.1)+side)*.13*amplitude+.27*contact+(flying?.10:0)));
-  bend(joints[1],.055*contact+Math.sin(clock*4+side+1.3)*.025*amplitude,side*(.25*contact+.028*wave));
-  bend(joints[2],.11*contact+Math.sin(clock*4.8+side)*.022*amplitude,side*(.19*contact+.02*wave));
-  bend(joints[3],.09*contact,side*.12*contact);
+  const free=1-contact*.75;
+  bend(joints[0],-.62+wave*amplitude+.11*contact-.06*prep+dragPitch*.55*free,
+    side*(Math.sin(clock*(side<0?4.6:5.1)+side)*.13*amplitude+.27*contact+(flying?.10:0)+spread*.36)+dragYaw*.54*free);
+  bend(joints[1],.055*contact+Math.sin(clock*4+side+1.3)*.025*amplitude+dragPitch*.34*free,side*(.25*contact+.028*wave+spread*.24)+dragYaw*.36*free);
+  bend(joints[2],.11*contact+Math.sin(clock*4.8+side)*.022*amplitude+dragPitch*.25*free,side*(.19*contact+.02*wave+spread*.13)+dragYaw*.28*free);
+  bend(joints[3],.09*contact+dragPitch*.12*free,side*.12*contact+dragYaw*.16*free);
  }
 }
 const clamp01=v=>THREE.MathUtils.clamp(v||0,0,1);

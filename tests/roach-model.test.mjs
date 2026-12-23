@@ -59,6 +59,12 @@ const l0=left.quaternion.clone(),r0=right.quaternion.clone();
 v.tick(.016,{flying:false,clock:1,sense:{left:1,right:0}});
 assert(left.quaternion.angleTo(l0)>.15,'actual left flagellum bone flexes on contact');
 assert(right.quaternion.angleTo(r0)<1e-6,'opposite feeler retains independent pose');
+v.reset();v.tick(.016,{flying:false,clock:.5,sense:{left:0,right:0}});
+const aRest=left.quaternion.clone(),fixedFoot=v.firstPersonLegs.targets.get('frL').target.clone();
+v.tick(.016,{flying:false,clock:.5,sense:{left:0,right:0},headPose:{antennaPitch:.17,antennaYaw:.22,antennaSpread:.09}});
+assert(left.quaternion.angleTo(aRest)>.04,'actual antenna joint follows additive spring performance');
+assert(v.firstPersonLegs.targets.get('frL').target.distanceTo(fixedFoot)<1e-8,'head performance does not change planted feet');
+
 v.reset();v.tick(.04,{flying:false,launchPrep:.6,clock:1});
 assert(v.state.wingExtension>.1&&v.state.wingExtension<1,'authored wings begin opening before liftoff');
 v.reset();assert(rest.morphTargetInfluences.every(i=>i===0));
