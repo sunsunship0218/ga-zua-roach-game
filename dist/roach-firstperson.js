@@ -33,7 +33,7 @@ export function createMacroAnatomy(head,{software=false}={}){
  // The mesh primitive is under the original armature offset.
  group.position.y=.13061696;head.add(group);
  const eyes=new THREE.MeshPhysicalMaterial({color:0x211614,roughness:.42,metalness:0,clearcoat:.24,clearcoatRoughness:.36});
- if(!software){eyes.bumpMap=ommatidiaMap();eyes.bumpScale=.010;}
+ if(!software){eyes.bumpMap=ommatidiaMap();eyes.bumpScale=.000032;}
  const cuticle=new THREE.MeshStandardMaterial({color:0x643822,roughness:.47,metalness:0});
  const mandibleMat=new THREE.MeshStandardMaterial({color:0x452718,roughness:.37,metalness:0});
  const jointMat=new THREE.MeshStandardMaterial({color:0x876047,roughness:.56,metalness:0});
@@ -73,27 +73,41 @@ export function createMacroAnatomy(head,{software=false}={}){
  return {tick,group};
 }
 
-// Use the exact authored wing geometry, skin weights, textures and current
-// bone animation. Copy the deformed mesh into the macro head's local frame;
-// this is not a synthetic screen overlay or a second independent animation.
+// Use the existing artist's mesh, morph targets, skin weights and PBR
+// material. Clone only the six-bone wing rig into first-person space and
+// rebind its skeleton. Copy local poses, not world-space deformed vertices:
+// the latter can double-apply a moving parent transform and tear the mesh.
 export function createMacroWings(world,head){
- const sources=[],matrix=new THREE.Matrix4(),v=new THREE.Vector3();
- world.traverse(o=>{if(o.isSkinnedMesh&&o.material?.name==='wings')sources.push(o);});
- const copies=sources.map(source=>{
-  const geo=source.geometry.clone();geo.deleteAttribute('skinIndex');geo.deleteAttribute('skinWeight');geo.morphAttributes={};
-  const mesh=fp(new THREE.Mesh(geo,source.material));mesh.name='FP authored animated wing membrane';mesh.visible=false;
-  head.add(mesh);return {source,mesh};
- });
+ const sourceRig=world.getObjectByName('armature_wings');
+ if(!sourceRig)return {tick(){}};
+ const rig=sourceRig.clone(true),mapping=new Map();
+ function pair(source,clone){
+  mapping.set(source,clone);
+  for(let i=0;i<source.children.length;i++)pair(source.children[i],clone.children[i]);
+ }
+ pair(sourceRig,rig);
+ rig.name='FP-authored-wing-rig';
+ const morphs=[];
+ for(const [source,clone] of mapping){
+  clone.layers.set(1);clone.userData.firstPerson=true;
+  if(!source.isSkinnedMesh)continue;
+  const bones=source.skeleton.bones.map(b=>mapping.get(b));
+  if(bones.some(b=>!b)){console.warn('Incomplete first-person wing rig, skipping wing layer');return {tick(){}};}
+  const skeleton=new THREE.Skeleton(bones,source.skeleton.boneInverses.map(m=>m.clone()));
+  clone.bindMode=source.bindMode;
+  clone.bind(skeleton,source.bindMatrix.clone());
+  fp(clone);clone.visible=true;
+  if(source.morphTargetInfluences?.length)morphs.push({source,clone});
+ }
+ rig.visible=false;head.add(rig);
  function tick(visible){
-  for(const {source,mesh} of copies)mesh.visible=visible;
-  if(!visible||!copies.length)return;
-  world.updateWorldMatrix(true,true);
-  for(const {source,mesh} of copies){
-   matrix.copy(world.matrixWorld).invert().multiply(source.matrixWorld);
-   const pos=mesh.geometry.attributes.position;
-   for(let i=0;i<pos.count;i++){source.getVertexPosition(i,v).applyMatrix4(matrix);pos.setXYZ(i,v.x,v.y,v.z);}
-   pos.needsUpdate=true;mesh.geometry.computeVertexNormals();
+  rig.visible=visible;if(!visible)return;
+  for(const [source,clone] of mapping){
+   clone.position.copy(source.position);clone.quaternion.copy(source.quaternion);clone.scale.copy(source.scale);
+  }
+  for(const {source,clone} of morphs){
+   for(let i=0;i<source.morphTargetInfluences.length;i++)clone.morphTargetInfluences[i]=source.morphTargetInfluences[i];
   }
  }
- return {tick};
+ return {tick,rig};
 }

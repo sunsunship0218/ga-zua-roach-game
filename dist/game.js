@@ -616,7 +616,9 @@ let prev=performance.now();function frame(now){
  // Reframe the physical first-person head on narrow screens so it doesn't cover the control area.
  const narrow=THREE.MathUtils.clamp((.90-camera.aspect)/.45,0,1);viewmodel.position.set(headPose.x,-.010*narrow+headPose.y+(flying?0:insect.headBob*.35),-.004*narrow+headPose.z);viewmodel.rotation.set(flightShot.bodyPitch*.70+(flying?-insect.launch*.035:insect.headPitch*.25)+headPose.pitch,headPose.yaw,flightShot.bodyRoll*.70+(flying?0:insect.headRoll*.35)+headPose.roll);
  camera.updateMatrixWorld();
- authoredRoach?.firstPersonLegs.frameHead(camPitch,wide);
+ // Keep the macro rig in camera-local space during flight. A blended world
+ // body mount can intersect the near plane on steep dives.
+ authoredRoach?.firstPersonLegs.frameHead(flying?.42:camPitch,wide);
  camera.getWorldDirection(audioForward);audioUp.set(0,1,0).applyQuaternion(camera.quaternion);
  audioSystem.spatialFrame(camera.position,audioForward,audioUp,models.map((m,i)=>[world.npcs[i].profile.id,m.voicePosition()]),!paused&&world.status==='playing');
  camera.updateProjectionMatrix();renderView();
