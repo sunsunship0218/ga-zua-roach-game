@@ -51,7 +51,7 @@ for(let i=0;i<20;i++)v.tick(.016,{flying:true,flapping:true,clock:i*.016,speed:.
 const x1=samples();v.tick(.05,{flying:true,flapping:true,clock:1,speed:.8});assert(Math.abs(samples()-x1)>.001,'authored flap moves mesh');
 let count=0;v.fpModel.traverse(o=>{if(o.isMesh){assert(o.layers.isEnabled(1));assert(!o.castShadow);count+=o.geometry.index.count/3;}});
 assert.equal(count,11232,'first-person head has baked Catmull-Clark subdivision level two');
-let skinned=0;v.fpModel.traverse(o=>{if(o.isSkinnedMesh){skinned++;assert(o.geometry.attributes.normal);assert(o.geometry.attributes.skinWeight);assert.equal(o.skeleton.bones.length,36);assert(o.material.isMeshPhysicalMaterial);assert.equal(o.material.metalness,0);assert(o.material.roughnessMap);assert(o.material.normalMap);assert(o.material.clearcoatRoughnessMap);}});assert.equal(skinned,2);
+let skinned=0;v.fpModel.traverse(o=>{if(o.isSkinnedMesh){skinned++;assert(o.geometry.attributes.normal);assert(o.geometry.attributes.skinWeight);assert.equal(o.skeleton.bones.length,36);assert(o.material.isMeshPhysicalMaterial);assert.equal(o.material.metalness,0);assert(o.material.roughnessMap);assert(o.material.normalMap);assert(o.material.clearcoatRoughnessMap);assert.equal(o.material.roughness,1);assert(o.material.normalScale.x>=.75);assert(o.material.clearcoat<=.10);}});assert.equal(skinned,2);
 v.reset();assert.equal(v.state.wingExtension,0);assert(rest.morphTargetInfluences.every(i=>i===0));
 assert(Math.abs(samples()-closed)<.001,'reset returns actual wings to closed geometry');
 console.log('authored CC0 roach: walk, extend, flap, glide, land/reset, head mesh verified');

@@ -78,3 +78,11 @@ recompressed to WebP. HDRI original 1K RGBE file, verified against source MD5.
 N8AO 2.1.2 CC0 https://github.com/N8python/n8ao
 pmndrs/postprocessing 6.37.8 Zlib https://github.com/pmndrs/postprocessing
 Three.js r179 RGBELoader and Pass addons (MIT).
+
+v42 first-person cuticle material
+Original CC0 Smokey Brown Cockroach rig and UV mapping retained; deterministic
+procedural normal relief, roughness and subtle color microvariation (no generated
+photograph). Fine antenna relief inspired by microscopic descriptions of
+Periplaneta americana antennal sensilla, not copied from SEM images:
+https://pubmed.ncbi.nlm.nih.gov/688350/
+https://pubmed.ncbi.nlm.nih.gov/11085638/
