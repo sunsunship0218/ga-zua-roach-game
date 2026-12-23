@@ -1,7 +1,7 @@
 // Ending progression listens to gameplay events; no real fire simulation.
 import {inKitchen} from './bedroom.js';
 import {fireTimeline,fireElapsed} from './fire-timeline.js';
-export const ENDINGS=Object.freeze({fire:{id:'fire',title:'燒毀！',image:null}});
+export const ENDINGS=Object.freeze({fire:{id:'fire',title:'燒毀！',image:'./assets/fire-ending-photo.png'}});
 const CHAIN_WINDOW=8;
 export function createEndingState(){
  return {stage:'scare',screamAt:new Map(),relayAt:-Infinity,goalAt:-Infinity,

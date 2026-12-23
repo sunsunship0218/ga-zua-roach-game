@@ -30,8 +30,10 @@ for f in tests/*.test.mjs; do node "$f" || exit; done
 - `dist/air-flight.js`、`dist/input.js`：飛行與操作。
 - `dist/assets/credits.txt`：第三方素材、授權與研究來源。
 
-## 公開版備註
+## 版本與素材授權
 
-此公開原始碼匯出保留 47 個原始開發版本的歷史順序，另有一個匯出整理 commit。由於移除原網站部署識別資料及未確認再散布授權的第三方結局迷因圖，歷史 commit 的 SHA 已重新計算。未變動線上遊戲。公開版結局仍可達成及收藏，僅不顯示迷因照片。
+本專案保留 47 個原始開發版本的歷史順序。匯出時已移除網站部署識別資料並重新計算歷史 commit 的 SHA。
 
-第三方素材維持原授權，詳見 credits。遊戲原始碼尚未指定開源授權；公開 repo 並不代表全部素材或程式碼自動授權任意再利用。
+專案持有人已確認取得兩張火災結局梗圖的使用授權，並授權將它們收錄於本專案。v47 的「燒毀！」結局及收藏回顧使用 `dist/assets/fire-ending-photo.png`。舊版圖片 `dist/assets/fire-ending.jpg` 僅供存檔。
+
+第三方素材各自適用原有授權，來源詳見 [素材清單](dist/assets/credits.txt)。遊戲原始碼尚未指定開源授權。收錄於此不代表授予任意使用或再散布的權利。
