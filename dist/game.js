@@ -10,7 +10,7 @@ import {TAKEOFF_SPEED,TAKEOFF_VERTICAL,steerInput,advanceAirMotion,flightViewPit
 import {moveHorizontal,verticalBounds,ROOM_FLIGHT_TOP,settleSupport,supportSurface} from './collision.js';
 import {renderBedroom} from './bedroom-render.js';
 import {ENDINGS} from './ending-system.js';
-import {fireTimeline,fireElapsed} from './fire-timeline.js';
+import {fireElapsed,endingDirection} from './fire-timeline.js';
 import {createFireVFX} from './fire-vfx.js';
 import {DOORWAY,COOK_STATION,inKitchen} from './bedroom.js';
 import {createRound,updateRound,isHidden,isNest,NEST} from './npc-ai.js';
@@ -315,7 +315,7 @@ $('collection').addEventListener('click',()=>{if(unlocked().includes('fire'))sho
 
 function updateMode(){document.body.dataset.flight=flying?(gliding?'glide':'powered'):'ground';}
 function flap(){
- if(paused||world.status!=='playing'||fireTimeline(fireElapsed(world)).wide)return;
+ if(paused||world.status!=='playing'||endingDirection(fireElapsed(world)).directing)return;
  if(!flying){
   flying=true;gliding=false;verticalVelocity=TAKEOFF_VERTICAL;groundPitch=pitch;pitch=Math.min(pitch,.18);
   // Diagonal launch: carry ground speed forward; never lift in place.
@@ -335,8 +335,8 @@ function land(n=null){
  if(n)perch(n);else console.info('LandingSurface:',supportSurface(roach.position.x,roach.position.z,altitude),altitude.toFixed(3)+' m');updateMode();
 }
 function playerState(){return {x:roach.position.x,z:roach.position.z,y:altitude,flying,flightID,flightAge,perchedOn};}
-function toggleView(){overview=!overview;cinematic.reset();flightCinema.reset();$('view').textContent=overview?'蟑螂視角':'俯視視角';if(!paused)root.focus();}
-function reset(){authoredRoach?.reset();audioSystem.stop();cinematic.reset();flightCinema.reset();roach.position.set(0,.006,.80);flying=gliding=false;altitude=verticalVelocity=velocityX=velocityZ=bank=heading=yaw=camYaw=airHeading=airSpeed=blockedFor=groundFallVelocity=0;pitch=camPitch=groundPitch=.42;flightID=0;flightAge=99;perchedOn=null;perchOffset=null;resetNPC();updateMode();}
+function toggleView(){if(endingDirection(fireElapsed(world)).directing)return;overview=!overview;cinematic.reset();flightCinema.reset();$('view').textContent=overview?'蟑螂視角':'俯視視角';if(!paused)root.focus();}
+function reset(){authoredRoach?.reset();audioSystem.stop();cinematic.reset();flightCinema.reset();roach.position.set(0,.006,.80);flying=gliding=false;altitude=verticalVelocity=velocityX=velocityZ=bank=heading=yaw=camYaw=airHeading=airSpeed=blockedFor=groundFallVelocity=0;pitch=camPitch=groundPitch=.42;flightID=0;flightAge=99;perchedOn=null;perchOffset=null;resetNPC();$('fireCurtain').style.setProperty('--cut-fade','0');$('fireCurtain').style.setProperty('--cut-bars','0');document.body.dataset.fireCinema='false';document.body.style.setProperty('--cinema-ui-opacity','1');updateMode();}
 function setPaused(value){paused=value;if(value)audioSystem.stop();document.body.dataset.paused=String(value);$('pauseScreen').hidden=!value||!started||world.status!=='playing';input.clear();if(!paused)root.focus();}
 function begin(){reviewingEnding=false;started=true;$('startScreen').hidden=true;reset();setPaused(false);}
 $('start').addEventListener('click',begin);
@@ -357,17 +357,17 @@ function resize(){
  viewportWidth=w;viewportHeight=h;renderRatio=ratio;camera.aspect=w/h;camera.updateProjectionMatrix();
  renderer.setPixelRatio(ratio);renderer.setSize(w,h);
 }
-const input=createInputRouter({root,canvas:renderer.domElement,onFlight:flap,onView:toggleView,onReset:()=>{reset();setPaused(false);},onLook:(dx,dy,mode)=>{if(paused||overview)return;const sensitivity=mode==='touch'?.00365:.0042;yaw-=dx*sensitivity;pitch=THREE.MathUtils.clamp(pitch-dy*sensitivity,flying?-1.35:-.9,1.43);},onMode:(mode)=>{inputMode=mode;resize();},isActive:()=>!paused&&world.status==='playing'&&!fireTimeline(fireElapsed(world)).wide,isFlying:()=>flying});
+const input=createInputRouter({root,canvas:renderer.domElement,onFlight:flap,onView:toggleView,onReset:()=>{reset();setPaused(false);},onLook:(dx,dy,mode)=>{if(paused||overview||endingDirection(fireElapsed(world)).directing)return;const sensitivity=mode==='touch'?.00365:.0042;yaw-=dx*sensitivity;pitch=THREE.MathUtils.clamp(pitch-dy*sensitivity,flying?-1.35:-.9,1.43);},onMode:(mode)=>{inputMode=mode;resize();},isActive:()=>!paused&&world.status==='playing'&&!endingDirection(fireElapsed(world)).directing,isFlying:()=>flying});
 const audioForward=new THREE.Vector3(),audioUp=new THREE.Vector3();
 const target=new THREE.Vector3(),camTarget=new THREE.Vector3(),look=new THREE.Vector3(),eye=new THREE.Vector3(),offset=new THREE.Vector3(0,2.5,3.5);
 addEventListener('resize',resize);window.visualViewport?.addEventListener('resize',resize);new ResizeObserver(resize).observe(root);resize();
 function label(el,world){const local=world.clone().applyMatrix4(camera.matrixWorldInverse),v=world.clone().project(camera);el.style.display=(local.z>=0||Math.abs(v.x)>1||Math.abs(v.y)>1||v.z>1)?'none':'block';el.style.left=((v.x+1)*viewportWidth*.5)+'px';el.style.top=((1-v.y)*viewportHeight*.5)+'px';}
 let prev=performance.now();function frame(now){
  const dt=paused?0:Math.max(0,Math.min((now-prev)/1000,.15));prev=now;clock+=dt;flightAge+=dt;
- const active=!paused&&world.status==='playing'&&!fireTimeline(fireElapsed(world)).wide;
+ const active=!paused&&world.status==='playing'&&!endingDirection(fireElapsed(world)).directing;
  const rawMove=active?input.move():{x:0,y:0};
  const flapping=active&&input.flightHeld;
- const lookInput=input.look();yaw+=lookInput.x*dt*1.9;
+ const lookInput=active?input.look():{x:0,y:0};yaw+=lookInput.x*dt*1.9;
  if(active&&flying)yaw=steerInput(yaw,rawMove.x,dt);
  pitch=THREE.MathUtils.clamp(pitch+lookInput.y*dt*1.5,flying?-1.35:-.9,1.43);
  let verticalTarget=0;
@@ -442,8 +442,13 @@ let prev=performance.now();function frame(now){
   }
  }
  bedroom.kitchenAction(world);
- const fireShot=fireVFX.tick(world,inputMode==='touch'||software),wide=overview||fireShot.wide;
- document.body.dataset.fireCinema=fireShot.wide?'true':'false';
+ const fireShot=fireVFX.tick(world,inputMode==='touch'||software),direction=endingDirection(fireElapsed(world)),wide=overview||direction.wide;
+ if(direction.directing&&document.body.dataset.fireCinema!=='true')input.clear();
+ document.body.dataset.fireCinema=direction.directing?'true':'false';
+ const curtain=$('fireCurtain');
+ curtain.style.setProperty('--cut-fade',String(direction.fade));
+ curtain.style.setProperty('--cut-bars',String(direction.bars));
+ document.body.style.setProperty('--cinema-ui-opacity',String(direction.ui));
  // Warm grading only during the staged ending; restore immediately on restart.
  const heat=fireShot.active?fireShot.coverage:0;
  style.key=heat>0?new THREE.Color(0xffd2a0).lerp(new THREE.Color(0xff8b43),heat*.75).getHex():0xffd2a0;
@@ -453,7 +458,18 @@ let prev=performance.now();function frame(now){
  flightShot=flightCinema.tick(dt,{enabled:cinematicEnabled,flying,overview:false,mobile:inputMode==='touch',yaw:camYaw,vx:velocityX,vz:velocityZ,vy:verticalVelocity});
  // Apply visual attitude to the actual roach model in the overview as well.
  body.rotation.z=cinematicEnabled?flightShot.roll:0;if(flying&&cinematicEnabled)body.rotation.x+=flightShot.pitch*.75;
- if(wide){camera.fov=baseFov(camera.aspect,true);camera.userData.macroLens={blur:0,focus:2};camera.position.set(3.5+(fireShot.wide?0:roach.position.x*.04),10.9+(fireShot.wide&&camera.aspect<1?3:0),8.9+(fireShot.wide?0:roach.position.z*.04));camera.lookAt(2,.24,-.15);}
+ if(wide){
+  camera.fov=baseFov(camera.aspect,true);camera.userData.macroLens={blur:0,focus:2};
+  if(direction.wide){
+   // No interpolating a first-person pose through ceilings or furniture.
+   // The new shot is revealed only after the blackout.
+   const push=cinematicEnabled?direction.push:0,shotY=camera.aspect<1?13.9:10.9;
+   camera.position.set(3.5-.12*push,shotY*(1-.047*push),8.9*(1-.047*push));
+   camera.lookAt(2,.24,-.15);
+  }else{
+   camera.position.set(3.5+roach.position.x*.04,10.9,8.9+roach.position.z*.04);camera.lookAt(2,.24,-.15);
+  }
+ }
  else{
  const cameraBob=cinematicEnabled?(flying?Math.sin(clock*8)*.0028:moving?Math.sin(clock*23)*.00035:0):0;
  eye.set(roach.position.x-.010*Math.sin(camYaw),altitude+.013+cameraBob,roach.position.z-.010*Math.cos(camYaw));camera.position.copy(eye);
@@ -474,7 +490,7 @@ let prev=performance.now();function frame(now){
  camera.getWorldDirection(audioForward);audioUp.set(0,1,0).applyQuaternion(camera.quaternion);
  audioSystem.spatialFrame(camera.position,audioForward,audioUp,models.map((m,i)=>[world.npcs[i].profile.id,m.voicePosition()]),!paused&&world.status==='playing');
  camera.updateProjectionMatrix();renderView();
- flightStreaks.draw(wide?0:(camera.userData.macroLens?.flow||0),clock,flightShot.roll,inputMode==='touch');
+ flightStreaks.draw(direction.directing||wide?0:(camera.userData.macroLens?.flow||0),clock,flightShot.roll,inputMode==='touch');
  if(world.endingState.stage==='pursue'){
  const inside=inKitchen(roach.position);
  // Guide via the door when crossing rooms, not straight through a wall.

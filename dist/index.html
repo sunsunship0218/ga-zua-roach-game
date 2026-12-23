@@ -62,7 +62,7 @@ body[data-input="touch"] .help-desktop{display:none}
 #roundEnd.fire-result{background:#100b08f0}
 #roundEnd.fire-result .panel{width:min(100%,720px);background:#1e1410;border-color:#a55a326c;padding:14px;overflow:auto;animation:reveal-fire .7s ease-out both}
 #roundEnd.fire-result h2{font-size:clamp(30px,8vw,48px);margin:0 0 10px;color:#ffb66b;text-shadow:0 3px 22px #f7531b55}
-@keyframes reveal-fire{from{opacity:0;transform:scale(.97)}to{opacity:1;transform:scale(1)}}
+@keyframes reveal-fire{from{opacity:0}to{opacity:1}}
 @media(prefers-reduced-motion:reduce){#roundEnd.fire-result .panel{animation:none}}
 @media(orientation:landscape) and (max-height:500px){#roundEnd.fire-result .panel{width:min(100%,640px);display:grid;grid-template-columns:1.5fr 1fr;grid-template-rows:1fr auto auto;gap:6px;align-items:center}#roundImage{grid-column:1;grid-row:1/4;max-height:82dvh}#roundTitle{grid-column:2;align-self:end}#retry,#home{grid-column:2;align-self:start;margin:0}}
 .hint{position:absolute;inset:0;display:grid;place-items:center;z-index:30;background:#17262d;font-size:16px}
@@ -79,13 +79,22 @@ body[data-input="touch"] .help-desktop{display:none}
  .options{display:grid;grid-template-columns:1fr 1fr;gap:0 8px}
  .help{margin-top:7px;line-height:1.4}
 }
-body[data-fire-cinema="true"] #touchControls{visibility:hidden;pointer-events:none}
-body[data-fire-cinema="true"] .objective{visibility:hidden}
+/* Film matte is composited outside WebGL and cannot affect flight physics. */
+#fireCurtain{position:absolute;inset:0;z-index:1;pointer-events:none;--cut-fade:0;--cut-bars:0}
+#fireCurtain .fade{position:absolute;inset:0;background:#080706;opacity:var(--cut-fade)}
+#fireCurtain .matte{position:absolute;left:0;right:0;height:clamp(22px,7dvh,72px);background:#080706;transform:scaleY(var(--cut-bars))}
+#fireCurtain .matte.top{top:0;transform-origin:top}
+#fireCurtain .matte.bottom{bottom:0;transform-origin:bottom}
+.objective,#touchControls{opacity:var(--cinema-ui-opacity,1)}
+body[data-fire-cinema="true"] #touchControls,body[data-fire-cinema="true"] #flight{pointer-events:none}
+body[data-fire-cinema="true"] #touchControls{touch-action:none}
+@media(orientation:portrait){#fireCurtain .matte{height:clamp(22px,5dvh,48px)}}
 </style>
 </head>
 <body data-paused="true">
 <div id="stage">
 <main id="game" tabindex="0" aria-label="嘎抓！3D 蟑螂遊戲"></main>
+<div id="fireCurtain" aria-hidden="true"><div class="fade"></div><div class="matte top"></div><div class="matte bottom"></div></div>
 <div class="hud">
  <div class="objective">
   <div id="goal" class="goal">同時嚇到兩人</div>
