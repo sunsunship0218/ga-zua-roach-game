@@ -139,5 +139,22 @@ export function updateRound(world,p,dt){
   if(kitchenPanic(n)&&!n.bb.kitchenReported){n.bb.kitchenReported=true;emit(world,'KitchenPanicEvent',{source:n.profile.id,x:n.x,z:n.z});}
   else if(!kitchenPanic(n))n.bb.kitchenReported=false;
  }
+ // An actual SECOND player encounter is needed after the NPCs retreat.
+ const ending=world.endingState;
+ if(ending.stage==='pursue'&&ending.kitchenEntered){
+  if(ending.kitchenFlightID===null)ending.kitchenFlightID=p.flightID;
+  const panicked=world.npcs.filter(kitchenPanic);
+  const nearby=inKitchen(p)&&panicked.some(n=>dist(n,p)<=1.15);
+  if(!nearby)ending.kitchenApproachArmed=true;
+  const freshApproach=ending.kitchenApproachArmed||p.flightID!==ending.kitchenFlightID;
+  const target=panicked.find(n=>dist(n,p)<=.95&&canSee(n,p));
+  if(freshApproach&&world.time-ending.kitchenAt>=.6&&inKitchen(p)&&p.flying&&p.y>=.12&&p.y<=2.10&&target){
+    emit(world,'KitchenScareEvent',{source:target.profile.id,x:p.x,y:p.y,z:p.z,flying:true});
+    emit(world,'VoiceEvent',{source:target.profile.id,x:target.x,z:target.z,clip:target.profile.id==='A'?'a_entry':'b_entry_zh',level:'face',intensity:1});
+  }
+ }
+ if(ending.stage==='escape'&&!p.flying&&isNest(p)){
+   emit(world,'NestReturnEvent',{x:p.x,y:p.y,z:p.z,flying:false});
+ }
  consumeEndingEvents(world,[...world.events],(type,payload)=>emit(world,type,payload));
 }

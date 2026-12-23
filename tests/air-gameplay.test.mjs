@@ -21,5 +21,41 @@ for(let i=0;i<600&&world.status==='playing';i++){
  }
  updateRound(world,{x,z,y,flying,flightID:1,flightAge:time},dt);
 }
-assert.ok(world.goalLatched);assert.equal(world.status,'won');assert.equal(world.ending,'fire');
-console.log('PASS: forward takeoff scares both NPCs, chain reaches kitchen and triggers fire ending');
+assert.ok(world.goalLatched);assert.equal(world.status,'playing','initial scare and NPC retreat cannot win');
+assert.equal(world.endingState.stage,'pursue');assert.ok(world.endingState.kitchenEntered);
+let flightID=1,flightAge=10;
+const stepRound=()=>updateRound(world,{x,z,y,flying,flightID,flightAge},dt);
+function walkTo(tx,tz){
+ for(let i=0;i<1200&&Math.hypot(tx-x,tz-z)>.035&&world.status==='playing';i++){
+  const dx=tx-x,dz=tz-z,d=Math.hypot(dx,dz),p=moveHorizontal(x,z,y,dx/d*Math.min(d,.75*dt),dz/d*Math.min(d,.75*dt));
+  x=p.x;z=p.z;stepRound();
+ }
+ assert(world.status==='won'||Math.hypot(tx-x,tz-z)<.06,'walked through real collision map to '+tx+','+tz+' from '+x+','+z);
+}
+// Exit the nest through its open side and cross the doorway to the kitchen.
+assert.equal(flying,false);walkTo(0,1.35);walkTo(4.7,1.35);walkTo(4.7,1.94);
+assert.equal(world.status,'playing');
+const target=world.npcs.find(n=>n.x>4.18);assert.ok(target);
+flightID++;flightAge=0;flying=true;vy=TAKEOFF_VERTICAL;
+heading=Math.atan2(x-target.x,z-target.z);speed=TAKEOFF_SPEED;blocked=0;
+for(let i=0;i<120&&world.endingState.stage!=='escape';i++){
+ const desiredYaw=Math.atan2(x-target.x,z-target.z);
+ const r=advanceAirMotion({heading,speed,desiredYaw,throttle:0,pitch:.02,flapping:true,blocked:false},dt);
+ heading=r.heading;const p=moveHorizontal(x,z,y,r.x*dt,r.z*dt);speed=Math.hypot(p.x-x,p.z-z)/dt;x=p.x;z=p.z;
+ const bounds=verticalBounds(x,z,y),n=skyAltitude(y,vy,r.vertical,dt,bounds.floor,bounds.ceiling);y=n.height;vy=n.velocity;flightAge+=dt;stepRound();
+}
+assert.equal(world.endingState.stage,'escape','new actual flight approach to kitchen NPC triggers phase three');
+assert.equal(world.status,'playing');
+for(let i=0;i<360&&flying;i++){
+ const desiredYaw=Math.atan2(x-4.6,z-1.94);
+ const r=advanceAirMotion({heading,speed,desiredYaw,throttle:-.5,pitch:-.48,flapping:false,blocked:false},dt);
+ heading=r.heading;const p=moveHorizontal(x,z,y,r.x*dt,r.z*dt);speed=Math.hypot(p.x-x,p.z-z)/dt;x=p.x;z=p.z;
+ const bounds=verticalBounds(x,z,y),n=skyAltitude(y,vy,Math.min(r.vertical,-.45),dt,bounds.floor,bounds.ceiling);y=n.height;vy=n.velocity;flightAge+=dt;if(n.landed)flying=false;stepRound();
+}
+assert.equal(flying,false);
+if(world.status==='playing'){
+ // Return through the same wall opening, then the open entrance to the nest.
+ walkTo(4.7,1.94);walkTo(4.7,1.35);walkTo(0,1.35);walkTo(0,1.85);
+}
+assert.equal(world.status,'won');assert.equal(world.ending,'fire');
+console.log('PASS: launch scares both → independently cross doorway → fly close again → land and escape to nest');

@@ -10,7 +10,7 @@ import {TAKEOFF_SPEED,TAKEOFF_VERTICAL,steerInput,advanceAirMotion,flightViewPit
 import {moveHorizontal,verticalBounds,ROOM_FLIGHT_TOP,settleSupport,supportSurface} from './collision.js';
 import {renderBedroom} from './bedroom-render.js';
 import {ENDINGS} from './ending-system.js';
-import {DOORWAY,KITCHEN_REFUGE} from './bedroom.js';
+import {DOORWAY,KITCHEN_REFUGE,inKitchen} from './bedroom.js';
 import {createRound,updateRound,isHidden,isNest,NEST} from './npc-ai.js';
 import {createScreamAudio} from './scream-audio.js';
 import {createGait,advanceGait,gaitClipPhase} from './footsteps.js';
@@ -195,7 +195,7 @@ function updateHUD(p){
   fearBars[i].style.width=n.bb.fear+'%';
  }
  hideState.hidden=!isHidden(p);
- putText(goal,world.goalLatched?'恐慌蔓延到廚房':'同時嚇到兩人');
+ putText(goal,world.endingState.stage==='escape'?'逃回巢穴':world.goalLatched?'追到廚房再嚇一次':'同時嚇到兩人');
  nestWay.hidden=!world.goalLatched||world.status!=='playing';
  nestLabel.hidden=true;
 }
@@ -439,8 +439,13 @@ let prev=performance.now();function frame(now){
  camera.updateProjectionMatrix();renderView();
  flightStreaks.draw(overview?0:(camera.userData.macroLens?.flow||0),clock,flightShot.roll,inputMode==='touch');
  if(world.goalLatched){
- label(nestLabel,new THREE.Vector3(NEST.x,.20,NEST.z));
- const dx=KITCHEN_REFUGE.x-roach.position.x,dz=KITCHEN_REFUGE.z-roach.position.z;const relative=Math.atan2(-dx,-dz)-camYaw;const arrow=THREE.MathUtils.euclideanModulo(relative+Math.PI,Math.PI*2)-Math.PI;$('nestPointer').style.transform='rotate('+(-arrow)+'rad)';putText($('nestDist'),Math.hypot(dx,dz).toFixed(1)+' m');
+ const escape=world.endingState.stage==='escape',inside=inKitchen(roach.position);
+ // Guide via the door when crossing rooms, not straight through a wall.
+ let target=escape?NEST:KITCHEN_REFUGE;
+ if(escape&&inside)target={x:DOORWAY.x-.36,z:DOORWAY.z};
+ else if(!escape&&!inside)target={x:DOORWAY.x+.36,z:DOORWAY.z};
+ label(nestLabel,new THREE.Vector3(target.x,.20,target.z));
+ const dx=target.x-roach.position.x,dz=target.z-roach.position.z;const relative=Math.atan2(-dx,-dz)-camYaw;const arrow=THREE.MathUtils.euclideanModulo(relative+Math.PI,Math.PI*2)-Math.PI;$('nestPointer').style.transform='rotate('+(-arrow)+'rad)';putText($('nestDist'),Math.hypot(dx,dz).toFixed(1)+' m');
  }
  requestAnimationFrame(frame);
 }
