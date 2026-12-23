@@ -14,6 +14,7 @@ import {DOORWAY,KITCHEN_REFUGE} from './bedroom.js';
 import {createRound,updateRound,isHidden,isNest,NEST} from './npc-ai.js';
 import {createScreamAudio} from './scream-audio.js';
 import {createGait,advanceGait,gaitClipPhase} from './footsteps.js';
+import {loadRoachVisual} from './roach-model.js';
 const $=id=>document.getElementById(id), root=$('game'), hint=$('hint');
 const scene=new THREE.Scene();scene.background=new THREE.Color(0x65757e);scene.fog=new THREE.Fog(0x65757e,6,18);
 const style={name:'微距恐怖喜劇',sky:0x354958,floor:0x8a6e55,wall:0x9a9b92,key:0xffd2a0,fill:0x77bdda,hemi:0xadc8de,ground:0x454650,keyPower:3.5,fillPower:.85,ambient:1.2,exposure:1.08,dir:[-3,4,-2],shadow:.40};
@@ -22,6 +23,15 @@ const camera=new THREE.PerspectiveCamera(73,1,.0006,35);scene.add(camera);
 function softwareRenderer(){
  const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d',{alpha:false}),blurCanvas=document.createElement('canvas'),blurCtx=blurCanvas.getContext('2d',{alpha:false});let w=1,h=1,pixelRatio=1;
  const v=new THREE.Vector3(),a=new THREE.Vector3(),b=new THREE.Vector3(),c=new THREE.Vector3(),n=new THREE.Vector3(),ab=new THREE.Vector3(),ac=new THREE.Vector3(),light=new THREE.Vector3(-.5,1,.6).normalize(),cameraPos=new THREE.Vector3(),toCamera=new THREE.Vector3(),rgb=new THREE.Color(),fog=new THREE.Color(0x65757e);const proj=new THREE.Matrix4();
+ const texturePixels=new WeakMap(),skinVertex=new THREE.Vector3(),texTint=new THREE.Color();
+ const sampleTexture=(map,uv,a,b,c)=>{
+  if(!map||!uv)return null;
+  let pixels=texturePixels.get(map);
+  if(!pixels){try{const temp=document.createElement('canvas');temp.width=temp.height=128;const context=temp.getContext('2d',{willReadFrequently:true});context.drawImage(map.image,0,0,128,128);pixels=context.getImageData(0,0,128,128).data;texturePixels.set(map,pixels);}catch{return null;}}
+  const x=(uv.getX(a)+uv.getX(b)+uv.getX(c))/3,y=(uv.getY(a)+uv.getY(b)+uv.getY(c))/3;
+  const u=THREE.MathUtils.clamp(Math.round(x*127),0,127),v=THREE.MathUtils.clamp(Math.round((map.flipY?1-y:y)*127),0,127),i=(v*128+u)*4;
+  return texTint.setRGB(pixels[i]/255,pixels[i+1]/255,pixels[i+2]/255,THREE.SRGBColorSpace);
+ };
  const projectView=(point,camera)=>{v.copy(point).applyMatrix4(camera.projectionMatrix);return [v.x*w/2+w/2,-v.y*h/2+h/2,point.z];};
  const clipNear=(pts,near)=>{const out=[];for(let i=0;i<pts.length;i++){const a=pts[i],b=pts[(i+1)%pts.length],ai=a.z<=-near,bi=b.z<=-near;if(ai)out.push(a);if(ai!==bi)out.push(a.clone().lerp(b,(-near-a.z)/(b.z-a.z)));}return out;};
  const drawPoly=(pts,color,alpha)=>{ctx.globalAlpha=alpha;ctx.fillStyle=color;ctx.beginPath();ctx.moveTo(pts[0][0],pts[0][1]);for(let i=1;i<pts.length;i++)ctx.lineTo(pts[i][0],pts[i][1]);ctx.closePath();ctx.fill();if(alpha===1){ctx.strokeStyle=color;ctx.lineWidth=.55;ctx.stroke();}};
@@ -37,7 +47,10 @@ function softwareRenderer(){
    const points=Array.from({length:8},(_,i)=>{const a=i*Math.PI/4;return new THREE.Vector3(sx+Math.cos(a)*Math.max(scale.x,scale.z),.0007,sz+Math.sin(a)*Math.max(scale.x,scale.z,scale.y*.7));});
    const clipped=clipNear(points.map(p=>p.applyMatrix4(camera.matrixWorldInverse)),camera.near);if(clipped.length>=3)shadows.push(clipped.map(p=>projectView(p,camera)));}
    const len=index?index.count:pos.count,pr=[],wr=[];
-   for(let i=0;i<pos.count;i++){pr.push(new THREE.Vector3().fromBufferAttribute(pos,i).applyMatrix4(view));wr.push(new THREE.Vector3().fromBufferAttribute(pos,i).applyMatrix4(world));}
+   for(let i=0;i<pos.count;i++){
+    if(o.userData.authoredRoach){o.getVertexPosition(i,skinVertex);pr.push(skinVertex.clone().applyMatrix4(view));wr.push(skinVertex.clone().applyMatrix4(world));}
+    else{pr.push(new THREE.Vector3().fromBufferAttribute(pos,i).applyMatrix4(view));wr.push(new THREE.Vector3().fromBufferAttribute(pos,i).applyMatrix4(world));}
+   }
    for(let i=0;i<len;i+=3){const ia=index?index.getX(i):i,ib=index?index.getX(i+1):i+1,ic=index?index.getX(i+2):i+2;const clipped=clipNear([pr[ia],pr[ib],pr[ic]],camera.near);if(clipped.length<3)continue;
     a.copy(wr[ia]);b.copy(wr[ib]);c.copy(wr[ic]);ab.subVectors(b,a);ac.subVectors(c,a);n.crossVectors(ab,ac).normalize();toCamera.subVectors(cameraPos,a);
     if(mt.side!==THREE.DoubleSide&&n.dot(toCamera)<=0)continue;
@@ -45,7 +58,7 @@ function softwareRenderer(){
     lit.copy(ambientColor).multiplyScalar(.15+.24*style.ambient);
     // Color is linear; combine the real 3D face normal with key and fill directions.
     const key=.28*style.keyPower*Math.max(0,n.dot(keyDir)),fill=.22*style.fillPower*Math.max(0,n.dot(secondary));lit.r+=keyColor.r*key+fillColor.r*fill;lit.g+=keyColor.g*key+fillColor.g*fill;lit.b+=keyColor.b*key+fillColor.b*fill;
-    rgb.copy(mt.color).multiply(lit).multiplyScalar(style.exposure);
+    rgb.copy(mt.color);if(o.userData.authoredRoach){const tint=sampleTexture(mt.map,o.geometry.attributes.uv,ia,ib,ic);if(tint)rgb.multiply(tint);else rgb.set(0x643724);}rgb.multiply(lit).multiplyScalar(style.exposure);
     if(mt.roughness<.5){const half=keyDir.clone().add(toCamera.clone().normalize()).normalize(),spec=Math.pow(Math.max(0,n.dot(half)),30)*.26;rgb.r+=spec*keyColor.r;rgb.g+=spec*keyColor.g;rgb.b+=spec*keyColor.b;}
    }rgb.lerp(fog,THREE.MathUtils.clamp((toCamera.length()-(camera.userData.overview?17:6))/12,0,.6));const points=clipped.map(p=>projectView(p,camera));polys.push({pts:points,z:-clipped.reduce((sum,p)=>sum+p.z,0)/clipped.length,color:'#'+rgb.getHexString(),alpha:mt.opacity??1,floor:o.userData.floor,floorLayer:o.userData.floorLayer||0,sortBias:o.userData.sortBias||0,firstPerson:o.userData.firstPerson});
    }
@@ -189,18 +202,19 @@ function updateHUD(p){
 function resetNPC(){world=createRound();for(let i=0;i<models.length;i++){models[i].human.position.set(world.npcs[i].x,0,world.npcs[i].z);models[i].human.rotation.y=0;}$('roundEnd').hidden=true;}
 const roach=new THREE.Group();roach.position.set(0,.006,.80);roach.scale.setScalar(.034);scene.add(roach);
 const body=new THREE.Group();roach.add(body);
-ball(body,brown,0,0,.15,.31,.16,.61);
-for(let i=0;i<5;i++){ball(body,i%2?brown:headmat,0,-.045,.04+i*.10,.29-i*.021,.10,.22);}
-ball(body,brown,0,.026,-.25,.28,.15,.26);ball(body,headmat,0,0,-.48,.19,.135,.19);
-ball(body,black,-.147,.055,-.53,.065,.069,.077);ball(body,black,.147,.055,-.53,.065,.069,.077);
+const legacyBody=new THREE.Group();body.add(legacyBody);
+ball(legacyBody,brown,0,0,.15,.31,.16,.61);
+for(let i=0;i<5;i++){ball(legacyBody,i%2?brown:headmat,0,-.045,.04+i*.10,.29-i*.021,.10,.22);}
+ball(legacyBody,brown,0,.026,-.25,.28,.15,.26);ball(legacyBody,headmat,0,0,-.48,.19,.135,.19);
+ball(legacyBody,black,-.147,.055,-.53,.065,.069,.077);ball(legacyBody,black,.147,.055,-.53,.065,.069,.077);
 const wings=[],flyWings=[],legs=[],antennae=[];
 for(const s of [-1,1]){
- const wing=new THREE.Group();wing.position.set(s*.024,.09,-.19);body.add(wing);ball(wing,shell,s*.145,.018,.36,.149,.085,.51);wings.push({wing,s});
- const f=new THREE.Group();f.position.set(s*.10,.07,-.15);body.add(f);
+ const wing=new THREE.Group();wing.position.set(s*.024,.09,-.19);legacyBody.add(wing);ball(wing,shell,s*.145,.018,.36,.149,.085,.51);wings.push({wing,s});
+ const f=new THREE.Group();f.position.set(s*.10,.07,-.15);legacyBody.add(f);
  const fm=new THREE.MeshStandardMaterial({color:0xe7b87a,roughness:.42,transparent:true,opacity:.72,side:THREE.DoubleSide});
  ball(f,fm,s*.34,0,.34,.36,.018,.45);f.visible=false;flyWings.push({f,s});
- const a=new THREE.Group();a.position.set(s*.105,.07,-.58);const curve=new THREE.CatmullRomCurve3([[0,0,0],[s*.09,.06,-.24],[s*.20,.085,-.50],[s*.35,.015,-.82],[s*.45,-.03,-1.0]].map(v=>new THREE.Vector3(...v)));mesh(a,new THREE.TubeGeometry(curve,software?12:24,.013,software?5:7,false),headmat,0,0,0);body.add(a);antennae.push({a,s});
- for(let i=0;i<3;i++){const g=new THREE.Group();g.position.set(s*.19,-.03,-.27+i*.28);body.add(g);const spread=[-.21,.02,.26][i];
+ const a=new THREE.Group();a.position.set(s*.105,.07,-.58);const curve=new THREE.CatmullRomCurve3([[0,0,0],[s*.09,.06,-.24],[s*.20,.085,-.50],[s*.35,.015,-.82],[s*.45,-.03,-1.0]].map(v=>new THREE.Vector3(...v)));mesh(a,new THREE.TubeGeometry(curve,software?12:24,.013,software?5:7,false),headmat,0,0,0);legacyBody.add(a);antennae.push({a,s});
+ for(let i=0;i<3;i++){const g=new THREE.Group();g.position.set(s*.19,-.03,-.27+i*.28);legacyBody.add(g);const spread=[-.21,.02,.26][i];
  rod(g,brown,[0,0,0],[s*.24,.08,spread],.032,.023);
  rod(g,headmat,[s*.24,.08,spread],[s*.42,-.12,spread+.09],.022,.013);
  rod(g,headmat,[s*.42,-.12,spread+.09],[s*.51,-.14,spread+.20],.013,.007);
@@ -210,16 +224,17 @@ for(const s of [-1,1]){
 const shadow=new THREE.Mesh(new THREE.CircleGeometry(0.65,48),new THREE.MeshBasicMaterial({color:0x10191b,transparent:true,opacity:.15,depthWrite:false}));shadow.rotation.x=-Math.PI/2;shadow.position.y=.0007;scene.add(shadow);
 const ring=new THREE.Mesh(new THREE.RingGeometry(.73,.76,56),new THREE.MeshBasicMaterial({color:0xe9b86d,transparent:true,opacity:.65,side:THREE.DoubleSide}));ring.rotation.x=-Math.PI/2;ring.position.y=.0009;scene.add(ring);
 const viewmodel=new THREE.Group();camera.add(viewmodel);
+const legacyHead=new THREE.Group();viewmodel.add(legacyHead);
 const fpAntennae=[];
 const chitin=mat(0x4d2115,.28,.08),chitinRim=mat(0x69351c,.38,.04),eyeMat=mat(0x140e10,.17,.16);
-const fpHead=ball(viewmodel,chitin,0,-.0205,-.0188,.0092,.0071,.0104);fpHead.castShadow=false;fpHead.receiveShadow=false;
-const fpPlate=ball(viewmodel,chitinRim,0,-.023,-.0115,.012,.006,.011);fpPlate.castShadow=false;fpPlate.receiveShadow=false;
+const fpHead=ball(legacyHead,chitin,0,-.0205,-.0188,.0092,.0071,.0104);fpHead.castShadow=false;fpHead.receiveShadow=false;
+const fpPlate=ball(legacyHead,chitinRim,0,-.023,-.0115,.012,.006,.011);fpPlate.castShadow=false;fpPlate.receiveShadow=false;
 for(const sign of [-1,1]){
- const compound=ball(viewmodel,eyeMat,sign*.0074,-.0183,-.0218,.0032,.0034,.0035);compound.castShadow=false;compound.receiveShadow=false;
- const socket=ball(viewmodel,chitinRim,sign*.0037,-.0146,-.023,.00135,.001,.0013);socket.castShadow=false;socket.receiveShadow=false;
+ const compound=ball(legacyHead,eyeMat,sign*.0074,-.0183,-.0218,.0032,.0034,.0035);compound.castShadow=false;compound.receiveShadow=false;
+ const socket=ball(legacyHead,chitinRim,sign*.0037,-.0146,-.023,.00135,.001,.0013);socket.castShadow=false;socket.receiveShadow=false;
 }
 for(const s of [-1,1]){
- const a=new THREE.Group();a.position.set(s*.0037,-.0146,-.023);viewmodel.add(a);
+ const a=new THREE.Group();a.position.set(s*.0037,-.0146,-.023);legacyHead.add(a);
  const points=[[0,0,0],[s*.004,.004,-.004],[s*.010,.010,-.012],[s*.020,.015,-.023],[s*.028,.017,-.034],[s*.033,.014,-.043]].map(p=>new THREE.Vector3(...p));
  const curve=new THREE.CatmullRomCurve3(points);const geo=new THREE.TubeGeometry(curve,32,.00025,7,false);const attr=geo.attributes.position;const cv=new THREE.Vector3(),vv=new THREE.Vector3();for(let i=0;i<=32;i++){curve.getPointAt(i/32,cv);for(let j=0;j<=7;j++){const k=i*8+j;vv.fromBufferAttribute(attr,k).sub(cv).multiplyScalar(1-.72*i/32).add(cv);attr.setXYZ(k,vv.x,vv.y,vv.z);}}geo.computeVertexNormals();
  const antenna=mesh(a,geo,headmat,0,0,0);antenna.castShadow=false;antenna.receiveShadow=false;fpAntennae.push({a,s});
@@ -228,6 +243,14 @@ for(const s of [-1,1]){
 // the camera-attached head and antennae intersect the floor at crawler height.
 viewmodel.traverse(o=>{o.userData.firstPerson=true;o.layers.set(1);});
 for(const light of [ambient,sun,fill])light.layers.enable(1);
+let authoredRoach=null;
+// Retain the existing procedural model only when the asset request fails.
+// The software renderer also supports skinning and a simplified texture sample.
+loadRoachVisual(body,viewmodel,{software}).then(visual=>{
+ authoredRoach=visual;legacyBody.visible=false;legacyHead.visible=false;
+ console.info('Smokey Brown Cockroach: authored model and all three clips loaded');
+}).catch(error=>console.warn('Authored roach could not load; existing model retained',error));
+
 function renderView(){
  const lens=camera.userData.macroLens;
  if(macroDOF&&lens?.blur>0&&!overview){
@@ -283,7 +306,7 @@ function land(n=null){
 }
 function playerState(){return {x:roach.position.x,z:roach.position.z,y:altitude,flying,flightID,flightAge,perchedOn};}
 function toggleView(){overview=!overview;cinematic.reset();flightCinema.reset();$('view').textContent=overview?'蟑螂視角':'俯視視角';if(!paused)root.focus();}
-function reset(){audioSystem.stop();cinematic.reset();flightCinema.reset();roach.position.set(0,.006,.80);flying=gliding=false;altitude=verticalVelocity=velocityX=velocityZ=bank=heading=yaw=camYaw=airHeading=airSpeed=blockedFor=groundFallVelocity=0;pitch=camPitch=groundPitch=.42;flightID=0;flightAge=99;perchedOn=null;perchOffset=null;resetNPC();updateMode();}
+function reset(){authoredRoach?.reset();audioSystem.stop();cinematic.reset();flightCinema.reset();roach.position.set(0,.006,.80);flying=gliding=false;altitude=verticalVelocity=velocityX=velocityZ=bank=heading=yaw=camYaw=airHeading=airSpeed=blockedFor=groundFallVelocity=0;pitch=camPitch=groundPitch=.42;flightID=0;flightAge=99;perchedOn=null;perchOffset=null;resetNPC();updateMode();}
 function setPaused(value){paused=value;if(value)audioSystem.stop();document.body.dataset.paused=String(value);$('pauseScreen').hidden=!value||!started||world.status!=='playing';input.clear();if(!paused)root.focus();}
 function begin(){reviewingEnding=false;started=true;$('startScreen').hidden=true;reset();setPaused(false);}
 $('start').addEventListener('click',begin);
@@ -373,6 +396,7 @@ let prev=performance.now();function frame(now){
  for(const {a,s} of fpAntennae){const amplitude=cinematicEnabled?.72:.30;a.rotation.y=s*Math.sin(clock*5+s)*.19*amplitude;a.rotation.z=s*Math.sin(clock*4+s*.4)*.075*amplitude;}
  for(const {wing,s} of wings){wing.rotation.y=THREE.MathUtils.lerp(wing.rotation.y,s*(flying?.80:0),1-Math.exp(-dt*10));wing.rotation.z=s*(flying?.33:0);}
  for(const {f,s} of flyWings){f.visible=flying||altitude>landingHeight+.035;f.rotation.y=s*.78;f.rotation.z=s*Math.sin(clock*54)*(gliding&&!input.flightHeld?.12:.52);}
+ authoredRoach?.tick(active?dt:0,{flying,gliding,flapping:active&&input.flightHeld,moving,speed:Math.hypot(velocityX,velocityZ),clock,cinematic:cinematicEnabled});
  audioSystem.wing({flying:active&&flying,gliding,flapping:active&&input.flightHeld,speed:Math.hypot(velocityX,velocityZ)});
  const p=playerState();if(!paused&&world.status==='playing'){
  let remaining=dt;while(remaining>0&&world.status==='playing'){const step=Math.min(.025,remaining);updateRound(world,p,step);for(const e of world.events)if(e.type==='ScreamEvent'||e.type==='VoiceEvent')audioSystem.play(e,p,camYaw);remaining-=step;}

@@ -41,3 +41,11 @@ Player wing loops (CC0): antoineopeng — Dragonfly.wav (447319), field recordin
 Mobile UI reference: Sky official Two-Handed Mode movement and jump/boost controls (https://thatgamecompany.helpshift.com/hc/en/13-sky-beta/faq/375-how-do-i-get-my-character-to-move/). Original controls: visible floating stick and held thrust only; flight-state changes remain automatic.
 
 fire-ending-photo.png: user-supplied original Disaster Girl photograph, with a manually masked and composited real insect photograph (no generative AI). Cockroach photograph: Alex Wild, Insects Unlocked, University of Texas at Austin; Periplaneta americana (25585111140), CC0 1.0 public domain dedication. Source: https://commons.wikimedia.org/wiki/File:Periplaneta_americana_(25585111140).jpg . Changes: cutout, affine rotation/scale, clone-stamp matching of the original background.
+
+Player model and animations:
+Smokey Brown Cockroach Cycles — OndoreLibre, CC0 (Public Domain).
+Original: https://blendswap.com/blend/5384
+Original Blender 2.63 body, wing, antenna rig and walk/open/flap actions,
+diffuse texture and height map (converted to standard glTF PBR normal map).
+Converted to GLB; particles omitted for real-time use, first-person head extracted
+from the original skin, and playback synchronized with existing flight physics.

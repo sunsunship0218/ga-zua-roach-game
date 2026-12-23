@@ -1,0 +1,56 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import * as THREE from '../dist/vendor/three.module.min.js';
+import {createRoachAnimationState,advanceRoachAnimation,loadRoachVisual} from '../dist/roach-model.js';
+
+globalThis.self=globalThis;
+globalThis.ProgressEvent=class {constructor(type,init){this.type=type;Object.assign(this,init)}};
+globalThis.createImageBitmap=async()=>({width:1024,height:1024,close(){}});
+const fetchOriginal=globalThis.fetch;
+globalThis.fetch=async(input,init)=>{
+ const uri=typeof input==='string'?input:input.url;
+ if(uri?.startsWith('./assets/'))return new Response(await fs.readFile(new URL('../dist/'+uri.slice(2),import.meta.url)),{headers:{'Content-Type':'model/gltf-binary'}});
+ return fetchOriginal(input,init);
+};
+// FileLoader builds a Request first. Map the static path onto an inert URL.
+const RequestOriginal=globalThis.Request;
+globalThis.Request=class extends RequestOriginal {
+ constructor(input,init){super(typeof input==='string'&&input.startsWith('./assets/')?'https://local.test/'+input.slice(2):input,init);}
+};
+globalThis.fetch=async(input,init)=>{
+ const uri=typeof input==='string'?input:input.url;
+ if(uri?.startsWith('https://local.test/assets/')){
+  const b=await fs.readFile(new URL('../dist/'+uri.slice('https://local.test/'.length),import.meta.url));
+  return new Response(b,{headers:{'Content-Type':'model/gltf-binary','Content-Length':String(b.length)}});
+ }
+ return fetchOriginal(input,init);
+};
+let s=createRoachAnimationState();
+for(let i=0;i<20;i++)advanceRoachAnimation(s,{flying:true,flapping:true,speed:.9},.016);
+assert.equal(s.wingExtension,1);assert(s.flapWeight>.3);
+for(let i=0;i<15;i++)advanceRoachAnimation(s,{flying:true,gliding:true,speed:.8},.016);
+assert.equal(s.wingExtension,1);assert.equal(s.flapWeight,0);
+for(let i=0;i<20;i++)advanceRoachAnimation(s,{flying:false,moving:true,speed:.3},.016);
+assert.equal(s.wingExtension,0);assert.equal(s.walkWeight,1);
+
+const world=new THREE.Group(),head=new THREE.Group();
+const v=await loadRoachVisual(world,head);
+assert.equal(Object.keys(v.clips).length,3);
+assert(v.clips.Walk.tracks.length>20);assert(v.clips.WingOpen.duration>.15);assert(v.clips.WingFlap.duration>.25);
+const rest=v.worldModel.getObjectByName('wings');assert(rest.isSkinnedMesh);
+assert.equal(rest.morphTargetInfluences.length,4);
+const samples=()=>{
+ world.updateMatrixWorld(true);rest.skeleton.update();rest.computeBoundingBox();
+ return rest.boundingBox.clone().applyMatrix4(rest.matrixWorld).getSize(new THREE.Vector3()).x;
+};
+const closed=samples();
+for(let i=0;i<15;i++)v.tick(.016,{flying:true,gliding:true,clock:i*.016,speed:.6});
+assert.equal(v.state.wingExtension,1);assert(rest.morphTargetInfluences.every(i=>i===1));
+assert(samples()>closed*1.5,'wings physically spread');
+for(let i=0;i<20;i++)v.tick(.016,{flying:true,flapping:true,clock:i*.016,speed:.8});
+const x1=samples();v.tick(.05,{flying:true,flapping:true,clock:1,speed:.8});assert(Math.abs(samples()-x1)>.001,'authored flap moves mesh');
+let count=0;v.fpModel.traverse(o=>{if(o.isMesh){assert(o.layers.isEnabled(1));assert(!o.castShadow);count+=o.geometry.index.count/3;}});
+assert(count>100&&count<1000,'first-person head keeps real optimized geometry');
+v.reset();assert.equal(v.state.wingExtension,0);assert(rest.morphTargetInfluences.every(i=>i===0));
+assert(Math.abs(samples()-closed)<.001,'reset returns actual wings to closed geometry');
+console.log('authored CC0 roach: walk, extend, flap, glide, land/reset, head mesh verified');
