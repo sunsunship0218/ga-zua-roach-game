@@ -60,7 +60,19 @@ export function createScreamAudio(button){
    activeSteps.add(step);src.onended=()=>{emitter.dispose();activeSteps.delete(step);};src.start();console.info('FootstepAudio started: NPC '+n.profile.id+' '+key+' '+speed.toFixed(2)+' m/s');
   }catch{}
  }
- return {stop,footstep,
+ function clatter(e){
+  if(muted||!ctx||!spatial||ctx.state!=='running')return;
+  try{
+   const gain=ctx.createGain(),now=ctx.currentTime;
+   gain.gain.setValueAtTime(.12,now);gain.gain.exponentialRampToValueAtTime(.001,now+.46);
+   const emitter=spatial.source(gain,{x:e.x,y:1,z:e.z},'step');
+   for(const [i,f] of [720,1230,1890].entries()){
+    const o=ctx.createOscillator();o.type='triangle';o.frequency.setValueAtTime(f,now);o.frequency.exponentialRampToValueAtTime(f*.68,now+.32);
+    o.connect(gain);o.start(now+i*.02);o.stop(now+.47+i*.02);if(i===2)o.onended=()=>emitter.dispose();
+   }
+  }catch{}
+ }
+ return {stop,footstep,clatter,
   spatialFrame(position,direction,up,sourcePositions,enabled){
    if(!spatial)return;
    spatial.pose(position,direction,up);spatial.mute(muted||!enabled);
@@ -70,7 +82,7 @@ export function createScreamAudio(button){
   wing(state){wingMixer.update(ctx,buffers,!muted&&ctx?.state==='running',state,spatial?.master);},syncActions(npcs){
   for(const n of npcs){const old=active.get(n.profile.id);if(!old)continue;
    const longPanic=['a_pant','b_pant'].includes(old.clip);
-   if(n.state==='Daily Routine'||(longPanic&&n.action==='panicWait'&&old.level!=='pant')||(old.level==='pant'&&n.action==='flee'))stopSource(n.profile.id,true);
+   if((n.state==='Daily Routine'&&n.action!=='cookAlert')||(longPanic&&n.action==='panicWait'&&old.level!=='pant')||(old.level==='pant'&&n.action==='flee'))stopSource(n.profile.id,true);
   }
  },play(event,player,yaw){
   if(muted||!ctx||!spatial||ctx.state!=='running')return;

@@ -100,5 +100,40 @@ export function renderBedroom({THREE,scene,box,ball,mat,floorMat,wall,dark,strip
  box(scene,trim,7.59,.94,-.52,.40,.012,.50);
  box(scene,handle,7.82,1.035,-.52,.035,.19,.035);
  box(scene,handle,7.73,1.12,-.52,.22,.035,.035);
- return {ceiling,walls,partition,cutaway};
+ // A visible cooking station and stylized accident animation. The prop
+ // animation is scripted and the smoke is a purely fictional particle effect.
+ const stoveX=6.70,stoveZ=-3.02;
+ const pan=new THREE.Group();scene.add(pan);
+ const panMat=mat(0x53565a,.38,.4),inner=mat(0x262a2c,.65),lidMat=mat(0xadb0ae,.37,.3);
+ ball(pan,panMat,0,.035,0,.15,.055,.145);
+ ball(pan,inner,0,.065,0,.132,.026,.126);
+ box(pan,trim,0,.05,.19,.033,.033,.19);
+ const lid=new THREE.Group();pan.add(lid);
+ ball(lid,lidMat,0,.096,0,.146,.024,.14);ball(lid,trim,0,.13,0,.027,.021,.027);
+ const warm=new THREE.MeshBasicMaterial({color:0xe9a55a});const indicator=ball(scene,warm,stoveX,.95,stoveZ,.12,.008,.13);
+ const steamMat=new THREE.MeshStandardMaterial({color:0xdce4de,transparent:true,opacity:.17,depthWrite:false,roughness:1});
+ const smokeMat=new THREE.MeshStandardMaterial({color:0x62666b,transparent:true,opacity:.55,depthWrite:false,roughness:1});
+ const steam=Array.from({length:6},()=>ball(scene,steamMat,stoveX,1.14,stoveZ,.035,.06,.035));
+ const smoke=Array.from({length:9},()=>ball(scene,smokeMat,stoveX,1.14,stoveZ,.10,.13,.10));
+ const flashMat=new THREE.MeshBasicMaterial({color:0xffa64a,transparent:true,opacity:.75,depthWrite:false});
+ const flash=ball(scene,flashMat,stoveX,1.12,stoveZ,.18,.22,.18);
+ function kitchenAction(world){
+  const cook=world.npcs.find(n=>n.profile.role==='cook'),t=cook?.bb.accidentStart;
+  const age=t===null||t===undefined?-1:world.time-t;
+  const f=age<0?0:Math.min(1,Math.max(0,(age-.28)/.77));
+  pan.position.set(stoveX+.10*f,.947+.06*Math.sin(Math.PI*f),stoveZ+.18*f);
+  pan.rotation.set(-1.24*f,0,.30*f);lid.position.set(.11*f,.22*f*(1-f),.11*f);lid.rotation.z=1.1*f;
+  const accident=world.endingState.accidentAt,after=accident===null?-1:world.time-accident;
+  indicator.visible=after<0;
+  for(let i=0;i<steam.length;i++){
+   const o=steam[i],q=(world.time*.65+i/steam.length)%1;
+   o.visible=after<0;o.position.set(stoveX+Math.sin(i+q*3)*.045,1.09+q*.50,stoveZ+Math.cos(i)*.035);o.scale.setScalar(.032+q*.047);
+  }
+  for(let i=0;i<smoke.length;i++){
+   const o=smoke[i],q=(Math.max(0,after)*.65+i/smoke.length)%1;
+   o.visible=after>=0;o.position.set(stoveX+Math.sin(i*2+q*4)*.14,1.02+q*1.40,stoveZ+Math.cos(i+q)*.12);o.scale.setScalar(.09+q*.14);
+  }
+  flash.visible=after>=0&&after<.45;flash.scale.setScalar(.13+Math.max(0,after)*.5);flash.material.opacity=Math.max(0,.75-after*1.6);
+ }
+ return {ceiling,walls,partition,cutaway,kitchenAction};
 }

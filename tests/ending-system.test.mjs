@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {createEndingState,consumeEndingEvents} from '../dist/ending-system.js';
 const start=()=>({status:'playing',time:1,goalLatched:false,endingState:createEndingState(),npcs:[
- {profile:{id:'A'},state:'Panic',x:0,z:0},{profile:{id:'B'},state:'Panic',x:1,z:0}]});
+ {profile:{id:'A'},state:'Panic',x:0,z:0},{profile:{id:'B'},state:'Panic',x:1,z:0},{profile:{id:'C'},state:'Daily Routine',x:6.66,z:-2.34,bb:{accidentDone:false}}]});
 let w=start(),out=[];const emit=(type,payload)=>out.push({type,...payload});
 const act=(events)=>consumeEndingEvents(w,events,emit);
 act([{type:'ScreamEvent',source:'A',time:1},{type:'VoiceEvent',source:'B',time:1}]);
@@ -13,12 +13,15 @@ act([{type:'KitchenPanicEvent',source:'B',time:3}]);
 assert.ok(w.endingState.kitchenEntered);assert.equal(w.status,'playing','NPC entering kitchen does not end game');
 w.time=4;act([{type:'NestReturnEvent',x:0,z:1.85,y:0,flying:false,time:4}]);
 assert.equal(w.status,'playing','early nest return is not a win');
-act([{type:'KitchenScareEvent',source:'B',x:4.6,z:1.9,y:.4,flying:false,time:4}]);
-assert.equal(w.endingState.stage,'pursue','ground interaction cannot trigger kitchen scare');
-act([{type:'KitchenScareEvent',source:'B',x:3.5,z:1.9,y:.4,flying:true,time:4}]);
-assert.equal(w.endingState.stage,'pursue','player must physically be in the kitchen');
 act([{type:'KitchenScareEvent',source:'B',x:4.6,z:1.9,y:.4,flying:true,time:4}]);
-assert.equal(w.endingState.stage,'escape');assert.equal(w.status,'playing','second scare does not end game yet');
+assert.equal(w.endingState.stage,'pursue','flying near a retreating NPC is not an accident');
+act([{type:'KitchenAccidentEvent',source:'C',time:4}]);
+assert.equal(w.endingState.stage,'pursue','cook must complete actual action');
+w.npcs[2].bb.accidentDone=true;
+act([{type:'KitchenAccidentEvent',source:'B',time:4}]);
+assert.equal(w.endingState.stage,'pursue','only the cook can finish the kitchen accident');
+act([{type:'KitchenAccidentEvent',source:'C',time:4}]);
+assert.equal(w.endingState.stage,'escape');assert.equal(w.status,'playing','accident does not end game until escape');
 w.time=5;act([{type:'NestReturnEvent',x:0,z:1.85,y:.5,flying:true,time:5}]);
 assert.equal(w.status,'playing','flying over nest does not win');
 act([{type:'NestReturnEvent',x:0,z:1.85,y:0,flying:false,time:5}]);
@@ -28,4 +31,4 @@ w=start();act([{type:'ScreamEvent',source:'A',time:1}]);w.time=11;act([{type:'He
 assert.equal(w.goalLatched,false,'old scream cannot combine with new scream');
 w=start();act([{type:'ScreamEvent',source:'A',time:1},{type:'HeardScreamEvent',source:'A',target:'A',time:1},{type:'ScreamEvent',source:'B',time:1}]);
 assert.equal(w.goalLatched,false,'self relay is invalid');
-console.log('PASS: recent two-NPC relay → kitchen arrival (not win) → fresh flying scare → actual landed nest return → one ending');
+console.log('PASS: recent two-NPC relay → kitchen arrival (not win) → cook accident → actual landed nest return → one ending');

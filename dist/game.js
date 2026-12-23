@@ -10,7 +10,7 @@ import {TAKEOFF_SPEED,TAKEOFF_VERTICAL,steerInput,advanceAirMotion,flightViewPit
 import {moveHorizontal,verticalBounds,ROOM_FLIGHT_TOP,settleSupport,supportSurface} from './collision.js';
 import {renderBedroom} from './bedroom-render.js';
 import {ENDINGS} from './ending-system.js';
-import {DOORWAY,KITCHEN_REFUGE,inKitchen} from './bedroom.js';
+import {DOORWAY,COOK_STATION,inKitchen} from './bedroom.js';
 import {createRound,updateRound,isHidden,isNest,NEST} from './npc-ai.js';
 import {createScreamAudio} from './scream-audio.js';
 import {createGait,advanceGait,gaitClipPhase} from './footsteps.js';
@@ -121,7 +121,7 @@ function clipPose(name,time,out){const clip=animationData.clips[name],sample=(ti
 
 function makeHuman(npc){
  const human=new THREE.Group();human.position.set(npc.x,0,npc.z);human.scale.setScalar(.53);scene.add(human);
- const bodyMat=npc.profile.id==='A'?mat(0xb5b9c0):mat(0xb6b3ad),jointMat=mat(npc.profile.id==='A'?0x798b9b:0x9b8879);
+ const bodyMat=npc.profile.id==='C'?mat(0x8bb8a4):npc.profile.id==='A'?mat(0xb5b9c0):mat(0xb6b3ad),jointMat=mat(npc.profile.id==='C'?0x537d68:npc.profile.id==='A'?0x798b9b:0x9b8879);
  const pose=animationData.joints.map(()=>new THREE.Vector3()),sample=pose.map(()=>new THREE.Vector3()),runSample=pose.map(()=>new THREE.Vector3());
 const head=ball(human,bodyMat,0,0,0,.245,.30,.235);
 const neckPart=ball(human,jointMat,0,0,0,.13,.14,.13);
@@ -164,7 +164,7 @@ function applyPose(){
    let clip='Idle_Loop',speed=1;
    if(n.action==='sit')clip='Sitting_Idle_Loop';
    else if(n.action==='attack'){clip=n.bb.attackKind==='stomp'?'Idle_Loop':'Punch_Jab';speed=1.65;}
-   else if(n.action==='alert'||n.action==='panicWait')clip='Hit_Chest';
+   else if(['alert','panicWait','cookAlert','stumble'].includes(n.action))clip='Hit_Chest';
    n.animTime+=dt*speed;clipPose(clip,n.animTime,sample);
   }
   const blend=initialized?1-Math.exp(-dt*13):1;initialized=true;
@@ -173,6 +173,22 @@ function applyPose(){
   if(n.action==='attack'&&n.bb.attackKind==='stomp'){
    const phase=THREE.MathUtils.clamp(1-(n.bb.attackAt-world.time)/.48,0,1),lift=.62*Math.sin(Math.PI*Math.pow(phase,.65));
    for(const j of ['foot_r','ball_r','calf_r']){pose[joints[j]].y+=lift;pose[joints[j]].z+=.30*Math.sin(Math.PI*phase);}
+  }
+  // Cooking: animate both forearms in front of the torso. On the accident,
+  // recoil and sweep the arm, followed by actual locomotion.
+  if(n.action==='cook'||n.action==='stumble'){
+   const t=n.action==='stumble'?Math.max(0,Math.min(1,(world.time-n.bb.accidentStart)/1.05)):0;
+   for(const side of ['l','r']){
+    const sign=side==='l'?1:-1,sh=pose[joints['upperarm_'+side]],el=pose[joints['lowerarm_'+side]],ha=pose[joints['hand_'+side]];
+    if(n.action==='cook'){
+     el.copy(sh).add(new THREE.Vector3(sign*.12,-.52,.27));
+     ha.copy(el).add(new THREE.Vector3(sign*.07,.02,.43+Math.sin(world.time*3+sign)*.075));
+    }else{
+     const sweep=Math.sin(Math.PI*t);
+     el.copy(sh).add(new THREE.Vector3(sign*(.28+.35*sweep),-.12+.28*sweep,.31));
+     ha.copy(el).add(new THREE.Vector3(sign*(.10+.24*sweep),.34*sweep,.36));
+    }
+   }
   }
   applyPose();
   return motion;
@@ -186,16 +202,16 @@ function applyPose(){
 let world=createRound();
 const models=world.npcs.map(makeHuman);
 const audioSystem=createScreamAudio($('mute')), goal=$('goal'), nestWay=$('nestWay'), nestLabel=$('nestLabel'), hideState=$('hideState');
-const fearCards=[$('fearCardA'),$('fearCardB')],fearBars=[$('fearA'),$('fearB')];
+const fearCards=[$('fearCardA'),$('fearCardB'),$('fearCardC')],fearBars=[$('fearA'),$('fearB'),$('fearC')];
 const putText=(el,t)=>{if(el.textContent!==t)el.textContent=t;};
 function updateHUD(p){
  for(const [i,n] of world.npcs.entries()){
   fearCards[i].classList.toggle('panic',n.state==='Panic');
-  fearCards[i].classList.toggle('done',world.goalLatched);
+  fearCards[i].classList.toggle('done',i===2?world.endingState.accidentAt!==null:world.goalLatched);
   fearBars[i].style.width=n.bb.fear+'%';
  }
  hideState.hidden=!isHidden(p);
- putText(goal,world.endingState.stage==='escape'?'逃回巢穴':world.goalLatched?'追到廚房再嚇一次':'同時嚇到兩人');
+ putText(goal,world.endingState.stage==='escape'?'逃回巢穴':world.goalLatched?'嚇正在煮飯的人':'同時嚇到兩人');
  nestWay.hidden=!world.goalLatched||world.status!=='playing';
  nestLabel.hidden=true;
 }
@@ -399,7 +415,7 @@ let prev=performance.now();function frame(now){
  authoredRoach?.tick(active?dt:0,{flying,gliding,flapping:active&&input.flightHeld,moving,speed:Math.hypot(velocityX,velocityZ),clock,cinematic:cinematicEnabled});
  audioSystem.wing({flying:active&&flying,gliding,flapping:active&&input.flightHeld,speed:Math.hypot(velocityX,velocityZ)});
  const p=playerState();if(!paused&&world.status==='playing'){
- let remaining=dt;while(remaining>0&&world.status==='playing'){const step=Math.min(.025,remaining);updateRound(world,p,step);for(const e of world.events)if(e.type==='ScreamEvent'||e.type==='VoiceEvent')audioSystem.play(e,p,camYaw);remaining-=step;}
+ let remaining=dt;while(remaining>0&&world.status==='playing'){const step=Math.min(.025,remaining);updateRound(world,p,step);for(const e of world.events)if(e.type==='ScreamEvent'||e.type==='VoiceEvent')audioSystem.play(e,p,camYaw);else if(e.type==='KitchenAccidentEvent')audioSystem.clatter(e);remaining-=step;}
  audioSystem.syncActions(world.npcs);
  if(world.status!=='playing'){setPaused(true);showEnding(world.ending);}
  }
@@ -411,7 +427,7 @@ let prev=performance.now();function frame(now){
    if(cinematicEnabled&&!overview)cinematic.footstep({distance:Math.hypot(position.x-p.x,position.z-p.z),altitude:p.y,speed:contact.speed,side:contact.side});
   }
  }
- updateHUD(p);shadow.position.x=ring.position.x=roach.position.x;shadow.position.z=ring.position.z=roach.position.z;shadow.material.opacity=.12;shadow.scale.setScalar(.038);ring.scale.setScalar(.048);
+ bedroom.kitchenAction(world);updateHUD(p);shadow.position.x=ring.position.x=roach.position.x;shadow.position.z=ring.position.z=roach.position.z;shadow.material.opacity=.12;shadow.scale.setScalar(.038);ring.scale.setScalar(.048);
  ceilingMesh.visible=!overview;bedroom.walls.front.visible=!overview;bedroom.walls.right.visible=!overview;bedroom.partition.visible=!overview;bedroom.cutaway.visible=overview;camera.userData.overview=overview;scene.fog.near=overview?17:6;scene.fog.far=overview?32:18;roach.visible=overview;shadow.visible=overview;ring.visible=overview;viewmodel.visible=!overview;
  flightShot=flightCinema.tick(dt,{enabled:cinematicEnabled,flying,overview:false,mobile:inputMode==='touch',yaw:camYaw,vx:velocityX,vz:velocityZ,vy:verticalVelocity});
  // Apply visual attitude to the actual roach model in the overview as well.
@@ -441,9 +457,11 @@ let prev=performance.now();function frame(now){
  if(world.goalLatched){
  const escape=world.endingState.stage==='escape',inside=inKitchen(roach.position);
  // Guide via the door when crossing rooms, not straight through a wall.
- let target=escape?NEST:KITCHEN_REFUGE;
+ let target=escape?NEST:COOK_STATION;
  if(escape&&inside)target={x:DOORWAY.x-.36,z:DOORWAY.z};
  else if(!escape&&!inside)target={x:DOORWAY.x+.36,z:DOORWAY.z};
+ else if(!escape&&inside&&roach.position.x<6.4&&roach.position.z>-.05)target={x:6.64,z:.82};
+ else if(!escape&&inside&&roach.position.x<6.4)target={x:6.64,z:roach.position.z< -1.65?-2.1:.82};
  label(nestLabel,new THREE.Vector3(target.x,.20,target.z));
  const dx=target.x-roach.position.x,dz=target.z-roach.position.z;const relative=Math.atan2(-dx,-dz)-camYaw;const arrow=THREE.MathUtils.euclideanModulo(relative+Math.PI,Math.PI*2)-Math.PI;$('nestPointer').style.transform='rotate('+(-arrow)+'rad)';putText($('nestDist'),Math.hypot(dx,dz).toFixed(1)+' m');
  }

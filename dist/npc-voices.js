@@ -50,7 +50,7 @@ export function nextNpcVoice(n,p,now,random=Math.random){
  // Each actor still has a cooldown so jitter around the boundary cannot spam sound.
  if(changed&&['face','fly','attack'].includes(group)&&now-(bb.lastVoiceAt??-100)>=1.05)bb.nextVoiceAt=Math.min(bb.nextVoiceAt,now);
  if(now<bb.nextVoiceAt)return null;
- const actor=pools[n.profile.id];
+ const actor=pools[n.profile.id==='C'?'A':n.profile.id];
  // Mix a genuine nonverbal startle with a Taiwanese Mandarin line on continued panic.
  // New face encounters get the immediate involuntary reaction before speech.
  const urgent=group==='high'||group==='face';

@@ -1,5 +1,5 @@
 import {nextNpcVoice} from './npc-voices.js';
-import {NEST,CHAIR,DOORWAY,KITCHEN_REFUGE,inKitchen} from './bedroom.js';
+import {NEST,CHAIR,DOORWAY,KITCHEN_REFUGE,COOK_STATION,KITCHEN_EXIT,inKitchen} from './bedroom.js';
 import {createEndingState,consumeEndingEvents,kitchenPanic} from './ending-system.js';
 import {underFurniture,npcSpaceFree,segmentFurnitureBlocked} from './collision.js';
 export {NEST};
@@ -11,11 +11,12 @@ const copy=p=>({x:p.x,z:p.z});
 const turn=(n,a,dt)=>{n.yaw+=Math.atan2(Math.sin(a-n.yaw),Math.cos(a-n.yaw))*Math.min(1,dt*10);};
 export const NPC_PROFILES=[
  {id:'A',name:'膽小',start:{x:-.15,z:-.72},threshold:57,hearing:3.4,vision:1.38,courage:.25,run:1.46,patrol:[{x:-.55,z:-.9},{x:.1,z:-1.5},{x:-.15,z:-.72}]},
- {id:'B',name:'勇敢',start:{x:1.00,z:-.80},threshold:86,hearing:3.6,vision:1.48,courage:.8,run:1.68,patrol:[{x:1.05,z:-.8},{x:.8,z:-1.55},{x:1.15,z:-.3}]}
+ {id:'B',name:'勇敢',start:{x:1.00,z:-.80},threshold:86,hearing:3.6,vision:1.48,courage:.8,run:1.68,patrol:[{x:1.05,z:-.8},{x:.8,z:-1.55},{x:1.15,z:-.3}]},
+ {id:'C',name:'廚房',role:'cook',start:COOK_STATION,threshold:72,hearing:3.6,vision:1.52,courage:.45,run:1.60,patrol:[COOK_STATION]}
 ];
 export function createRound(){return {status:'playing',time:0,goalLatched:false,ending:null,endingState:createEndingState(),npcs:NPC_PROFILES.map(profile=>({
- profile,x:profile.start.x,z:profile.start.z,yaw:0,state:'Daily Routine',action:'wait',speed:0,previousSpeed:0,
- bb:{fear:0,seen:false,lastSeen:null,lastSeenAt:-100,heard:null,heardUntil:0,lastFlight:-1,panicUntil:0,attackAt:0,attackReady:0,attackTarget:null,attackKind:null,kitchenReported:false,helpFrom:null,assistReported:false,patrolIndex:0,waitUntil:3.5,searchArrivedAt:0,nextVoiceAt:0,recentVoices:[],voiceGroup:null,lastVoiceAt:-100,voiceProtectUntil:0},animTime:0
+ profile,x:profile.start.x,z:profile.start.z,yaw:profile.role==='cook'?Math.PI:0,state:'Daily Routine',action:profile.role==='cook'?'cook':'wait',speed:0,previousSpeed:0,
+ bb:{fear:0,seen:false,lastSeen:null,lastSeenAt:-100,heard:null,heardUntil:0,lastFlight:-1,panicUntil:0,attackAt:0,attackReady:0,attackTarget:null,attackKind:null,kitchenReported:false,accidentStart:null,accidentDone:false,refugeReached:false,refugeIndex:0,helpFrom:null,assistReported:false,patrolIndex:0,waitUntil:3.5,searchArrivedAt:0,nextVoiceAt:0,recentVoices:[],voiceGroup:null,lastVoiceAt:-100,voiceProtectUntil:0},animTime:0
  })),events:[],history:[],seq:0};}
 export function isNest(p){return dist(p,NEST)<NEST.r&&p.y<.07;}
 export function isHidden(p){return !p.flying&&(isNest(p)||underFurniture(p.x,p.z,p.y));}
@@ -49,9 +50,24 @@ function panic(world,n,p,dt){const bb=n.bb;
  if(n.state!=='Panic'){bb.panicUntil=world.time+7.5;bb.attackAt=0;bb.attackTarget=null;const flyingPanic=n.profile.id==='B'&&p.flying;const clip=n.profile.id==='A'?'a_entry':flyingPanic?'b_entry_zh':'b_entry';bb.nextVoiceAt=world.time+(flyingPanic?3.0:n.profile.id==='A'?1.45:1.75);bb.voiceProtectUntil=bb.nextVoiceAt;bb.lastVoiceAt=world.time;bb.recentVoices=[flyingPanic?'b_run':clip,...bb.recentVoices].slice(0,2);emit(world,'ScreamEvent',{source:n.profile.id,x:n.x,z:n.z,radius:3.5,intensity:1,clip});if(n.profile.courage<.5)emit(world,'HelpRequestEvent',{source:n.profile.id,x:n.x,z:n.z,radius:3.5});}
  change(n,'Panic','flee');
  // The fear chain routes panicking humans to the adjoining room.
- if(world.goalLatched){
+ if(world.goalLatched&&n.profile.id!=='C'){
   bb.panicUntil=Math.max(bb.panicUntil,world.time+1.0);
-  navigate(world,n,{x:KITCHEN_REFUGE.x,z:KITCHEN_REFUGE.z+(n.profile.id==='A'?.21:-.21)},n.profile.run,dt);
+  if(world.endingState.stage==='escape'){
+   const exit=n.profile.id==='A'?{x:1.55,z:2.62}:{x:2.72,z:1.60};
+   if(dist(n,exit)>.25)navigate(world,n,exit,n.profile.run,dt);
+   else {n.action='panicWait';turn(n,angle(n,p),dt);}
+   return;
+  }
+  const refuge={x:KITCHEN_REFUGE.x,z:KITCHEN_REFUGE.z+(n.profile.id==='A'?.25:-.25)};
+  if(dist(n,refuge)<.30)bb.refugeReached=true;
+  if(!bb.refugeReached)navigate(world,n,refuge,n.profile.run,dt);
+  else {
+   // No permanent idle at the refuge: evade across the free front aisle.
+   const points=n.profile.id==='A'?[{x:4.65,z:2.48},{x:5.75,z:2.75},{x:5.9,z:1.1}]:[{x:6.55,z:2.5},{x:6.65,z:1.2},{x:5.15,z:1.65}];
+   const target=points[bb.refugeIndex%points.length];
+   if(dist(n,target)<.30||dist(p,target)<.50)bb.refugeIndex++;
+   navigate(world,n,points[bb.refugeIndex%points.length],n.profile.run,dt);
+  }
   return;
  }
  const ally=world.npcs.find(o=>o!==n);
@@ -97,8 +113,49 @@ function assist(world,n,p,dt){
 function investigate(world,n,p,dt){const bb=n.bb;change(n,'Investigate','investigate');if(dist(n,bb.heard)>.22)navigate(world,n,bb.heard,.68,dt);else {n.action='lookAround';n.yaw+=dt*1.3;}}
 function search(world,n,p,dt){const bb=n.bb;change(n,'Search','search');if(dist(n,bb.lastSeen)>.25)navigate(world,n,bb.lastSeen,.6,dt);else {n.action='lookAround';n.yaw+=dt*1.5;}}
 function daily(world,n,p,dt){const bb=n.bb;change(n,'Daily Routine','wait');if(world.time<bb.waitUntil){n.action=n.profile.id==='B'&&dist(n,CHAIR)<.22?'sit':'wait';return;}const point=n.profile.patrol[bb.patrolIndex];if(dist(n,point)<.16){bb.patrolIndex=(bb.patrolIndex+1)%n.profile.patrol.length;bb.waitUntil=world.time+2.2;n.action='wait';return;}n.action='walk';navigate(world,n,point,.38,dt);}
+
+function cookEncounter(world,n,p){
+ const e=world.endingState;
+ return e.stage==='pursue'&&e.kitchenEntered&&inKitchen(p)&&dist(n,COOK_STATION)<.35&&
+   dist(n,p)<.95&&p.y>.12&&p.y<2.15&&(p.flying||p.y>.70)&&
+   (n.bb.seen||(dist(n,p)<.55&&!segmentBlocked(n,p)));
+}
+function cookAction(world,n,p,dt){
+ const bb=n.bb;
+ if(bb.accidentDone){
+  change(n,'Panic','flee');
+  if(dist(n,KITCHEN_EXIT)<.35)bb.refugeReached=true;
+  const target=bb.refugeReached?{x:2.7,z:2.4}:KITCHEN_EXIT;
+  if(dist(n,target)>.25)navigate(world,n,target,n.profile.run,dt);else {n.action='panicWait';turn(n,angle(n,p),dt);}
+  return;
+ }
+ if(bb.accidentStart!==null){
+  change(n,'Panic','stumble');
+  turn(n,Math.PI,dt);
+  if(world.time-bb.accidentStart>=1.05){
+   bb.accidentDone=true;emit(world,'KitchenAccidentEvent',{source:'C',x:COOK_STATION.x,z:COOK_STATION.z});
+  }
+  return;
+ }
+ if(cookEncounter(world,n,p)){
+  bb.accidentStart=world.time;bb.fear=100;bb.panicUntil=world.time+8;bb.voiceProtectUntil=world.time+1.4;bb.nextVoiceAt=world.time+1.4;
+  change(n,'Panic','stumble');
+  emit(world,'ScreamEvent',{source:'C',x:n.x,z:n.z,radius:3.5,intensity:1,clip:'a_entry'});
+  emit(world,'KitchenStartleEvent',{source:'C',x:n.x,z:n.z});return;
+ }
+ // C has an assigned workstation. Hearing a scream interrupts cooking briefly,
+ // but is not sufficient to cause the scripted accident.
+ change(n,'Daily Routine','cook');
+ if(dist(n,COOK_STATION)>.14){n.action='walk';navigate(world,n,COOK_STATION,.6,dt);return;}
+ const startled=bb.seen||world.time<bb.heardUntil;
+ if(startled){n.action='cookAlert';turn(n,bb.seen?angle(n,p):angle(n,bb.heard||p),dt);
+  if(bb.seen&&world.time>=bb.nextVoiceAt){bb.nextVoiceAt=world.time+2.5;emit(world,'VoiceEvent',{source:'C',x:n.x,z:n.z,clip:'a_gasp',level:'face'});}
+ }
+ else turn(n,Math.PI,dt);
+}
 // Root → Priority Selector: conditions are evaluated in priority order, same for both characters.
 export const PRIORITY_SELECTOR=[
+ {name:'Kitchen Routine / Accident',condition:(w,n)=>n.profile.role==='cook',tick:cookAction},
  {name:'Panic',condition:(w,n)=>w.time<n.bb.panicUntil||n.bb.fear>=n.profile.threshold,tick:panic},
  {name:'React to Cockroach',condition:(w,n)=>n.bb.seen||!!n.bb.attackAt,tick:react},
  {name:'Assist',condition:(w,n)=>n.profile.courage>=.5&&!!n.bb.helpFrom&&w.time<n.bb.heardUntil,tick:assist},
@@ -139,20 +196,7 @@ export function updateRound(world,p,dt){
   if(kitchenPanic(n)&&!n.bb.kitchenReported){n.bb.kitchenReported=true;emit(world,'KitchenPanicEvent',{source:n.profile.id,x:n.x,z:n.z});}
   else if(!kitchenPanic(n))n.bb.kitchenReported=false;
  }
- // An actual SECOND player encounter is needed after the NPCs retreat.
  const ending=world.endingState;
- if(ending.stage==='pursue'&&ending.kitchenEntered){
-  if(ending.kitchenFlightID===null)ending.kitchenFlightID=p.flightID;
-  const panicked=world.npcs.filter(kitchenPanic);
-  const nearby=inKitchen(p)&&panicked.some(n=>dist(n,p)<=1.15);
-  if(!nearby)ending.kitchenApproachArmed=true;
-  const freshApproach=ending.kitchenApproachArmed||p.flightID!==ending.kitchenFlightID;
-  const target=panicked.find(n=>dist(n,p)<=.95&&canSee(n,p));
-  if(freshApproach&&world.time-ending.kitchenAt>=.6&&inKitchen(p)&&p.flying&&p.y>=.12&&p.y<=2.10&&target){
-    emit(world,'KitchenScareEvent',{source:target.profile.id,x:p.x,y:p.y,z:p.z,flying:true});
-    emit(world,'VoiceEvent',{source:target.profile.id,x:target.x,z:target.z,clip:target.profile.id==='A'?'a_entry':'b_entry_zh',level:'face',intensity:1});
-  }
- }
  if(ending.stage==='escape'&&!p.flying&&isNest(p)){
    emit(world,'NestReturnEvent',{x:p.x,y:p.y,z:p.z,flying:false});
  }

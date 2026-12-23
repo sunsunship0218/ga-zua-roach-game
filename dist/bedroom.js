@@ -5,6 +5,8 @@ export const ROOM=Object.freeze({width:8,depth:7,height:2.7});
 export const KITCHEN=Object.freeze({x:6,z:0,width:4,depth:7});
 export const HOUSE=Object.freeze({minX:-4,maxX:8,minZ:-3.5,maxZ:3.5,height:ROOM.height});
 export const DOORWAY=Object.freeze({x:4,z:1.94,width:1.40,height:2.10});
+export const COOK_STATION=Object.freeze({x:6.66,z:-2.34});
+export const KITCHEN_EXIT=Object.freeze({x:6.1,z:2.35});
 export const KITCHEN_REFUGE=Object.freeze({x:5.7,z:1.94});
 export const inKitchen=p=>p.x>DOORWAY.x+.18;
 export const DESK=Object.freeze({x:.80,z:-2.65,width:2.10,depth:1.10,top:.76,bottom:.715});

@@ -41,9 +41,9 @@ for(const n of createRound().npcs){
  let face={x:n.x,z:n.z,y:1.5,flying:true};
  assert.equal(voicePool(n,face,1),'face');
  const first=nextNpcVoice(n,face,1,()=>0);
- assert.equal(first.clip,n.profile.id==='A'?'a_scream2':'b_scream2');
+ assert.equal(first.clip,n.profile.id!=='B'?'a_scream2':'b_scream2');
  const second=nextNpcVoice(n,face,5,()=>0);
- assert.notEqual(second.clip,first.clip);assert.equal(second.clip,n.profile.id==='A'?'a_run':'b_run','after startle, speak Mandarin');
+ assert.notEqual(second.clip,first.clip);assert.equal(second.clip,n.profile.id!=='B'?'a_run':'b_run','after startle, speak Mandarin');
  n.action='panicWait';
  assert.equal(voicePool(n,{x:n.x+2,z:n.z,y:1.5,flying:true},8),'pant');
  n.state='React to Cockroach';n.action='attack';
