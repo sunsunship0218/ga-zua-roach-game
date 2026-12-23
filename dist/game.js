@@ -521,7 +521,7 @@ let prev=performance.now();function frame(now){
  }
  bedroom.kitchenAction(world);
  const fireShot=fireVFX.tick(world,inputMode==='touch'||software),potAge=potElapsed(world),potActive=potAge>=0,direction=currentDirection(),wide=overview||direction.wide;
- if(potActive){const pose=potPose(potAge,world.endingState.potEntry);roach.position.set(pose.x,pose.y,pose.z);roach.rotation.y=heading+pose.yaw;body.position.y=0;body.rotation.set(pose.pitch,0,pose.roll);$('potCredits').hidden=direction.credits<=0||world.status!=='playing';$('potCredits').style.opacity=String(direction.credits);}
+ if(potActive){const pose=potPose(potAge,world.endingState.potEntry);roach.position.set(pose.x,pose.y,pose.z);roach.rotation.y=heading+pose.yaw;body.position.y=0;body.rotation.set(pose.pitch,0,pose.roll);$('potCredits').hidden=direction.credits<=0||world.status!=='playing';$('potCredits').style.opacity=String(direction.credits);if(direction.creditCard){putText($('potCreditRole'),direction.creditCard.role);putText($('potCreditName'),direction.creditCard.name);}}
  if(direction.directing&&document.body.dataset.fireCinema!=='true')input.clear();
  document.body.dataset.fireCinema=direction.directing?'true':'false';
  const curtain=$('fireCurtain');

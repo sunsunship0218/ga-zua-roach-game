@@ -63,9 +63,9 @@ body[data-input="touch"] .help-desktop{display:none}
 #roundEnd.fire-result .panel{width:min(100%,720px);background:#1e1410;border-color:#a55a326c;padding:14px;overflow:auto;animation:reveal-fire .7s ease-out both}
 #roundEnd.pot-result{background:#0b0908f4}
 #roundEnd.pot-result .panel{background:#201912;border-color:#a17d3d80}
-#potCredits{position:absolute;inset:0;z-index:8;pointer-events:none;background:#080706;display:grid;place-content:center;text-align:center;color:#eee9dc;font-family:Georgia,"Noto Serif TC",serif;letter-spacing:.2em}
-#potCredits strong{font-size:clamp(23px,5vw,54px);font-weight:500;line-height:1.2;letter-spacing:.035em}
-#potCredits span{font-size:clamp(16px,3.1vw,32px);letter-spacing:.025em;margin-bottom:.42em}
+#potCredits{position:absolute;inset:0;z-index:8;pointer-events:none;background:#000;display:grid;place-content:center;text-align:center;color:#f5f5f5;font-family:"Times New Roman",Georgia,serif;letter-spacing:0}
+#potCredits strong,#potCredits span{font-size:clamp(18px,3.7vw,40px);font-weight:400;line-height:1.16;letter-spacing:0}
+#potCredits span{margin:0}
 #roundEnd.fire-result h2{font-size:clamp(30px,8vw,48px);margin:0 0 10px;color:#ffb66b;text-shadow:0 3px 22px #f7531b55}
 @keyframes reveal-fire{from{opacity:0}to{opacity:1}}
 @media(prefers-reduced-motion:reduce){#roundEnd.fire-result .panel{animation:none}}
@@ -100,7 +100,7 @@ body[data-fire-cinema="true"] #touchControls{touch-action:none}
 <div id="stage">
 <main id="game" tabindex="0" aria-label="嘎抓！3D 蟑螂遊戲"></main>
 <div id="fireCurtain" aria-hidden="true"><div class="fade"></div><div class="matte top"></div><div class="matte bottom"></div></div>
-<div id="potCredits" aria-hidden="true" hidden><span>Directed by</span><strong>ROBERT B. WEIDE</strong></div>
+<div id="potCredits" aria-hidden="true" hidden><span id="potCreditRole">Directed by</span><strong id="potCreditName">ROBERT B. WEIDE</strong></div>
 <div class="hud">
  <div class="objective">
   <div id="goal" class="goal">同時嚇到兩人</div>
