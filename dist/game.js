@@ -5,11 +5,13 @@ import {createMacroDOF} from './macro-dof.js';
 import {createAO,loadHDR,loadSurfaces,qualityProfile} from './render-quality.js';
 import {createFlightCinema} from './flight-cinema.js';
 import {createFlightStreaks} from './flight-streaks.js';
-import {createInputRouter,clampFreeLook} from './input.js';
+import {createInputRouter} from './input.js';
+import {createFreeLookController} from './free-look.js';
+import {createMobileFlightController,MOBILE_LAUNCH_VERTICAL,mobileLaunchLift} from './mobile-flight-controller.js';
 import {skyAltitude} from './sky-flight.js';
 import {createGroundMotor,createGroundSense,createInsectLaunch} from './insect-motion.js';
 import {createHeadPerformance} from './head-performance.js';
-import {TAKEOFF_SPEED,TAKEOFF_VERTICAL,steerInput,advanceAirMotion,flightViewPitch,wingState,MOBILE_LAUNCH_SPEED,MOBILE_LAUNCH_VERTICAL,mobileFlightSteering,mobileLaunchLift} from './air-flight.js';
+import {TAKEOFF_SPEED,TAKEOFF_VERTICAL,steerInput,advanceAirMotion,flightViewPitch,wingState} from './air-flight.js';
 import {moveHorizontal,verticalBounds,ROOM_FLIGHT_TOP,settleSupport,supportSurface} from './collision.js';
 import {renderBedroom} from './bedroom-render.js';
 import {ENDINGS} from './ending-system.js';
@@ -345,7 +347,7 @@ function renderView(){
 }
 let flying=false,gliding=false,altitude=0,verticalVelocity=0,velocityX=0,velocityZ=0,bank=0,groundPitch=.42,heading=0,clock=0,yaw=0,pitch=.42,camYaw=0,camPitch=.42,overview=false,flightID=0,flightAge=99,perchedOn=null,perchOffset=null;
 let airHeading=0,airSpeed=0,blockedFor=0,groundFallVelocity=0;
-let freeLook={yaw:0,pitch:0},renderLook={yaw:0,pitch:0},mobileTurnRate=0;
+const freeLook=createFreeLookController(),mobilePilot=createMobileFlightController();
 let started=false,paused=true;
 let reviewingEnding=false,potEntryCamera=null;
 const endingPreload=Object.values(ENDINGS).map(e=>{const img=new Image();img.src=e.image;return img;});
@@ -384,13 +386,15 @@ function takeoff(){
  // forward air-control scheme and initial vertical velocity.
  if(verticalBounds(roach.position.x,roach.position.z,altitude).ceiling-altitude<.028)return;
  {
-  freeLook={yaw:0,pitch:0};renderLook={yaw:0,pitch:0};mobileTurnRate=0;const mobile=inputMode==='touch';flying=true;gliding=false;verticalVelocity=mobile?MOBILE_LAUNCH_VERTICAL:TAKEOFF_VERTICAL;groundPitch=pitch;pitch=Math.min(pitch,.18);
+  freeLook.reset();mobilePilot.reset();const mobile=inputMode==='touch';flying=true;gliding=false;verticalVelocity=mobile?MOBILE_LAUNCH_VERTICAL:TAKEOFF_VERTICAL;groundPitch=pitch;pitch=Math.min(pitch,.18);
   // Diagonal launch: carry ground speed forward; never lift in place.
   groundFallVelocity=0;
   const groundSpeed=Math.hypot(velocityX,velocityZ);
-  airHeading=mobile&&groundSpeed>.16?Math.atan2(-velocityX,-velocityZ):camYaw;
-  if(mobile)yaw=airHeading;
-  airSpeed=Math.max(mobile?MOBILE_LAUNCH_SPEED:TAKEOFF_SPEED,groundSpeed);blockedFor=0;
+  if(mobile){
+   const launch=mobilePilot.launch({cameraYaw:camYaw,vx:velocityX,vz:velocityZ});
+   airHeading=yaw=launch.heading;airSpeed=launch.speed;
+  }else{airHeading=camYaw;airSpeed=Math.max(TAKEOFF_SPEED,groundSpeed);}
+  blockedFor=0;
   velocityX=-Math.sin(airHeading)*airSpeed;velocityZ=-Math.cos(airHeading)*airSpeed;
   flightID++;flightAge=0;perchedOn=null;perchOffset=null;groundMotor.reset();updateMode();
  } // Wing hold now produces continuous lift/forward thrust, not a vertical jump impulse.
@@ -402,12 +406,12 @@ function perch(n){
  if(Math.abs(dx)+Math.abs(dz)<.001)perchOffset={x:.12,z:0};
 }
 function land(n=null){
- freeLook={yaw:0,pitch:0};renderLook={yaw:0,pitch:0};mobileTurnRate=0;flying=false;gliding=false;insectLaunch.reset();groundMotor.reset();verticalVelocity=0;velocityX=velocityZ=airSpeed=blockedFor=groundFallVelocity=0;yaw=camYaw=airHeading;pitch=groundPitch;
+ freeLook.reset();mobilePilot.reset();flying=false;gliding=false;insectLaunch.reset();groundMotor.reset();verticalVelocity=0;velocityX=velocityZ=airSpeed=blockedFor=groundFallVelocity=0;yaw=camYaw=airHeading;pitch=groundPitch;
  if(n)perch(n);else console.info('LandingSurface:',supportSurface(roach.position.x,roach.position.z,altitude),altitude.toFixed(3)+' m');updateMode();
 }
 function playerState(){return {x:roach.position.x,z:roach.position.z,y:altitude,flying,flightID,flightAge,perchedOn};}
 function toggleView(){if(currentDirection().directing)return;overview=!overview;cinematic.reset();flightCinema.reset();$('view').textContent=overview?'蟑螂視角':'俯視視角';if(!paused)root.focus();}
-function reset(){freeLook={yaw:0,pitch:0};renderLook={yaw:0,pitch:0};mobileTurnRate=0;potEntryCamera=null;$('potSplashLens').setAttribute('hidden','');camera.userData.potPOV=false;$('potCredits').hidden=true;$('endingCollection').hidden=true;body.rotation.set(0,0,0);authoredRoach?.reset();audioSystem.stop();cinematic.reset();flightCinema.reset();groundMotor.reset();groundSense.reset();insectLaunch.reset();headPerformance.reset();roach.position.set(0,.006,.80);flying=gliding=false;altitude=verticalVelocity=velocityX=velocityZ=bank=heading=yaw=camYaw=airHeading=airSpeed=blockedFor=groundFallVelocity=0;pitch=camPitch=groundPitch=.42;flightID=0;flightAge=99;perchedOn=null;perchOffset=null;resetNPC();$('fireCurtain').style.setProperty('--cut-fade','0');$('fireCurtain').style.setProperty('--cut-bars','0');document.body.dataset.fireCinema='false';document.body.style.setProperty('--cinema-ui-opacity','1');updateMode();}
+function reset(){freeLook.reset();mobilePilot.reset();potEntryCamera=null;$('potSplashLens').setAttribute('hidden','');camera.userData.potPOV=false;$('potCredits').hidden=true;$('endingCollection').hidden=true;body.rotation.set(0,0,0);authoredRoach?.reset();audioSystem.stop();cinematic.reset();flightCinema.reset();groundMotor.reset();groundSense.reset();insectLaunch.reset();headPerformance.reset();roach.position.set(0,.006,.80);flying=gliding=false;altitude=verticalVelocity=velocityX=velocityZ=bank=heading=yaw=camYaw=airHeading=airSpeed=blockedFor=groundFallVelocity=0;pitch=camPitch=groundPitch=.42;flightID=0;flightAge=99;perchedOn=null;perchOffset=null;resetNPC();$('fireCurtain').style.setProperty('--cut-fade','0');$('fireCurtain').style.setProperty('--cut-bars','0');document.body.dataset.fireCinema='false';document.body.style.setProperty('--cinema-ui-opacity','1');updateMode();}
 function setPaused(value){paused=value;if(value){audioSystem.stop();insectLaunch.reset();groundMotor.reset();}document.body.dataset.paused=String(value);$('pauseScreen').hidden=!value||!started||world.status!=='playing';input.clear();if(!paused)root.focus();}
 function begin(){reviewingEnding=false;started=true;$('startScreen').hidden=true;reset();setPaused(false);}
 $('start').addEventListener('click',begin);
@@ -429,11 +433,11 @@ function resize(){
  renderer.setPixelRatio(ratio);renderer.setSize(w,h);
 }
 const input=createInputRouter({root,canvas:renderer.domElement,onFlight:flap,onView:toggleView,onReset:()=>{reset();setPaused(false);},onLook:(dx,dy,mode)=>{if(paused||overview||currentDirection().directing)return;if(mode==='touch'&&flying){
-  freeLook=clampFreeLook(freeLook.yaw-dx*.0065,freeLook.pitch-dy*.0065);
+  freeLook.drag(dx,dy);
  }else{
   const sensitivity=mode==='touch'?.00365:.0042;
   yaw-=dx*sensitivity;pitch=THREE.MathUtils.clamp(pitch-dy*sensitivity,flying?-1.35:-.9,1.43);
- }},onMode:(mode)=>{inputMode=mode;freeLook={yaw:0,pitch:0};renderLook={yaw:0,pitch:0};mobileTurnRate=0;resize();},isActive:()=>!paused&&world.status==='playing'&&!currentDirection().directing,isFlying:()=>flying});
+ }},onMode:(mode)=>{inputMode=mode;freeLook.reset();mobilePilot.reset();resize();},isActive:()=>!paused&&world.status==='playing'&&!currentDirection().directing,isFlying:()=>flying});
 const audioForward=new THREE.Vector3(),audioUp=new THREE.Vector3();
 const target=new THREE.Vector3(),camTarget=new THREE.Vector3(),look=new THREE.Vector3(),eye=new THREE.Vector3(),offset=new THREE.Vector3(0,2.5,3.5);
 addEventListener('resize',resize);window.visualViewport?.addEventListener('resize',resize);new ResizeObserver(resize).observe(root);resize();
@@ -451,28 +455,24 @@ let prev=performance.now();function frame(now){
  const mobileFlight=inputMode==='touch'&&flying;
  let throttle=rawMove.y;
  if(active&&mobileFlight){
-  const control=mobileFlightSteering({heading:airHeading,rate:mobileTurnRate,pitch,move:rawMove,dt});
-  airHeading=yaw=control.heading;mobileTurnRate=control.rate;pitch=control.pitch;throttle=control.throttle;
+  const control=mobilePilot.steer({heading:airHeading,pitch,move:rawMove,dt});
+  airHeading=yaw=control.heading;pitch=control.pitch;throttle=control.throttle;
  }else{
-  mobileTurnRate=0;
+  mobilePilot.reset();
   yaw+=lookInput.x*dt*1.9;
   if(active&&flying)yaw=steerInput(yaw,rawMove.x,dt);
   pitch=THREE.MathUtils.clamp(pitch+lookInput.y*dt*1.5,flying?-1.35:-.9,1.43);
  }
- // Recenter only after the right thumb is released; holding the wing
- // button and looking around never changes the actual flight direction.
- if(!mobileFlight){freeLook={yaw:0,pitch:0};renderLook={yaw:0,pitch:0};}
- else{
-  const looking=input.lookHeld&&active;
-  if(!looking)freeLook={yaw:0,pitch:0};
-  const k=1-Math.exp(-dt*(looking?24:8.5));
-  renderLook={yaw:THREE.MathUtils.lerp(renderLook.yaw,freeLook.yaw,k),pitch:THREE.MathUtils.lerp(renderLook.pitch,freeLook.pitch,k)};
- }
+ // Camera offset is presentation only, with no input path back to flight.
+ if(!mobileFlight)freeLook.reset();
+ const renderLook=mobileFlight?freeLook.tick(dt,input.lookHeld&&active):{yaw:0,pitch:0};
  let verticalTarget=0,groundDistance=0;
  if(active&&dt>0){
   if(flying){
    const air=advanceAirMotion({heading:airHeading,speed:airSpeed,desiredYaw:yaw,throttle,pitch,flapping,blocked:blockedFor>.085},dt);
-   airHeading=air.heading;airSpeed=air.speed;velocityX=air.x;velocityZ=air.z;verticalTarget=mobileFlight?mobileLaunchLift(air.vertical,flightAge,flapping,blockedFor>.085):air.vertical;
+   airHeading=air.heading;airSpeed=air.speed;
+   const travel=mobileFlight?mobilePilot.velocity({x:air.x,z:air.z,age:flightAge,blocked:blockedFor>.085}):air;
+   velocityX=travel.x;velocityZ=travel.z;verticalTarget=mobileFlight?mobileLaunchLift(air.vertical,flightAge,flapping,blockedFor>.085):air.vertical;
   }else{
    const vel=groundMotor.tick(dt,{vx:velocityX,vz:velocityZ,move:rawMove,yaw:overview?0:camYaw,sprint:input.sprint(),preparing:insectLaunch.preparing});velocityX=vel.x;velocityZ=vel.z;
   }

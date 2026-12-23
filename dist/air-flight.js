@@ -51,26 +51,3 @@ export function flightViewPitch(aim,vertical,horizontal,altitude){
  // the flight path while the player retains upward/downward steering.
  return clamp(aim*.72+trajectory*.40-.08*clamp(altitude/2.7,0,1),-1.35,1.35);
 }
-
-// Phone-only arcade fly-by-wire: one angular rate controller rather than
-// accumulating a destination angle and smoothing that angle a second time.
-export const MOBILE_LAUNCH_SPEED=1.10,MOBILE_LAUNCH_VERTICAL=1.44;
-export function mobileFlightCurve(axis){
- const a=clamp(axis,-1,1);
- return .62*a+.38*a*a*a;
-}
-export function mobileFlightSteering({heading,rate,pitch,move,dt}){
- const x=mobileFlightCurve(move.x),y=mobileFlightCurve(move.y);
- const nextRate=rate+(4.3*x-rate)*(1-Math.exp(-dt*(Math.abs(x)>.025?23:32)));
- const targetPitch=y*(y<0?1.12:1.04);
- return {heading:heading-(rate+nextRate)*.5*dt,rate:nextRate,
-  pitch:pitch+(targetPitch-pitch)*(1-Math.exp(-dt*(Math.abs(y)>.025?19:14))),
-  throttle:move.y*.55};
-}
-// A cockroach's first strong wingbeats are brief, then the ordinary
-// speed/altitude relationship takes over. No vertical hovering.
-export function mobileLaunchLift(base,age,flapping,blocked){
- if(!flapping||blocked)return base;
- const weight=1-clamp(age/.22,0,1);
- return base+(Math.max(base,1.52)-base)*weight*weight;
-}
