@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import {HOT_POT,potEntry,potDirector,potCreditCard,potPose,potCameraPose,potIsHot,potElapsed,POT_DURATION,POT_DEATH_END,POT_MUSIC_START} from '../dist/hot-pot.js';
+import {HOT_POT,potEntry,potDirector,potCreditCard,potPose,potCameraPose,potCameraTransition,POT_REVEAL_END,potIsHot,potElapsed,POT_DURATION,POT_DEATH_END,POT_MUSIC_START} from '../dist/hot-pot.js';
 import {createRound,updateRound} from '../dist/npc-ai.js';
 import {ENDINGS} from '../dist/ending-system.js';
 import {skyAltitude} from '../dist/sky-flight.js';
@@ -50,8 +50,8 @@ for(const aspect of [16/9,9/16])for(const push of [0,.5,1]){
  assert.ok(shot.y>HOT_POT.rim+.33,'camera clears rim and looks down');
  assert.equal(shot.focus.x,HOT_POT.x);
 }
-assert.ok(potPose(1.2,inside).y>HOT_POT.liquid,'fully turned roach remains above liquid before sink');
-assert.ok(potPose(1.2,inside).roll>2.9);
+assert.ok(potPose(1.75,inside).y>HOT_POT.liquid,'fully turned roach remains above liquid before sink');
+assert.ok(potPose(1.75,inside).roll>2.9);
 
 assert.equal(potDirector(POT_MUSIC_START-.001).fade,0,'no early fade while the roach dies');assert.equal(potDirector(POT_MUSIC_START).credits,1,'hard cut begins with original music');assert.equal(potDirector(POT_DURATION).credits,0);
 
@@ -61,3 +61,16 @@ assert.equal(potCreditCard(POT_MUSIC_START+2.44).name,'ROBERT B. WEIDE');
 assert.equal(potCreditCard(POT_MUSIC_START+2.45).name,'LARRY DAVID');
 assert.equal(potCreditCard(POT_MUSIC_START+4.26).name,'JEFF GARLIN');
 assert.equal(potCreditCard(POT_DURATION),null);
+
+const from={x:HOT_POT.x+.03,y:HOT_POT.liquid+.055,z:HOT_POT.z+.055,fov:70};
+for(const aspect of [16/9,9/16]){
+ const target=potCameraPose(aspect,0),start=potCameraTransition(0,from,target),end=potCameraTransition(POT_REVEAL_END,from,target);
+ for(const key of ['x','y','z','fov']){assert.equal(start[key],from[key]);assert.equal(end[key],target[key]);}
+ assert.equal(start.turn,0);assert.equal(end.turn,1);
+ const rise=potCameraTransition(.36,from,target);assert.ok(rise.y>HOT_POT.rim+.10);
+ let last=start;
+ for(let t=.01;t<=POT_REVEAL_END;t+=.01){const q=potCameraTransition(t,from,target);assert.ok(Math.hypot(q.x-last.x,q.y-last.y,q.z-last.z)<.035);assert.ok(q.turn>=last.turn);last=q;}
+}
+assert.ok(potPose(.17,inside).y>potPose(0,inside).y,'impact rebounds before struggle');
+assert.ok(potPose(.5,inside).roll<.3,'roll waits until reveal');
+assert.ok(potPose(1.82,inside).y>HOT_POT.liquid,'body stays visible before sinking');

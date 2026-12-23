@@ -13,7 +13,7 @@ import {TAKEOFF_SPEED,TAKEOFF_VERTICAL,steerInput,advanceAirMotion,flightViewPit
 import {moveHorizontal,verticalBounds,ROOM_FLIGHT_TOP,settleSupport,supportSurface} from './collision.js';
 import {renderBedroom} from './bedroom-render.js';
 import {ENDINGS} from './ending-system.js';
-import {HOT_POT,potElapsed,potDirector,potPose,potCameraPose} from './hot-pot.js';
+import {HOT_POT,potElapsed,potDirector,potPose,potCameraPose,potCameraTransition,POT_STRUGGLE_END} from './hot-pot.js';
 import {fireElapsed,endingDirection} from './fire-timeline.js';
 import {createFireVFX} from './fire-vfx.js';
 import {DOORWAY,COOK_STATION,inKitchen} from './bedroom.js';
@@ -346,7 +346,7 @@ function renderView(){
 let flying=false,gliding=false,altitude=0,verticalVelocity=0,velocityX=0,velocityZ=0,bank=0,groundPitch=.42,heading=0,clock=0,yaw=0,pitch=.42,camYaw=0,camPitch=.42,overview=false,flightID=0,flightAge=99,perchedOn=null,perchOffset=null;
 let airHeading=0,airSpeed=0,blockedFor=0,groundFallVelocity=0;
 let started=false,paused=true;
-let reviewingEnding=false;
+let reviewingEnding=false,potEntryCamera=null;
 const endingPreload=Object.values(ENDINGS).map(e=>{const img=new Image();img.src=e.image;return img;});
 const unlocked=()=>{try{const list=JSON.parse(localStorage.getItem('gaga-endings-v1')||'[]');return Array.isArray(list)?list.filter(id=>Object.hasOwn(ENDINGS,id)):[];}catch{return [];}};
 function unlockEnding(id){try{localStorage.setItem('gaga-endings-v1',JSON.stringify([...new Set([...unlocked(),id])]));}catch{}$('collection').hidden=false;}
@@ -402,7 +402,7 @@ function land(n=null){
 }
 function playerState(){return {x:roach.position.x,z:roach.position.z,y:altitude,flying,flightID,flightAge,perchedOn};}
 function toggleView(){if(currentDirection().directing)return;overview=!overview;cinematic.reset();flightCinema.reset();$('view').textContent=overview?'蟑螂視角':'俯視視角';if(!paused)root.focus();}
-function reset(){$('potCredits').hidden=true;$('endingCollection').hidden=true;body.rotation.set(0,0,0);authoredRoach?.reset();audioSystem.stop();cinematic.reset();flightCinema.reset();groundMotor.reset();groundSense.reset();insectLaunch.reset();headPerformance.reset();roach.position.set(0,.006,.80);flying=gliding=false;altitude=verticalVelocity=velocityX=velocityZ=bank=heading=yaw=camYaw=airHeading=airSpeed=blockedFor=groundFallVelocity=0;pitch=camPitch=groundPitch=.42;flightID=0;flightAge=99;perchedOn=null;perchOffset=null;resetNPC();$('fireCurtain').style.setProperty('--cut-fade','0');$('fireCurtain').style.setProperty('--cut-bars','0');document.body.dataset.fireCinema='false';document.body.style.setProperty('--cinema-ui-opacity','1');updateMode();}
+function reset(){potEntryCamera=null;$('potCredits').hidden=true;$('endingCollection').hidden=true;body.rotation.set(0,0,0);authoredRoach?.reset();audioSystem.stop();cinematic.reset();flightCinema.reset();groundMotor.reset();groundSense.reset();insectLaunch.reset();headPerformance.reset();roach.position.set(0,.006,.80);flying=gliding=false;altitude=verticalVelocity=velocityX=velocityZ=bank=heading=yaw=camYaw=airHeading=airSpeed=blockedFor=groundFallVelocity=0;pitch=camPitch=groundPitch=.42;flightID=0;flightAge=99;perchedOn=null;perchOffset=null;resetNPC();$('fireCurtain').style.setProperty('--cut-fade','0');$('fireCurtain').style.setProperty('--cut-bars','0');document.body.dataset.fireCinema='false';document.body.style.setProperty('--cinema-ui-opacity','1');updateMode();}
 function setPaused(value){paused=value;if(value){audioSystem.stop();insectLaunch.reset();groundMotor.reset();}document.body.dataset.paused=String(value);$('pauseScreen').hidden=!value||!started||world.status!=='playing';input.clear();if(!paused)root.focus();}
 function begin(){reviewingEnding=false;started=true;$('startScreen').hidden=true;reset();setPaused(false);}
 $('start').addEventListener('click',begin);
@@ -502,12 +502,12 @@ let prev=performance.now();function frame(now){
  for(const {wing,s} of wings){wing.rotation.y=THREE.MathUtils.lerp(wing.rotation.y,s*(flying?.80:prep*.65),1-Math.exp(-dt*10));wing.rotation.z=s*(flying?.33:prep*.28);}
  for(const {f,s} of flyWings){f.visible=flying||altitude>landingHeight+.035;f.rotation.y=s*.78;f.rotation.z=s*Math.sin(clock*54)*(gliding&&!input.flightHeld?.12:.52);}
  const headPose=headPerformance.tick(active?dt:0,{vx:velocityX,vz:velocityZ,yaw:camYaw,heading,vertical:verticalVelocity,flying,grounded:!flying&&Math.abs(altitude-landingHeight)<.003,phase:insect.phase,launchPrep:prep,enabled:cinematicEnabled});
- const deathAge=potElapsed(world),dying=deathAge>=0&&deathAge<1.35;
+ const deathAge=potElapsed(world),dying=deathAge>=0&&deathAge<POT_STRUGGLE_END;
  const footContacts=authoredRoach?.tick(active||dying?dt:0,{flying:flying||dying,gliding,flapping:dying||(active&&input.flightHeld),moving,speed:Math.hypot(velocityX,velocityZ),clock,cinematic:cinematicEnabled,launchPrep:prep,sense:insect,viewPitch:camPitch,groundDistance,bodyBob:insect.bodyBob,headPose,supportHeight:landingHeight,grounded:!flying&&Math.abs(altitude-landingHeight)<.003,heading});
  if(active&&footContacts?.length)audioSystem.crawlStep(footContacts[0]);
  audioSystem.wing({flying:active&&flying,gliding,flapping:active&&input.flightHeld,speed:Math.hypot(velocityX,velocityZ)});
  const p={...playerState(),previous:previousPlayer};if(!paused&&world.status==='playing'){
- let remaining=dt;while(remaining>0&&world.status==='playing'){const step=Math.min(.025,remaining);updateRound(world,p,step);for(const e of world.events)if(e.type==='ScreamEvent'||e.type==='VoiceEvent')audioSystem.play(e,p,camYaw);else if(e.type==='KitchenAccidentEvent')audioSystem.clatter(e);else if(e.type==='PotSplashEvent'){audioSystem.stop();audioSystem.potCue('potSplash');}else if(e.type==='PotMusicEvent')audioSystem.potCue('potMusic');remaining-=step;}
+ let remaining=dt;while(remaining>0&&world.status==='playing'){const step=Math.min(.025,remaining);updateRound(world,p,step);for(const e of world.events)if(e.type==='ScreamEvent'||e.type==='VoiceEvent')audioSystem.play(e,p,camYaw);else if(e.type==='KitchenAccidentEvent')audioSystem.clatter(e);else if(e.type==='PotSplashEvent'){if(!overview){potEntryCamera={x:camera.position.x,y:camera.position.y,z:camera.position.z,fov:camera.fov,rotation:camera.quaternion.clone()};}audioSystem.stop();audioSystem.potCue('potSplash');}else if(e.type==='PotMusicEvent')audioSystem.potCue('potMusic');remaining-=step;}
  audioSystem.syncActions(world.npcs);
  if(world.status!=='playing'){setPaused(true);showEnding(world.ending);}
  }
@@ -540,10 +540,12 @@ let prev=performance.now();function frame(now){
  if(wide){
   camera.fov=baseFov(camera.aspect,true);camera.userData.macroLens={blur:0,focus:2};
   if(potActive){
-   // A stable, close third-person shot of the exact pot; death happens on screen.
-   const shot=potCameraPose(camera.aspect,direction.push);camera.fov=shot.fov;
-   camera.position.set(shot.x,shot.y,shot.z);
+   // Continue the live eye pose into the splash, then smoothly pull back
+   // above the rim. Keep the camera stable for the actual overturn.
+   const shot=potCameraTransition(potAge,potEntryCamera,potCameraPose(camera.aspect,direction.push));
+   camera.fov=shot.fov;camera.position.set(shot.x,shot.y,shot.z);
    camera.lookAt(shot.focus.x,shot.focus.y,shot.focus.z);
+   if(potEntryCamera&&shot.turn<1)camera.quaternion.copy(potEntryCamera.rotation.clone().slerp(camera.quaternion,shot.turn));
   }else if(direction.wide){
    // No interpolating a first-person pose through ceilings or furniture.
    // The new shot is revealed only after the blackout.
