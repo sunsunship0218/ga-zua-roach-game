@@ -8,6 +8,19 @@ export function composeMove(keys,joyX=0,joyY=0){
  const len=Math.hypot(x,y);
  return len<.075?{x:0,y:0}:{x:x/Math.max(1,len),y:y/Math.max(1,len)};
 }
+// Free look is an elliptical cone in the insect's local frame; neither
+// angle is sent to the flight controller.
+export const FREE_LOOK_YAW=Math.PI/3,FREE_LOOK_PITCH=40*Math.PI/180;
+export function clampFreeLook(yaw,pitch){
+ const n=Math.max(1,Math.hypot(yaw/FREE_LOOK_YAW,pitch/FREE_LOOK_PITCH));
+ return {yaw:yaw/n,pitch:pitch/n};
+}
+export function boundedStickVisual(origin,rect,stickWidth,stickHeight){
+ const clamp=(v,lo,hi)=>Math.max(lo,Math.min(hi,v));
+ const half=rect.width*.5,px=Math.min(half*.5,stickWidth*.5+8),py=Math.min(rect.height*.29,stickHeight*.5+8);
+ return {x:clamp(origin.x,rect.x+px,rect.x+half-px),
+ y:clamp(origin.y,rect.y+Math.max(rect.height*.30,py),rect.y+rect.height-py)};
+}
 export const applyFlightYaw=(yaw,axis,dt)=>yaw-axis*2.35*dt;
 export function createInputRouter({root,canvas,onFlight,onView,onReset,onLook,onMode,isActive=()=>true,isFlying=()=>false}){
  const $=id=>document.getElementById(id),keys=new Set(),valid=new Set(['KeyW','KeyA','KeyS','KeyD','ArrowLeft','ArrowRight','ArrowUp','ArrowDown','ShiftLeft','ShiftRight']);
@@ -39,7 +52,11 @@ export function createInputRouter({root,canvas,onFlight,onView,onReset,onLook,on
  function clearJoy(){joyId=null;joyOrigin=null;joyX=joyY=0;joystick.classList.remove('tracking');joystick.style.left='';joystick.style.top='';knob.style.transform='translate(-50%, -50%)';}
  function clear(){for(const k of [...keys])release(k);clearJoy();clearHold();lookId=null;}
  function renderJoy(dx,dy){
-  joystick.style.left=joyOrigin.x+'px';joystick.style.top=joyOrigin.y+'px';
+  // Only the visual anchor is bounded. The logical anchor preserves the
+  // original neutral point, dead zone and reversal even at the screen edge.
+  const bounds=canvas.getBoundingClientRect(),stick=joystick.getBoundingClientRect();
+  const anchor=boundedStickVisual(joyOrigin,bounds,stick.width,stick.height);
+  joystick.style.left=anchor.x+'px';joystick.style.top=anchor.y+'px';
   knob.style.transform='translate(calc(-50% + '+dx+'px), calc(-50% + '+dy+'px))';
  }
  function moveJoy(e){
@@ -106,5 +123,5 @@ export function createInputRouter({root,canvas,onFlight,onView,onReset,onLook,on
  document.addEventListener('pointerdown',e=>{if(!manual&&e.pointerType==='touch'&&mode!=='touch')showMode('touch');},{capture:true});
  for(const media of [coarse,noHover])media.addEventListener?.('change',detect);
  addEventListener('resize',detect);detect();
- return {move:()=>composeMove(keys,joyX,joyY),sprint:()=>mode==='touch'&&Math.hypot(joyX,joyY)>.88||keys.has('ShiftLeft')||keys.has('ShiftRight'),get flightHeld(){return touchFlap||keyFlap;},look:()=>({x:Number(keys.has('ArrowLeft'))-Number(keys.has('ArrowRight')),y:Number(keys.has('ArrowUp'))-Number(keys.has('ArrowDown'))}),clear,get mode(){return mode;}};
+ return {move:()=>composeMove(keys,joyX,joyY),sprint:()=>mode==='touch'&&Math.hypot(joyX,joyY)>.88||keys.has('ShiftLeft')||keys.has('ShiftRight'),get flightHeld(){return touchFlap||keyFlap;},get lookHeld(){return lookId!==null;},look:()=>({x:Number(keys.has('ArrowLeft'))-Number(keys.has('ArrowRight')),y:Number(keys.has('ArrowUp'))-Number(keys.has('ArrowDown'))}),clear,get mode(){return mode;}};
 }

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {createInputRouter} from '../dist/input.js';
+import {createInputRouter,clampFreeLook,FREE_LOOK_YAW,FREE_LOOK_PITCH} from '../dist/input.js';
 class Element extends EventTarget {
  constructor(){super();this.style={};this.classList={add(){},remove(){},toggle(){}};}
  setPointerCapture(){} focus(){} getBoundingClientRect(){return{x:0,y:0,width:this.width||120,height:this.height||120};}
@@ -24,7 +24,9 @@ event(canvas,'pointerup',1,290,500);assert.ok(flying&&!router.flightHeld);assert
 event(canvas,'pointerup',2);
 event(canvas,'pointerdown',4,40,200);assert.deepEqual(router.move(),{x:0,y:0});
 event(canvas,'pointermove',4,180,200);assert.equal(router.move().x,1);
-assert.ok(parseFloat(get('joystick').style.left)>140);
+assert.ok(parseFloat(get('joystick').style.left)<=135,'visual stick stays inside left half');
+assert.equal(router.move().x,1,'visual bound does not alter movement strength');
+const edge=clampFreeLook(4,4);assert.ok(Math.hypot(edge.yaw/FREE_LOOK_YAW,edge.pitch/FREE_LOOK_PITCH)<=1+1e-9);
 // At full extension, a short reversal should reduce the stick input.
 event(canvas,'pointermove',4,150,200);assert.ok(router.move().x<.25);
 event(canvas,'pointermove',4,100,200);assert.ok(router.move().x<-.9);
@@ -41,7 +43,7 @@ key('keyup','Space');assert.ok(!router.flightHeld);
 key('keydown','KeyW');assert.equal(router.move().y,1);key('keyup','KeyW');
 event(get('flight'),'pointerdown',7,340,700);assert.equal(router.flightHeld,true);assert.equal(flaps,4);
 event(canvas,'pointerdown',8,55,640);event(canvas,'pointermove',8,55,580);assert.equal(router.move().y,1);
-event(get('flight'),'pointermove',7,330,690);
-event(get('flight'),'pointerup',7);assert.equal(router.flightHeld,false);
+event(get('flight'),'pointermove',7,330,690);assert.equal(router.lookHeld,true);
+event(get('flight'),'pointerup',7);assert.equal(router.flightHeld,false);assert.equal(router.lookHeld,false);
 event(canvas,'pointercancel',8);assert.deepEqual(router.move(),{x:0,y:0});
 console.log('PASS: visible hold-flight button, two-hand movement, swipe camera, Space, follower stick, release and cancellation');
