@@ -86,3 +86,12 @@ photograph). Fine antenna relief inspired by microscopic descriptions of
 Periplaneta americana antennal sensilla, not copied from SEM images:
 https://pubmed.ncbi.nlm.nih.gov/688350/
 https://pubmed.ncbi.nlm.nih.gov/11085638/
+
+v43 photographic-reference study (reference only; no photograph embedded)
+Adult P. americana dorsal pronotum and color: University of Florida IFAS EENY141,
+https://ask.ifas.ufl.edu/publication/in298
+Dorsal photograph, National Pest Management Association:
+https://www.pestworld.org/media/560921/american-cockroach-dorsal.jpg
+Macro head and antenna annuli, USGS Bee Inventory and Monitoring Lab / Sam Droege:
+https://commons.wikimedia.org/wiki/File:Periplaneta_americana,_face,_top_of_head,_MD,_prince_georges_county_2014-02-27-16.34.28_ZS_PMax_(12835687255).jpg
+Procedural material-only tuning retains the original v42 shape and microstructure.
