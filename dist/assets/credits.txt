@@ -56,3 +56,9 @@ No anatomy, rig, geometry, physics or animation changes. Biological references:
 University of Florida IFAS, American Cockroach: https://ask.ifas.ufl.edu/publication/IN298
 Texas A&M Urban Entomology: https://urbanentomology.tamu.edu/cockroaches/american/
 Material map derived from OndoreLibre's CC0 original.
+
+v33: applied Catmull–Clark Subdivision Surface level 2 and Smooth Shading
+to camera-only head and antenna UV/skin mesh (700 → 11,232 triangles).
+The v32 Periplaneta americana-inspired PBR textures and material definitions
+are copied byte-for-byte; the exterior player model, rig, flight, UI and
+camera aspect remain unchanged.
