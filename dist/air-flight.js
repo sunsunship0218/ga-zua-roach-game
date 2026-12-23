@@ -4,7 +4,7 @@
 const clamp=(n,min,max)=>Math.min(max,Math.max(min,n));
 const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a));
 const approach=(v,t,rate,dt)=>v+clamp(t-v,-rate*dt,rate*dt);
-export const TAKEOFF_SPEED=.78,TAKEOFF_VERTICAL=.96;
+export const TAKEOFF_SPEED=1.38,TAKEOFF_VERTICAL=2.15;
 export function steerHeading(heading,desired,dt,speed=1){
  if(dt<=0)return heading;
  const delta=wrap(desired-heading),limit=(3.7-.55*clamp(speed/2.4,0,1))*dt;

@@ -75,11 +75,11 @@ export function createInputRouter({root,canvas,onFlight,onView,onReset,onLook,on
    if(joyId===null)beginJoy(e,canvas);return;
   }
   if(lookId!==null)return;lookId=e.pointerId;lastX=e.clientX;lastY=e.clientY;canvas.setPointerCapture(lookId);
-  if(mode==='touch'){
+  if(mode==='touch'&&!isFlying()){
    lookStart={x:lastX,y:lastY};
    // A short camera swipe never triggers takeoff. Holding the right half
-   // for a beat applies wing thrust; the same thumb can then steer.
-   holdTimer=setTimeout(()=>{holdTimer=null;if(lookId===e.pointerId&&isActive())setFlap(true,'touch');},115);
+   // is a ground-only takeoff shortcut. Airborne look never applies thrust.
+   holdTimer=setTimeout(()=>{holdTimer=null;if(lookId===e.pointerId&&isActive()&&!isFlying())setFlap(true,'touch');},115);
   }
  });
  canvas.addEventListener('pointermove',e=>{
