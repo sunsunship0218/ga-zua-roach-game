@@ -57,3 +57,26 @@ event(canvas,'pointerup',9);
 climbing=true;event(canvas,'pointerdown',10,290,500);await new Promise(r=>setTimeout(r,320));assert.equal(flaps,2);
 event(canvas,'pointerup',10);event(get('flight'),'pointerdown',11,340,700);assert.equal(flaps,3);
 event(get('flight'),'pointerup',11);assert.ok(!router.flightHeld);
+
+// Rotation invalidates the touch anchors, independent of whether a browser
+// sends a pointercancel. Ordinary same-orientation resize keeps the gesture.
+event(canvas,'pointerdown',12,50,650);event(canvas,'pointermove',12,50,590);
+event(get('flight'),'pointerdown',13,340,700);
+assert.equal(router.move().y,1);assert.ok(router.flightHeld&&router.lookHeld);
+canvas.height=740;win.dispatchEvent(new Event('resize'));
+assert.equal(router.move().y,1);assert.ok(router.flightHeld);
+canvas.width=844;canvas.height=390;win.dispatchEvent(new Event('resize'));
+assert.deepEqual(router.move(),{x:0,y:0});assert.ok(!router.flightHeld&&!router.lookHeld);
+event(canvas,'pointermove',12,50,500);event(get('flight'),'pointermove',13,350,690);
+assert.deepEqual(router.move(),{x:0,y:0});assert.ok(!router.flightHeld&&!router.lookHeld);
+event(canvas,'pointerdown',14,150,280);event(canvas,'pointermove',14,150,230);
+assert.equal(router.move().y,1);event(canvas,'pointerup',14);
+assert.deepEqual(router.move(),{x:0,y:0});
+console.log('PASS: orientation change clears stale touch ownership and fresh input works.');
+
+// Delayed canvas layout should not preserve a captured pointer.
+globalThis.innerWidth=390;globalThis.innerHeight=844;router.move();
+event(canvas,'pointerdown',15,100,250);event(canvas,'pointermove',15,100,200);
+assert.equal(router.move().y,1);
+globalThis.innerWidth=844;globalThis.innerHeight=390;
+assert.deepEqual(router.move(),{x:0,y:0});

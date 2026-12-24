@@ -20,7 +20,7 @@ export function createInputRouter({root,canvas,onFlight,onView,onReset,onLook,on
  const $=id=>document.getElementById(id),keys=new Set(),valid=new Set(['KeyW','KeyA','KeyS','KeyD','ArrowLeft','ArrowRight','ArrowUp','ArrowDown','ShiftLeft','ShiftRight']);
  const coarse=matchMedia('(pointer: coarse)'),noHover=matchMedia('(hover: none)');
  let manual=false,mode='desktop',joyX=0,joyY=0,joyId=null,lookId=null,lastX=0,lastY=0;
- let touchFlap=false,keyFlap=false,joyOrigin=null,joyRadius=36;
+ let touchFlap=false,keyFlap=false,joyOrigin=null,joyRadius=36,orientation=0;
  const joystick=$('joystick'),knob=$('joystickKnob'),modeButton=$('inputMode'),flightButton=$('flight');
  function clearHold(){touchFlap=false;keyFlap=false;flightButton.classList.remove('held');}
  function setFlap(active,type){
@@ -36,6 +36,17 @@ export function createInputRouter({root,canvas,onFlight,onView,onReset,onLook,on
   onMode?.(next);
  }
  function detect(){if(!manual)showMode(preferredMode(coarse.matches,navigator.maxTouchPoints||0,innerWidth,noHover.matches));}
+ // A rotation invalidates captured screen coordinates. Do not carry a
+ // floating stick or a held wing button across the new viewport.
+ function syncOrientation(){
+  // Window dimensions update before layout; some mobile browsers deliver
+  // resize before the canvas has its new bounds. Also check at input read.
+  const width=globalThis.innerWidth,height=globalThis.innerHeight;
+  const next=Number.isFinite(height)?Math.sign(width-height):Math.sign(canvas.getBoundingClientRect().width-canvas.getBoundingClientRect().height);
+  if(mode==='touch'&&orientation!==0&&next!==0&&next!==orientation)clear();
+  if(next!==0)orientation=next;
+ }
+ function resizeInput(){syncOrientation();detect();}
  function press(k){keys.add(k);document.querySelector('[data-key="'+k+'"]')?.classList.add('active');}
  function release(k){keys.delete(k);document.querySelector('[data-key="'+k+'"]')?.classList.remove('active');}
  // A floating stick uses a moving anchor: when the thumb travels beyond its
@@ -109,6 +120,6 @@ export function createInputRouter({root,canvas,onFlight,onView,onReset,onLook,on
  modeButton.addEventListener('click',()=>{manual=true;clear();showMode(mode==='touch'?'desktop':'touch');});
  document.addEventListener('pointerdown',e=>{if(!manual&&e.pointerType==='touch'&&mode!=='touch')showMode('touch');},{capture:true});
  for(const media of [coarse,noHover])media.addEventListener?.('change',detect);
- addEventListener('resize',detect);detect();
- return {move:()=>composeMove(keys,joyX,joyY),sprint:()=>mode==='touch'&&Math.hypot(joyX,joyY)>.88||keys.has('ShiftLeft')||keys.has('ShiftRight'),get flightHeld(){return touchFlap||keyFlap;},get lookHeld(){return lookId!==null;},look:()=>({x:Number(keys.has('ArrowLeft'))-Number(keys.has('ArrowRight')),y:Number(keys.has('ArrowUp'))-Number(keys.has('ArrowDown'))}),clear,get mode(){return mode;}};
+ addEventListener('resize',resizeInput);resizeInput();
+ return {move:()=>{syncOrientation();return composeMove(keys,joyX,joyY);},sprint:()=>mode==='touch'&&Math.hypot(joyX,joyY)>.88||keys.has('ShiftLeft')||keys.has('ShiftRight'),get flightHeld(){return touchFlap||keyFlap;},get lookHeld(){return lookId!==null;},look:()=>({x:Number(keys.has('ArrowLeft'))-Number(keys.has('ArrowRight')),y:Number(keys.has('ArrowUp'))-Number(keys.has('ArrowDown'))}),clear,get mode(){return mode;}};
 }
