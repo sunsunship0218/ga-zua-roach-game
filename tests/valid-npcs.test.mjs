@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import {VALID_BONE_MAP,VALID_NPCS} from '../dist/valid-npc-map.js';
+import * as T from '../dist/vendor/three.module.min.js';
+import {VALID_BONE_MAP,VALID_NPCS,NPC_POSE_GROUP_SCALE,npcModelScale} from '../dist/valid-npc-map.js';
 import {facialIntent,createNpcFace} from '../dist/npc-face.js';
 
 const clips=['Crouch_Fwd_Loop','Crouch_Idle_Loop','Fixing_Kneeling','Hit_Chest','Idle_Loop','Punch_Jab','Sitting_Idle_Loop','Sprint_Loop','Walk_Loop'];
@@ -8,6 +9,15 @@ function glb(file){const b=fs.readFileSync(new URL(file,import.meta.url)),n=b.re
 for(const name of VALID_NPCS){
  const original=glb('../asset-sources/valid/'+name+'.glb'),{j,bin}=glb('../dist/assets/authored/valid/'+name+'.glb');
  assert.deepEqual(j.animations.map(a=>a.name).sort(),clips);
+ // The authored rig is already metre-scale: validate the actual rest head
+ // height after the legacy pose-group and model scale are composed.
+ const nodes=j.nodes.map(n=>{const o=new T.Object3D();if(n.translation)o.position.fromArray(n.translation);if(n.rotation)o.quaternion.fromArray(n.rotation);if(n.scale)o.scale.fromArray(n.scale);if(n.matrix)o.applyMatrix4(new T.Matrix4().fromArray(n.matrix));return o;});
+ j.nodes.forEach((n,i)=>n.children?.forEach(c=>nodes[i].add(nodes[c])));
+ const parent=new T.Group(),model=new T.Group();parent.scale.setScalar(NPC_POSE_GROUP_SCALE);model.scale.setScalar(npcModelScale(true));parent.add(model);
+ j.scenes[j.scene??0].nodes.forEach(i=>model.add(nodes[i]));parent.updateMatrixWorld(true);
+ const head=nodes[j.nodes.findIndex(n=>n.name==='Head')].getWorldPosition(new T.Vector3());
+ assert.ok(head.y>1.4&&head.y<1.9,name+' human head height '+head.y);
+
  const bones=new Set(j.nodes.map(n=>n.name));
  for(const [alias,bone] of Object.entries(VALID_BONE_MAP))if(!alias.endsWith('_leaf_l')&&!alias.endsWith('_leaf_r'))assert.ok(bones.has(bone),name+' '+alias);
  assert.equal(j.materials.length,original.j.materials.length);
@@ -35,3 +45,4 @@ assert.equal(mesh.morphTargetInfluences[0],mesh.morphTargetInfluences[1]);
 for(let i=0;i<60;i++)face.tick(1/60,{});
 assert.ok(mesh.morphTargetInfluences[0]<.001);
 console.log('VALID characters, facial shapes and 27 retargeted clips verified');
+assert.equal(npcModelScale(false),1.9);

@@ -8,3 +8,7 @@ export const VALID_BONE_MAP=Object.freeze({
  }))
 });
 export const VALID_NPCS=['Asian_F_1_Casual','Asian_M_2_Casual','Asian_M_1_Casual'];
+
+// Legacy pose rig uses a 0.53 group. VALID GLBs are already in metres.
+export const NPC_POSE_GROUP_SCALE=.53;
+export const npcModelScale=valid=>valid?1/NPC_POSE_GROUP_SCALE:1.9;

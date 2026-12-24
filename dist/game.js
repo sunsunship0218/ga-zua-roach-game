@@ -1,5 +1,6 @@
 import * as THREE from './vendor/three.module.min.js';
 import {createCinematicCamera,baseFov,chooseFocus} from './cinematic-camera.js';
+import {NPC_POSE_GROUP_SCALE} from './valid-npc-map.js';
 import {balancedViewPitch,balancedCameraEffects,ceilingAwarePitch,gameplayNearPlane,portraitViewmodelOffset} from './camera-balance.js';
 import {createMacroDOF} from './macro-dof.js';
 import {createMobileRenderBudget} from './mobile-render-budget.js';
@@ -191,7 +192,7 @@ function clipPose(name,phase,out){const clip=animationData.clips[name],sample=TH
 }
 
 function makeHuman(npc,index){
- const human=new THREE.Group();human.position.set(npc.x,0,npc.z);human.scale.setScalar(.53);scene.add(human);
+ const human=new THREE.Group();human.position.set(npc.x,0,npc.z);human.scale.setScalar(NPC_POSE_GROUP_SCALE);scene.add(human);
  const bodyMat=npc.profile.id==='C'?mat(0x8bb8a4):npc.profile.id==='A'?mat(0xb5b9c0):mat(0xb6b3ad),jointMat=mat(npc.profile.id==='C'?0x537d68:npc.profile.id==='A'?0x798b9b:0x9b8879);
  const pose=animationData.joints.map(()=>new THREE.Vector3()),sample=pose.map(()=>new THREE.Vector3());
 const head=ball(human,bodyMat,0,0,0,.245,.30,.235);

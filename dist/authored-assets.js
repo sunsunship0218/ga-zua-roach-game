@@ -2,7 +2,7 @@ import {solveArmReach} from './npc-pickup-pose.js';
 import * as THREE from './vendor/three.module.min.js';
 import {GLTFLoader} from './vendor/loaders/GLTFLoader.js';
 import {MeshoptDecoder} from './vendor/meshopt_decoder.module.js';
-import {VALID_BONE_MAP,VALID_NPCS} from './valid-npc-map.js';
+import {VALID_BONE_MAP,VALID_NPCS,npcModelScale} from './valid-npc-map.js';
 import {createNpcFace} from './npc-face.js';
 const DIR='./assets/authored/';
 const furniture={
@@ -84,7 +84,7 @@ export async function loadNpcMannequins(){
 }
 export function makeNpcVisual(asset,parent,bodyMat,jointMat){
  if(!asset)return null;
- const root=asset.scene;root.scale.setScalar(asset.validNpc?1:1.9);parent.add(root);
+ const root=asset.scene;root.scale.setScalar(npcModelScale(asset.validNpc));parent.add(root);
  const bones={};
  root.traverse(o=>{if(o.isBone)bones[o.name]=o;if(o.isSkinnedMesh){
   o.frustumCulled=false;o.castShadow=true;o.receiveShadow=true;
