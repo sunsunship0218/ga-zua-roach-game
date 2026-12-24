@@ -102,8 +102,9 @@ body[data-fire-cinema="true"] #touchControls{touch-action:none}
 #rhythmTrack::before{content:"";position:absolute;left:14%;right:5%;top:50%;height:1px;background:linear-gradient(90deg,#ffc981b0,#ffffff20)}
 #rhythmTarget{position:absolute;left:14%;top:50%;width:clamp(44px,10dvh,58px);height:clamp(44px,10dvh,58px);transform:translate(-50%,-50%) scale(calc(1 + var(--approach)*.12));border-radius:50%;border:2px solid #ffce82;background:#222a2eea;color:#fff;pointer-events:auto;touch-action:none;box-shadow:0 0 calc(8px + var(--approach)*18px) #ffc768aa;display:grid;place-items:center}
 #rhythmTarget svg{width:52%;height:52%;fill:none;stroke:#ffe1ad;stroke-width:2.2}
-#rhythmNote{position:absolute;top:50%;left:94%;width:clamp(14px,3.9dvh,22px);height:clamp(14px,3.9dvh,22px);transform:translate(-50%,-50%);background:#ffdc94;border:2px solid #fffcdd;border-radius:50%;box-shadow:0 0 10px #ffd282}
-#rhythmNote[hidden]{display:none}
+#rhythmNote,.rhythmUpcoming{position:absolute;top:50%;left:94%;width:clamp(14px,3.9dvh,22px);height:clamp(14px,3.9dvh,22px);transform:translate(-50%,-50%);background:#ffdc94;border:2px solid #fffcdd;border-radius:50%;box-shadow:0 0 10px #ffd282}
+#rhythmNote[hidden],.rhythmUpcoming[hidden]{display:none}
+.rhythmUpcoming{opacity:.78;pointer-events:none}
 #rhythmPrompt{position:absolute;left:14%;top:calc(100% + 12px);transform:translateX(-50%);font-size:12px;font-weight:700;letter-spacing:.07em;color:#fff4ce;text-shadow:0 1px 4px #000}
 #rhythmResult{display:block;position:absolute;bottom:calc(100% + 18px);left:50%;transform:translateX(-50%);font-size:clamp(24px,5vw,40px);font-weight:900;font-style:italic;letter-spacing:.09em;color:#ffd578;text-shadow:0 2px 5px #000,0 0 14px #ffe49a80}
 #rhythmDefense[data-grade=good] #rhythmResult{color:#b7f1ff}

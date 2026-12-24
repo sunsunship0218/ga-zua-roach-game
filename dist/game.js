@@ -23,8 +23,9 @@ import {createFireVFX} from './fire-vfx.js';
 import {DOORWAY,COOK_STATION,inKitchen} from './bedroom.js';
 import {createRound,updateRound,resolveRhythmDefense,isHidden,isNest,NEST} from './npc-ai.js';
 import {createSlipperVisual} from './slipper-visual.js';
-import {createRhythmSession,RHYTHM_DEFENSE} from './rhythm-defense.js';
-import {beatPerformance,strikePerformance,recoilPerformance,lowStance,applyStrikePose,PERFORMANCE_RECOVERY} from './rhythm-performance.js';
+import {RHYTHM_DEFENSE} from './rhythm-defense.js';
+import {createRhythmCombo} from './rhythm-combo.js';
+import {comboPerformance,strikePerformance,recoilPerformance,lowStance,applyStrikePose,PERFORMANCE_RECOVERY} from './rhythm-performance.js';
 import {RHYTHM_CHART} from './rhythm-chart.js';
 import {createRhythmOverlay} from './rhythm-overlay.js';
 import {createParryVFX} from './parry-vfx.js';
@@ -229,11 +230,11 @@ function applyPose(){
   const performanceState=rhythmPose?.source===n.profile.id?rhythmPose.performance: strikeActive?strikePerformance(THREE.MathUtils.clamp(1-(n.bb.attackAt-world.time)/.56,0,1)):null;
   const strikeTarget=rhythmPose?.source===n.profile.id?rhythmPose.target:n.bb.attackTarget;
   if(performanceState&&strikeTarget){
-   const low=lowStance(strikeTarget.y,performanceState);
+   const low=lowStance(strikeTarget.y,{crouch:1});
    // Use authored kneeling and standing bases; avoid an unrelated punch loop.
    const weight=1-performanceState.release;
    visualClips=visualClips.map(([c,p,w])=>[c,p,w*(1-weight)]);
-   visualClips.push(['Idle_Loop',.15,weight*(1-low)],['Fixing_Kneeling',.20,weight*low]);
+   visualClips.push(['Idle_Loop',.15,weight*(1-low)],['Fixing_Kneeling',.20*performanceState.crouch,weight*low]);
    const merged=new Map();for(const [c,p,w] of visualClips){if(w<=.00001)continue;const old=merged.get(c);merged.set(c,old?[c,(old[1]*old[2]+p*w)/(old[2]+w),old[2]+w]:[c,p,w]);}
    visualClips=[...merged.values()];
   }
@@ -301,19 +302,19 @@ const rhythmOverlay=createRhythmOverlay({panel:$('rhythmDefense'),track:$('rhyth
 let rhythmSession=null,rhythmClock=null,rhythmFeedbackUntil=0,parryHitstopUntil=0,rhythmFocusWeight=0;
 let rhythmFocusActor=null,rhythmPending=null,rhythmResult=null;
 function clearRhythm(){
- rhythmSession=null;rhythmClock=null;rhythmPose=null;rhythmPending=null;rhythmResult=null;rhythmFeedbackUntil=0;rhythmOverlay.hide();document.body.dataset.rhythm='idle';
+ rhythmSession=null;rhythmClock=null;rhythmPose=null;rhythmPending=null;rhythmResult=null;rhythmFeedbackUntil=0;parryVFX.reset();rhythmOverlay.hide();document.body.dataset.rhythm='idle';
 }
 function startRhythm(){
  if(!world.rhythmDefense||rhythmSession||paused)return;
  audioSystem.stop();input.clear();wingBoost.reset();groundMotor.reset();freeLook.reset();
  velocityX=velocityZ=0;rhythmClock=audioSystem.rhythmClock();
- rhythmSession=createRhythmSession(rhythmClock.now()+rhythmClock.preroll,{...RHYTHM_DEFENSE,lead:RHYTHM_CHART.hitAt});
+ rhythmSession=createRhythmCombo(rhythmClock.now()+rhythmClock.preroll);
  const music=RHYTHM_CHART.musicAvailable&&rhythmClock.playTrack(rhythmSession.start,RHYTHM_CHART.playDuration);
  // Visual or existing non-musical cue fallback if the user mutes audio,
  // or the licensed/generated recording has not yet loaded.
  if(!music)for(const at of RHYTHM_CHART.beats)rhythmClock.cue(rhythmSession.start+at);
  document.body.dataset.rhythm='active';rhythmFocusActor=world.rhythmDefense.source;
- rhythmPose={...world.rhythmDefense,performance:beatPerformance(world.rhythmDefense.phase,0)};
+ rhythmPose={...world.rhythmDefense,performance:comboPerformance(world.rhythmDefense.phase,rhythmSession.view(rhythmClock.now()))};
  rhythmOverlay.show(rhythmSession.view(rhythmClock.now()),inputMode);
  console.info('RhythmDefense: start',world.rhythmDefense.id,music?'suno-track':rhythmClock.audio?'audio-clock':'visual-clock');
 }
@@ -329,14 +330,14 @@ function tickRhythm(now){
   if(!rhythmSession)startRhythm();
   if(!rhythmSession)return;
   const t=rhythmClock.now(),v=rhythmSession.view(t);
-  rhythmPose={...world.rhythmDefense,performance:beatPerformance(world.rhythmDefense.phase,v.elapsed)};
+  rhythmPose={...world.rhythmDefense,performance:comboPerformance(world.rhythmDefense.phase,v)};
   rhythmOverlay.show(v,inputMode);
-  const grade=rhythmSession.advance(t);
-  // Resolve only AFTER the rig and held prop have sampled the exact contact key.
-  if(grade)rhythmPending={grade,id:world.rhythmDefense.id};
+  const hit=rhythmSession.advance(t);
+  // For each contact, sample the held prop before applying feedback.
+  if(hit)rhythmPending={hit,id:world.rhythmDefense.id};
  }else if(rhythmResult){
   const elapsed=Math.max(0,(now-rhythmResult.start)/1000-RHYTHM_DEFENSE.hitstop);
-  rhythmPose={...rhythmResult.pose,performance:recoilPerformance(rhythmResult.grade,elapsed)};
+  rhythmPose={...rhythmResult.pose,performance:{...recoilPerformance(rhythmResult.grade,elapsed),power:rhythmResult.pose.performance.power}};
   if(elapsed>=PERFORMANCE_RECOVERY){
    const lost=world.status!=='playing';clearRhythm();
    if(lost){setPaused(true);showEnding(world.ending);}
@@ -345,11 +346,14 @@ function tickRhythm(now){
 }
 function finishRhythm(now){
  if(!rhythmPending)return;
- const {grade,id}=rhythmPending;rhythmPending=null;
+ const {hit,id}=rhythmPending;rhythmPending=null;
  const pose=rhythmPose;
+ if(!hit.final){const contact=slipperVisual.contact(new THREE.Vector3());parryVFX.trigger({grade:hit.grade,minor:true,x:contact.x,y:contact.y,z:contact.z},now/1000);rhythmClock.cue(rhythmClock.now(),true);parryHitstopUntil=now+36;console.info('RhythmCombo: '+(hit.index+1)+'/3 '+hit.grade);return;}
+ const grade=hit.result;
+ console.info('RhythmCombo: '+(hit.index+1)+'/3 '+hit.grade);
  if(!resolveRhythmDefense(world,id,grade))return;
  const event=world.events.find(e=>e.type==='SlipperParriedEvent');
- if(event){const contact=slipperVisual.contact(new THREE.Vector3());parryVFX.trigger({...event,x:contact.x,y:contact.y,z:contact.z},world.time);rhythmClock.cue(rhythmClock.now(),true);}
+ if(event){const contact=slipperVisual.contact(new THREE.Vector3());parryVFX.trigger({...event,x:contact.x,y:contact.y,z:contact.z},now/1000);rhythmClock.cue(rhythmClock.now(),true);}
  parryHitstopUntil=now+RHYTHM_DEFENSE.hitstop*1000;
  rhythmResult={grade,pose,start:now};
  rhythmSession=null;rhythmClock=null;rhythmFeedbackUntil=now+(PERFORMANCE_RECOVERY+RHYTHM_DEFENSE.hitstop)*1000;
@@ -738,7 +742,7 @@ let prev=performance.now();function frame(now){
  authoredRoach?.frameHead(flying?.42:camPitch,wide);
  authoredRoach?.frameWingClearance(camera,wide,dt);
  camera.getWorldDirection(audioForward);audioUp.set(0,1,0).applyQuaternion(camera.quaternion);
- parryVFX.tick(world.time,camera);
+ parryVFX.tick(now/1000,camera);
  audioSystem.spatialFrame(camera.position,audioForward,audioUp,models.map((m,i)=>[world.npcs[i].profile.id,m.voicePosition()]),!paused&&world.status==='playing');
  camera.updateProjectionMatrix();renderView(now);
  flightStreaks.draw(direction.directing||wide?0:(camera.userData.macroLens?.flow||0),clock,flightShot.roll,inputMode==='touch');

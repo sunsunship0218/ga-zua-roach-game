@@ -1,16 +1,20 @@
-// DOM presentation only. One stationary hit target and one translating note.
+// One stationary hit target on one lane. Future notes enter on the same track.
+import {NOTE_TRAVEL} from './rhythm-combo.js';
 export function createRhythmOverlay({panel,track,note,button,result,prompt}){
- function hide(){panel.hidden=true;panel.dataset.grade='';panel.dataset.phase='';note.hidden=true;button.disabled=false;}
+ const future=Array.from({length:2},()=>{const n=note.cloneNode(false);n.removeAttribute('id');n.className='rhythmUpcoming';n.hidden=true;track.appendChild(n);return n;});
+ function clearFuture(){for(const n of future)n.hidden=true;}
+ function hide(){clearFuture();panel.hidden=true;panel.dataset.grade='';panel.dataset.phase='';note.hidden=true;button.disabled=false;}
  function show(view,mode){
-  panel.hidden=false;panel.dataset.phase='active';panel.dataset.grade='';
+  panel.hidden=false;panel.dataset.phase='active';panel.dataset.grade=view.feedback||'';
   prompt.textContent=mode==='touch'?'點按':'SPACE';
-  result.textContent='';
+  result.textContent=view.feedback?view.feedback.toUpperCase():'';
   note.hidden=!view.showNote;
   const x=14+80*(1-view.progress);note.style.left=x+'%';
+  future.forEach((n,i)=>{const f=view.notes?.[i];n.hidden=!f||f.remaining>NOTE_TRAVEL;if(f)n.style.left=(14+80*Math.max(0,Math.min(1,f.remaining/NOTE_TRAVEL)))+'%';});
   // A pulse only communicates the approaching impact window.
   track.style.setProperty('--approach',String(Math.max(0,1-Math.abs(view.remaining)/.22)));
   button.disabled=!!view.grade;
  }
- function feedback(grade){panel.hidden=false;panel.dataset.phase='result';panel.dataset.grade=grade;result.textContent=grade.toUpperCase();note.hidden=true;button.disabled=true;prompt.textContent='';}
+ function feedback(grade){clearFuture();panel.hidden=false;panel.dataset.phase='result';panel.dataset.grade=grade;result.textContent=grade.toUpperCase();note.hidden=true;button.disabled=true;prompt.textContent='';}
  hide();return {hide,show,feedback};
 }

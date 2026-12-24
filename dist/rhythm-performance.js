@@ -1,14 +1,15 @@
 // Presentation driven by the existing measured chart, not a new audio clock.
 import {RHYTHM_CHART} from './rhythm-chart.js';
 import {solveArmReach} from './npc-pickup-pose.js';
+import {slipperContactFrame} from './slipper-contact.js';
 const clamp=(x,a=0,b=1)=>Math.max(a,Math.min(b,x));
 const smooth=x=>{x=clamp(x);return x*x*(3-2*x);};
 const lerp=(a,b,t)=>a+(b-a)*t;
 const beat=RHYTHM_CHART.beats;
 export const PERFORMANCE_RECOVERY=.66;
 export function strikePerformance(phase){
- const t=clamp(phase),load=smooth(t/.70),strike=smooth((t-.70)/.30);
- return {phase:t,load,strike,crouch:smooth(t/.64),recoil:0,release:0};
+ const t=clamp(phase),load=smooth(t/.70),strike=clamp((t-.70)/.30)**1.6;
+ return {phase:t,load,strike,crouch:smooth(t/.64)*(.38+.62*strike),recoil:0,release:0,power:1};
 }
 export function beatPerformance(initial,elapsed){
  const keys=[[0,initial],[beat[0],Math.max(initial,.52)],[beat[1],Math.max(initial,.60)],[beat[2],Math.max(initial,.70)],[RHYTHM_CHART.hitAt,1]];
@@ -28,16 +29,42 @@ export function lowStance(targetY,p){return (1-smooth((targetY-.25)/.48))*p.crou
 export function applyStrikePose(THREE,pose,joints,actor,target,p){
  const J=n=>pose[joints[n]],sh=J('upperarm_r'),el=J('lowerarm_r'),ha=J('hand_r');
  const low=lowStance(target.y,p);
- const lean=new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1,0,0),.40*low*p.strike-.20*p.recoil-.12*p.load*(1-p.strike));
+ const power=p.power??1,wind=p.load*(1-p.strike),drive=p.strike*power;
+ // Weight transfer starts with a torso counter-rotation and ends with a
+ // fast forward rotation of the shoulder. The hand follows an arc.
+ const lean=new THREE.Quaternion().setFromEuler(new THREE.Euler((.30+.34*low)*drive-.24*p.recoil-.30*wind,.34*drive-.32*wind-.18*p.recoil,0,'YXZ'));
  const pivot=J('spine_01').clone();
  for(const name of ['spine_02','spine_03','neck_01','Head','upperarm_l','lowerarm_l','hand_l','upperarm_r','lowerarm_r','hand_r'])J(name).sub(pivot).applyQuaternion(lean).add(pivot);
- const toward=new THREE.Vector3(target.x-actor.position.x,0,target.z-actor.position.z).normalize();
- const hit=new THREE.Vector3(target.x,target.y+.165,target.z).addScaledVector(toward,-.045);
- const wrist=actor.worldToLocal(hit);
- const loaded=sh.clone().add(new THREE.Vector3(-.20-.26*p.load-.20*p.recoil,.22+.38*p.load+.25*p.recoil,-.16-.24*p.load));
- const desired=loaded.lerp(wrist,p.strike),w=1-p.release;
+ const contact=slipperContactFrame(THREE,actor.position,target);
+ const wrist=actor.worldToLocal(contact.wrist);
+ const loaded=sh.clone().add(new THREE.Vector3(-.23-.24*p.load-.15*p.recoil,.26+.46*p.load+.18*p.recoil,-.18-.31*p.load));
+ const arc=Math.sin(Math.PI*p.strike),desired=loaded.lerp(wrist,p.strike);desired.x-=.19*arc;desired.y+=.27*arc;desired.z+=.35*arc;
+ const w=1-p.release;
  solveArmReach(sh,el,ha,desired,w);
  const ls=J('upperarm_l'),le=J('lowerarm_l'),lh=J('hand_l');
- solveArmReach(ls,le,lh,ls.clone().add(new THREE.Vector3(.45+.2*p.recoil,-.45+.38*p.recoil,.28)),w*.72);
+ solveArmReach(ls,le,lh,ls.clone().add(new THREE.Vector3(.30+.14*p.recoil,-.62+.23*p.recoil,-.04+.29*p.strike)),w*.72);
  return {target:actor.localToWorld(desired.clone()),weight:w,torso:true};
+}
+
+// First strike uses the initial live wind-up; later strikes recoil and
+// reload within the remaining fixed beat interval, without restarting audio.
+export function comboPerformance(initial,v){
+ const elapsed=v.elapsed,remaining=v.remaining;
+ if(v.index===0){
+  const cue=beat[0],first=beat[1];
+  const apex=Math.max(initial,.70),phase=elapsed<cue?lerp(initial,apex,smooth(elapsed/cue)):lerp(apex,1,clamp((elapsed-cue)/(first-cue))**1.45);
+  return {...strikePerformance(phase),power:.92};
+ }
+ const since=Math.max(0,elapsed-v.last.elapsed);
+ // Use actual resolution time for a brief contact hold, then reach the
+ // next absolute beat regardless of the previous input's latency.
+ const span=Math.max(.001,since+remaining);
+ const power=v.index===v.total-1?1.17:1.02,previousPower=v.index===1?.92:1.02;
+ if(remaining<=0)return {...strikePerformance(1),power};
+ if(since<.036)return {...strikePerformance(1),power:previousPower};
+ const q=clamp((since-.036)/Math.max(.001,span-.036));
+ const back=smooth(q/.41),forward=clamp((q-.44)/.56)**1.55;
+ const recoil=back*(1-forward)*(v.last.grade==='perfect'?.65:.45);
+ const strike=1-back+forward*back;
+ return {...strikePerformance(1),strike,recoil,load:1,crouch:.42+.58*strike,power:lerp(previousPower,power,back)};
 }

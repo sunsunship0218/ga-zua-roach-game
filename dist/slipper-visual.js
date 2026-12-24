@@ -1,4 +1,5 @@
 // Low-cost, actual room prop: rubber footbed and curved upper strap.
+import {slipperContactFrame} from './slipper-contact.js';
 export function createSlipperVisual(THREE,scene){
  const group=new THREE.Group(),rubber=new THREE.MeshStandardMaterial({color:0x283d48,roughness:.91}),
   soleMaterial=new THREE.MeshStandardMaterial({color:0x14272d,roughness:.86});
@@ -11,8 +12,8 @@ export function createSlipperVisual(THREE,scene){
  const curve=new THREE.QuadraticBezierCurve3(new THREE.Vector3(-.051,.018,-.035),new THREE.Vector3(0,.102,-.035),new THREE.Vector3(.054,.018,-.035));
  const strap=new THREE.Mesh(new THREE.TubeGeometry(curve,12,.019,7,false),rubber);strap.scale.z=2.2;group.add(strap);
  for(const o of group.children){o.castShadow=true;o.receiveShadow=true;}
- scene.add(group);const hand=new THREE.Vector3(),from=new THREE.Vector3(),fromQ=new THREE.Quaternion(),spin=new THREE.Quaternion(),axis=new THREE.Vector3(1,.8,.4).normalize(),aim=new THREE.Vector3(),zAxis=new THREE.Vector3(0,0,1);let lastDeflect=null;
- return {position(out){return out.copy(group.position);},contact(out){return group.localToWorld(out.set(0,0,.14));},tick(world,models,performance=null){
+ scene.add(group);const hand=new THREE.Vector3(),from=new THREE.Vector3(),fromQ=new THREE.Quaternion(),spin=new THREE.Quaternion(),axis=new THREE.Vector3(1,.8,.4).normalize(),gripOffset=new THREE.Vector3();let lastDeflect=null;
+ return {position(out){return out.copy(group.position);},contact(out){return group.localToWorld(out.set(0,-.005,0));},tick(world,models,performance=null){
   const s=world.slipper,idx=world.npcs.findIndex(n=>n.profile.id===s.holder);
   if(idx<0){
    group.visible=true;
@@ -31,6 +32,6 @@ export function createSlipperVisual(THREE,scene){
   group.position.set(s.position.x,.009,s.position.z).lerp(hand,blend);const yaw=.28+Math.atan2(Math.sin(actor.yaw+.6-.28),Math.cos(actor.yaw+.6-.28))*blend;
   group.rotation.set(.50*blend,yaw,(actor.action==='attack'?-1.1:.9)*blend);
   const target=performance?.source===actor.profile.id?performance.target:actor.bb.attackTarget;
-  if(actor.action==='attack'&&target){aim.set(target.x,target.y+.035,target.z).sub(group.position);if(aim.lengthSq()>.00001){const q=new THREE.Quaternion().setFromUnitVectors(zAxis,aim.normalize());const amount=performance?.performance?.strike??THREE.MathUtils.smoothstep(1-(actor.bb.attackAt-world.time)/.56,.55,1);group.quaternion.slerp(q,amount);}}
+  if(actor.action==='attack'&&target){const frame=slipperContactFrame(THREE,models[idx].human.position,target);const amount=performance?.performance?.strike??THREE.MathUtils.smoothstep(1-(actor.bb.attackAt-world.time)/.56,.55,1);group.quaternion.slerp(frame.rotation,amount);group.position.addScaledVector(gripOffset.set(0,.055,-.035).applyQuaternion(group.quaternion),-amount);}
  }};
 }
