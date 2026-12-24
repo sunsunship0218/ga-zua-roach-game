@@ -1,6 +1,7 @@
 import * as THREE from './vendor/three.module.min.js';
 import {FURNITURE,BODY_RADIUS} from './collision.js';
 import {HOUSE,ROOM} from './bedroom.js';
+import {followSurfaceFacing} from './movement-facing.js';
 // Crawling is constrained to the exposed faces of actual collision parts.
 // No additional gravity or rigidbody: contact, tangent and normal are explicit.
 const V=(x=0,y=0,z=0)=>new THREE.Vector3(x,y,z),UP=V(0,1,0),AXES=['x','y','z'];
@@ -53,22 +54,24 @@ export function topContact(position,forward){
  const n=UP.clone();const b=boxes.find(o=>walkable(o)&&faceContains(o,position,n,.004)&&exposed(o,position,n));
  return b?{box:b,normal:n,point:snap(b,position,n),forward:projectedForward(n,forward),speed:0}:null;
 }
-export function surfaceBasis(state){const n=state.normal.clone(),f=state.forward.clone(),r=f.clone().cross(n).normalize();return {normal:n,forward:f,right:r,quaternion:new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(r,n,f.clone().negate()))};}
+export function surfaceBasis(state){const n=state.normal.clone(),f=(state.visualForward||state.forward).clone(),r=f.clone().cross(n).normalize();return {normal:n,forward:f,right:r,quaternion:new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(r,n,f.clone().negate()))};}
 export function surfacePosition(s,offset=.006){return s.point.clone().addScaledVector(s.normal,offset);}
-function transition(s,b,p,n){const q=rotationBetweenSurfaces(s.normal,n);s.forward.applyQuaternion(q).normalize();s.normal.copy(n);s.point.copy(snap(b,p,n));s.box=b;return q;}
+function transition(s,b,p,n){const q=rotationBetweenSurfaces(s.normal,n);s.forward.applyQuaternion(q).normalize();if(s.visualForward)s.visualForward.applyQuaternion(q).normalize();s.normal.copy(n);s.point.copy(snap(b,p,n));s.box=b;return q;}
 function edgeAhead(s,d){const axis=faceAxis(s.normal);let t=Infinity,next=null;for(const a of AXES){if(a===axis||Math.abs(d[a])<1e-8)continue;const sign=Math.sign(d[a]),v=((sign>0?s.box.max[a]:s.box.min[a])-s.point[a])/d[a];if(v<t){t=Math.max(0,v);next=normalAt(a,sign);}}return {distance:t,normal:next};}
 // A fixed, short spatial step handles both outside and inside corners. The
 // nearest exposed surface wins; common coplanar seams do not flip the body.
 export function stepSurface(s,{move,turn=0,sprint=false,dt=0}){
+ if(!s.visualForward)s.visualForward=s.forward.clone();
  s.forward.applyAxisAngle(s.normal,turn).normalize();const input=Math.min(1,Math.hypot(move.x,move.y));
  s.speed+=(input*(sprint?1.08:.67)-s.speed)*(1-Math.exp(-dt*(input?14:22)));
  if(input<.075||s.speed<.008)return {distance:0,detached:false};
  let d=s.forward.clone().multiplyScalar(move.y).addScaledVector(s.forward.clone().cross(s.normal),move.x).normalize();
  let remain=s.speed*dt,traveled=0;
+ const finish=()=>{if(traveled>.0001)s.visualForward=followSurfaceFacing(s.visualForward,d,s.normal,dt);return {distance:traveled,detached:false};};
  for(let i=0;i<64&&remain>1e-6;i++){
   const step=Math.min(remain,.008),edge=edgeAhead(s,d),origin=s.point.clone().addScaledVector(s.normal,PROBE),h=ray(origin,d,step,s.box);
   if(h&&h.distance<=edge.distance+PROBE&&h.normal.dot(d)<-.3){
-   if(!walkable(h.box))return {distance:traveled,detached:false};
+   if(!walkable(h.box))return finish();
    const moved=Math.max(0,h.distance);traveled+=moved;remain-=moved;
    d.applyQuaternion(transition(s,h.box,h.point,h.normal)).normalize();remain=Math.max(0,remain-.0001);continue;
   }
@@ -77,10 +80,10 @@ export function stepSurface(s,{move,turn=0,sprint=false,dt=0}){
   if(s.point.y<=EPS&&edge.normal.y<-.5)return {distance:traveled,detached:true,position:s.point.clone().addScaledVector(s.normal,BODY_RADIUS+.004),forward:projectedForward(UP,Math.abs(s.normal.y)<.5?s.normal:s.forward)};
   const seam=s.point.clone().addScaledVector(d,PROBE),neighbor=boxes.find(b=>b!==s.box&&walkable(b)&&faceContains(b,seam,s.normal,.001)&&exposed(b,seam,s.normal));
   if(neighbor){s.box=neighbor;s.point.copy(snap(neighbor,seam,s.normal));remain=Math.max(0,remain-PROBE);continue;}
-  if(!exposed(s.box,s.point,edge.normal)||!validRoom(s.point.clone().addScaledVector(edge.normal,BODY_RADIUS)))return {distance:traveled,detached:false};
+  if(!exposed(s.box,s.point,edge.normal)||!validRoom(s.point.clone().addScaledVector(edge.normal,BODY_RADIUS)))return finish();
   d.applyQuaternion(transition(s,s.box,s.point,edge.normal)).normalize();remain=Math.max(0,remain-.0001);
  }
- return {distance:traveled,detached:false};
+ return finish();
 }
 // Look slightly ahead of tight concave corners (the desk underside) so
 // a lagging camera cannot stare into the next solid during the turn.
@@ -111,7 +114,7 @@ export function surfaceFootFrame(s){
  const toLocal=p=>{const d=p.clone().sub(origin);return V(r.dot(d),n.dot(d),-f.dot(d));};
  const toWorld=p=>origin.clone().addScaledVector(r,p.x).addScaledVector(n,p.y).addScaledVector(f,-p.z);
  const sample=(x,z)=>{const p=toWorld(V(x,0,z));return faceContains(s.box,p,n,.002)&&exposed(s.box,p,n)?0:null;};
- const heading=Math.atan2(-s.forward.dot(r),s.forward.dot(f));
+ const facing=s.visualForward||s.forward,heading=Math.atan2(-facing.dot(r),facing.dot(f));
  return {key:s.box.index+':'+n.toArray().join(','),toLocal,toWorld,sample,heading};
 }
 
