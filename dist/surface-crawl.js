@@ -153,7 +153,7 @@ export function floorExitMove(exit,move){
  if(!sameSurfaceGesture(exit,move))return move;
  return {x:0,y:Math.min(1,Math.hypot(move.x,move.y))};
 }
-export function screenSurfaceMove(s,move,view){
+export function screenSurfaceMove(s,move,view,external=false){
  // Hold the same tangent input across a corner while the view catches up.
  // Releasing or changing direction ends the handoff immediately.
  const prior=s.screenGesture;
@@ -164,9 +164,9 @@ export function screenSurfaceMove(s,move,view){
   const c=s.screenContinuation,scale=Math.min(1,Math.hypot(move.x,move.y))/Math.max(.001,Math.hypot(c.raw.x,c.raw.y));
   return remember({x:c.local.x*scale,y:c.local.y*scale});
  }
- return remember(mapScreenSurfaceMove(s,move,view));
+ return remember(mapScreenSurfaceMove(s,move,view,external));
 }
-function mapScreenSurfaceMove(s,move,view){
+function mapScreenSurfaceMove(s,move,view,external){
  // A continuous gesture follows the transported body forward over the edge.
  // Once released, a fresh gesture follows the camera the player actually sees.
  const heldEntry=s.entryMove&&sameSurfaceGesture(s.entryMove,move);
@@ -175,7 +175,7 @@ function mapScreenSurfaceMove(s,move,view){
  const r=s.forward.clone().cross(s.normal).normalize();
  if(Math.abs(s.normal.y)<.5){
   // Screen up always climbs; screen right is wall-tangent.
-  const right=s.normal.clone().cross(UP).normalize();
+  const right=s.normal.clone().cross(UP).normalize().multiplyScalar(external?-1:1);
   const d=UP.clone().multiplyScalar(move.y).addScaledVector(right,move.x);
   return {x:d.dot(r),y:d.dot(s.forward)};
  }
@@ -202,4 +202,15 @@ export const WALL_LOOK_LIMIT=Math.PI*55/180;
 export function turnWallLook(s,delta){
  s.wallLookYaw=THREE.MathUtils.clamp((s.wallLookYaw||0)+delta,-WALL_LOOK_LIMIT,WALL_LOOK_LIMIT);
  return s.wallLookYaw;
+}
+
+// Restrict the camera boom to the same solid geometry as the crawler.
+export function clearCrawlCamera(anchor,desired){
+ const target=desired.clone();target.x=THREE.MathUtils.clamp(target.x,HOUSE.minX+.018,HOUSE.maxX-.018);
+ target.y=THREE.MathUtils.clamp(target.y,.018,HOUSE.height-.018);
+ target.z=THREE.MathUtils.clamp(target.z,-ROOM.depth*.5+.018,ROOM.depth*.5-.018);
+ const d=target.clone().sub(anchor),length=d.length();if(length<.001)return target;
+ d.divideScalar(length);let nearest=length;
+ for(const b of boxes){const h=hitBox(anchor,d,b,length);if(h)nearest=Math.min(nearest,Math.max(0,h.distance-.016));}
+ return anchor.clone().addScaledVector(d,nearest);
 }

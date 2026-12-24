@@ -1,0 +1,65 @@
+import * as THREE from './vendor/three.module.min.js';
+import {clearCrawlCamera,surfacePosition} from './surface-crawl.js';
+const V=(x=0,y=0,z=0)=>new THREE.Vector3(x,y,z),UP=V(0,1,0);
+const clamp=THREE.MathUtils.clamp;
+// A compact local third-person boom: no cutaway walls or overview camera.
+export function crawlCameraPose(s,aspect,pitch=0){
+ const n=s.normal,wall=Math.abs(n.y)<.5,portrait=aspect<.9;
+ const focus=surfacePosition(s,.014),anchor=surfacePosition(s,.027);
+ const angle=s.wallLookYaw||0,tilt=clamp(pitch,-.65,.7);
+ const distance=portrait?.28:.23;
+ let offset;
+ if(wall){
+  const direction=n.clone().applyAxisAngle(UP,angle);
+  offset=direction.multiplyScalar(distance).addScaledVector(UP,.055+tilt*.12);
+ }else{
+  const back=s.forward.clone().negate().applyAxisAngle(UP,angle);
+  offset=back.multiplyScalar(distance*.80).addScaledVector(n,.16+tilt*.08);
+ }
+ const position=clearCrawlCamera(anchor,focus.clone().add(offset));
+ return {position,focus,anchor,fov:portrait?76:58};
+}
+// Bound the transition in position, keep an upright horizon and avoid
+// taking control of yaw/heading. Follow moving contacts without long lag.
+export function createCrawlCamera(){
+ let weight=0,previous=null,exitOffset=null;
+ return {
+  reset(){weight=0;previous=null;exitOffset=null;},
+  tick(dt,s,aspect,pitch,basePosition,baseQuaternion){
+   const target=s?1:0,a=1-Math.exp(-Math.max(0,dt)*13);
+   weight+=(target-weight)*a;
+   if(!s&&weight<.015){weight=0;previous=null;return null;}
+   if(s){
+    exitOffset=null;
+    const pose=crawlCameraPose(s,aspect,pitch);
+    const start=previous||basePosition;
+    const candidate=start.clone().lerp(pose.position,a);
+    const lag=candidate.clone().sub(pose.position);
+    if(lag.length()>.09)candidate.copy(pose.position).add(lag.setLength(.09));
+    const position=clearCrawlCamera(pose.anchor,candidate);
+    // When the boom is blocked, still frame the real insect from free space.
+    let aim=pose.focus.clone().sub(position);
+    if(aim.lengthSq()<.00001)aim.copy(s.normal).negate();
+    if(Math.abs(aim.clone().normalize().y)>.98)aim.addScaledVector(s.forward,.025);
+    const quaternion=new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().lookAt(V(),aim,UP));
+    previous=position.clone();
+    return {position,quaternion,fov:pose.fov,external:true,weight};
+   }
+   // Exit towards the original FPS, shortening the boom through free space.
+   if(!exitOffset){exitOffset=previous.clone().sub(basePosition);if(exitOffset.length()>.06)exitOffset.setLength(.06);}
+   exitOffset.multiplyScalar(1-a);
+   const position=clearCrawlCamera(basePosition,basePosition.clone().add(exitOffset));
+   return {position,quaternion:baseQuaternion,fov:null,external:false,weight};
+  }
+ };
+}
+
+// Keep the target within the visible cone during surface changes. A very
+// large reframe is preferable to a long forced orbit looking at empty space.
+export function frameCrawlOrientation(previous,target,dt,aspect){
+ const angle=previous.angleTo(target),margin=(aspect<.9?.09:.16);
+ const step=Math.min(angle,Math.max(angle-margin,angle*(1-Math.exp(-dt*14))));
+ const blended=previous.clone().rotateTowards(target,step);
+ const aim=V(0,0,-1).applyQuaternion(blended);
+ return {quaternion:new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().lookAt(V(),aim,UP)),dip:angle>1.05?.42:0};
+}
