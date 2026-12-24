@@ -1,0 +1,24 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import {createHash} from 'node:crypto';
+const b=fs.readFileSync(new URL('../dist/assets/authored/blue-white-slipper.glb',import.meta.url));
+assert.equal(b.toString('ascii',0,4),'glTF');assert.equal(b.readUInt32LE(8),b.length);
+assert.ok(b.length<1.6*1024*1024);
+const n=b.readUInt32LE(12),g=JSON.parse(b.toString('utf8',20,20+n));
+assert.equal(g.asset.extras.license,'CC0-1.0');
+assert.equal(g.asset.extras.author,'Kin Chen');
+assert.equal(g.meshes.length,2);
+assert.equal(g.nodes.length,2);
+assert.ok(!g.extensionsRequired?.length);
+for(const m of g.materials){assert.ok(m.normalTexture&&m.pbrMetallicRoughness.baseColorTexture&&m.pbrMetallicRoughness.metallicRoughnessTexture);}
+assert.ok(g.images.every(i=>i.mimeType==='image/png'&&Number.isInteger(i.bufferView)));
+const sole=g.meshes[0].primitives[0],strap=g.meshes[1].primitives[0];
+const bounds=p=>g.accessors[p.attributes.POSITION];
+const a=bounds(sole),s=bounds(strap);
+assert.ok(Math.abs(a.min[1]+.005)<1e-5);
+assert.ok(Math.abs(a.max[2]-a.min[2]-.28)<1e-5);
+assert.ok(s.max[1]>=.055&&s.min[2]<-.035&&s.max[2]>-.035,'real strap contains the established grip height and depth');
+const tris=g.meshes.reduce((count,m)=>count+m.primitives.reduce((sum,p)=>sum+g.accessors[p.indices].count/3,0),0);
+assert.equal(tris,6190);
+assert.ok(g.meshes.every(m=>m.primitives.every(p=>Number.isInteger(p.attributes.TEXCOORD_0))));
+console.log('PASS: original CC0 single slipper, '+tris+' triangles, '+b.length+' bytes, original PBR maps and aligned sole/grip.');

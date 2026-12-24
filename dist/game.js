@@ -22,7 +22,7 @@ import {fireElapsed,endingDirection} from './fire-timeline.js';
 import {createFireVFX} from './fire-vfx.js';
 import {DOORWAY,COOK_STATION,inKitchen} from './bedroom.js';
 import {createRound,updateRound,resolveRhythmDefense,isHidden,isNest,NEST} from './npc-ai.js';
-import {createSlipperVisual} from './slipper-visual.js';
+import {createSlipperVisual,loadSlipperAsset} from './slipper-visual.js';
 import {RHYTHM_DEFENSE} from './rhythm-defense.js';
 import {createRhythmCombo} from './rhythm-combo.js';
 import {comboPerformance,strikePerformance,recoilPerformance,lowStance,applyStrikePose,PERFORMANCE_RECOVERY} from './rhythm-performance.js';
@@ -171,7 +171,7 @@ const ball=(p,m,x,y,z,sx,sy,sz)=>mesh(p,sphere,m,x,y,z,sx,sy,sz);
 const box=(p,m,x,y,z,sx,sy,sz)=>mesh(p,cube,m,x,y,z,sx,sy,sz);
 function rod(p,m,a,b,r1,r2=r1){const A=new THREE.Vector3(...a),B=new THREE.Vector3(...b),v=B.clone().sub(A);const o=new THREE.Mesh(new THREE.CylinderGeometry(r2,r1,v.length(),software?7:12),m);o.position.copy(A.add(B).multiplyScalar(.5));o.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),v.normalize());o.castShadow=true;o.receiveShadow=true;p.add(o);return o;}
 // Chapter 1: a furnished bedroom. Solid meshes share the level collider data.
-const [furnitureAssets,npcAssets,surfaces]=await Promise.all([loadFurniture(),loadNpcMannequins(),surfacesReady,hdrReady]);
+const [furnitureAssets,npcAssets,surfaces,slipperAsset]=await Promise.all([loadFurniture(),loadNpcMannequins(),surfacesReady,loadSlipperAsset(),hdrReady]);
 const bedroom=renderBedroom({THREE,scene,box,ball,mat,floorMat,wall,dark,stripe,software,authored:furnitureAssets,surfaces});
 const ceilingMesh=bedroom.ceiling;
 const fireVFX=createFireVFX(THREE,scene);
@@ -296,7 +296,7 @@ function applyPose(){
 let rhythmPose=null;
 let world=createRound({seed:Math.floor(Math.random()*2**32),rhythmDefense:true});
 const models=world.npcs.map(makeHuman);
-const slipperVisual=createSlipperVisual(THREE,scene),parryVFX=createParryVFX(THREE,scene);
+const slipperVisual=createSlipperVisual(THREE,scene,slipperAsset),parryVFX=createParryVFX(THREE,scene);
 const audioSystem=createScreamAudio($('mute')), goal=$('goal'), nestWay=$('nestWay'), nestLabel=$('nestLabel'), hideState=$('hideState');
 const rhythmOverlay=createRhythmOverlay({panel:$('rhythmDefense'),track:$('rhythmTrack'),note:$('rhythmNote'),button:$('rhythmTarget'),result:$('rhythmResult'),prompt:$('rhythmPrompt')});
 let rhythmSession=null,rhythmClock=null,rhythmFeedbackUntil=0,parryHitstopUntil=0,rhythmFocusWeight=0;

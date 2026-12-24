@@ -1,7 +1,10 @@
-// Low-cost, actual room prop: rubber footbed and curved upper strap.
+// Original CC0 Taiwanese blue-white slipper; the old lightweight mesh is a fallback.
 import {slipperContactFrame} from './slipper-contact.js';
-export function createSlipperVisual(THREE,scene){
- const group=new THREE.Group(),rubber=new THREE.MeshStandardMaterial({color:0x283d48,roughness:.91}),
+import {GLTFLoader} from './vendor/loaders/GLTFLoader.js';
+export async function loadSlipperAsset(){try{const {scene}=await new GLTFLoader().loadAsync('./assets/authored/blue-white-slipper.glb');console.info('Authored blue-white slipper loaded');return scene;}catch(e){console.warn('Slipper asset fallback',e);return null;}}
+export function createSlipperVisual(THREE,scene,asset=null){
+ const group=new THREE.Group();
+ if(asset)group.add(asset);else{const rubber=new THREE.MeshStandardMaterial({color:0x283d48,roughness:.91}),
   soleMaterial=new THREE.MeshStandardMaterial({color:0x14272d,roughness:.86});
  const shape=new THREE.Shape();
  shape.moveTo(-.048,-.14);shape.bezierCurveTo(-.071,-.08,-.069,.095,-.042,.145);
@@ -11,7 +14,8 @@ export function createSlipperVisual(THREE,scene){
  sole.rotation.x=-Math.PI/2;group.add(sole);
  const curve=new THREE.QuadraticBezierCurve3(new THREE.Vector3(-.051,.018,-.035),new THREE.Vector3(0,.102,-.035),new THREE.Vector3(.054,.018,-.035));
  const strap=new THREE.Mesh(new THREE.TubeGeometry(curve,12,.019,7,false),rubber);strap.scale.z=2.2;group.add(strap);
- for(const o of group.children){o.castShadow=true;o.receiveShadow=true;}
+ }
+ group.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;}});
  scene.add(group);const hand=new THREE.Vector3(),from=new THREE.Vector3(),fromQ=new THREE.Quaternion(),spin=new THREE.Quaternion(),axis=new THREE.Vector3(1,.8,.4).normalize(),gripOffset=new THREE.Vector3();let lastDeflect=null;
  return {position(out){return out.copy(group.position);},contact(out){return group.localToWorld(out.set(0,-.005,0));},tick(world,models,performance=null){
   const s=world.slipper,idx=world.npcs.findIndex(n=>n.profile.id===s.holder);

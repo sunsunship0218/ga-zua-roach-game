@@ -24,3 +24,9 @@ The same Suno recording and measured chart drive a single three-note encounter. 
 Attack polish: a planted kneel transitions with torso counter-rotation, shoulder-led arc and increasing acceleration into contact. Both IK and prop rendering share an actual sole plane and strap grip, so it is the broad sole that faces the insect (not the toe). Final strike uses greater torso drive. Intermediate rebounds stay attached to the hand.
 
 Validation v71: 37 automated suites, including three fixed note judgments, frame-rate edges, early/late presses, no repeated upgrade, intermediate ownership/frozen world, final one-shot disarm, sole-plane and strap alignment. Laptop WebGL Intel Iris Xe/ANGLE D3D11 normal-input encounters: keyboard three Perfect survived; no input missed first and lost; one Perfect then second Miss lost; 844x390 and 390x844 touch emulation achieved three Perfect. The renderer was inspected across the three heavy strikes and the original walk/flight/turn/glide paths were regression-tested before the final isolated strike polish. Physical phone and airborne QTE remain unverified. Playback was muted during validation; existing Suno track scheduling observed, unchanged audio file.
+
+## v72: authored Taiwan blue-white slipper
+
+Replace only the presentation asset with Kin Chen's CC0 Blue and White Slippers. Sole, grip, owner state, hit detection, timing and rebound path use the existing v71 transform and logic. The original low-cost mesh remains a load-failure fallback.
+
+Validation v72: 38 automated suites passed; original source GLB preserved under asset-sources. Actual laptop WebGL Intel Iris Xe / ANGLE: authored slipper load confirmed in all five natural-input encounters; desktop triple Perfect, first and second Miss, landscape 844x390 and portrait 390x844 touch triple Perfect. Inspected original blue/white material, pickup and contact/rebound frames. No audio change; device emulation is not a physical-phone test.
