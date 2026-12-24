@@ -115,16 +115,21 @@ export function createMacroAnatomy(head,{software=false}={}){
 // First-person-only wing animation. Bake the authored open pose offline,
 // then attach the exact two meshes to fixed anatomical hinges. No skeleton,
 // vertex rewrites, collision, physics or world-space binding in this pass.
-export function createMacroWings(world,head){
+export function createMacroWings(world,head,{torso=null}={}){
  const source=world.getObjectByName('wings');
  if(!source?.material)return {tick(){},reset(){},meshes:[],rig:{visible:false}};
  const rig=new THREE.Group();rig.name='FP rigid wing animation';rig.layers.set(1);head.add(rig);
+ // Match the authored torso's bind-space offset, not the unshifted head origin.
+ if(torso)rig.position.copy(torso.position);
  const wingMaterial=source.material.clone();
  // Tame harsh macro specular streaks without touching the external asset.
  wingMaterial.roughness=Math.max(.52,wingMaterial.roughness);
  const wings=FP_WINGS.map(part=>{
   const hinge=new THREE.Group();hinge.name='FP wing hinge '+part.side;hinge.layers.set(1);
-  hinge.position.set(...part.pivot);rig.add(hinge);
+  hinge.position.set(...part.pivot);
+  // Embed each root slightly into the thorax so the seam remains covered as it rotates.
+  if(torso)hinge.position.x-=part.side*.025;
+  rig.add(hinge);
   const geo=new THREE.BufferGeometry();
   geo.setAttribute('position',new THREE.Float32BufferAttribute(part.positions,3));
   geo.setAttribute('uv',new THREE.Float32BufferAttribute(part.uvs,2));

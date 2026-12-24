@@ -89,7 +89,7 @@ export async function loadRoachVisual(worldParent,headParent,{software=false}={}
  headParent.add(fpModel);
  const torso=createMacroTorso(whole.scene,head.scene);
  const anatomy=createMacroAnatomy(head.scene,{software});
- const macroWings=createMacroWings(whole.scene,head.scene);
+ const macroWings=createMacroWings(whole.scene,head.scene,{torso:torso.mesh});
  const wingClearance=createViewmodelClearance(headParent,macroWings.meshes);
  const firstPersonLegs=createFirstPersonLegs(whole.scene,head.scene,named.Walk,worldParent,{software});
  const mixer=new THREE.AnimationMixer(whole.scene);

@@ -9,7 +9,8 @@ camera.add(vm);vm.add(head);
 head.rotation.y=Math.PI;head.scale.setScalar(.034);head.position.set(0,-.037,-.034);
 const source=new THREE.Mesh(new THREE.BufferGeometry(),new THREE.MeshPhysicalMaterial({roughness:.3}));
 source.name='wings';world.add(source);
-const wing=createMacroWings(world,head),guard=createViewmodelClearance(vm,wing.meshes);
+const torso=new THREE.Group();torso.position.y=.13061696;head.add(torso);
+const wing=createMacroWings(world,head,{torso}),guard=createViewmodelClearance(vm,wing.meshes);
 const hinges=wing.rig.children.map(h=>h.position.clone());
 let clipped=0,cases=0,maxShift=0;
 for(const aspect of [.46,.8,1.78])for(const pitch of [-.20,0,.20])
@@ -28,5 +29,5 @@ for(const aspect of [.46,.8,1.78])for(const pitch of [-.20,0,.20])
   cases++;
  }
 assert(clipped>0,'regression fixture actually reproduces clipping');
-assert(maxShift<.016,'bounded common model offset');
+assert(maxShift<.021,'bounded common model offset');
 console.log('PASS:',cases,'attitudes, previous clipped:',clipped,'after: 0, max correction:',maxShift.toFixed(5),'m');

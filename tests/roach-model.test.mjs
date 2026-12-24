@@ -40,6 +40,22 @@ const v=await loadRoachVisual(world,head);
 assert.equal(Object.keys(v.clips).length,3);
 assert(v.clips.Walk.tracks.length>20);assert(v.clips.WingOpen.duration>.15);assert(v.clips.WingFlap.duration>.25);
 const rest=v.worldModel.getObjectByName('wings');assert(rest.isSkinnedMesh);
+const torso=v.fpModel.getObjectByName('FP authored connected thorax and abdomen');
+const wingRig=v.fpModel.getObjectByName('FP rigid wing animation');
+assert(torso&&wingRig);
+assert(wingRig.position.equals(torso.position),'wing rig uses exact same bind-space offset as thorax');
+v.fpModel.updateMatrixWorld(true);
+const macroHead=wingRig.parent,rootRay=new THREE.Raycaster();rootRay.layers.enable(1);
+for(const hinge of wingRig.children){
+ const p=hinge.position.clone().add(wingRig.position),side=Math.sign(p.x);
+ const origin=macroHead.localToWorld(new THREE.Vector3(side*2,p.y,p.z));
+ const inward=macroHead.localToWorld(new THREE.Vector3(0,p.y,p.z)).sub(origin).normalize();
+ rootRay.set(origin,inward);
+ const hits=rootRay.intersectObject(torso,false);
+ assert(hits.length>0,'same-height thorax surface exists at the wing root');
+ const edge=macroHead.worldToLocal(hits[0].point.clone());
+ assert(side*(edge.x-p.x)>.015,'hinge is embedded inside the real thorax surface');
+}
 assert.equal(rest.morphTargetInfluences.length,4);
 const samples=()=>{
  world.updateMatrixWorld(true);rest.skeleton.update();rest.computeBoundingBox();

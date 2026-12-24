@@ -38,3 +38,6 @@ First-person rigid wings retain the authored mesh lengths and fixed hinges. Exte
 
 ## V64 first-person near-plane protection
 The mobile screenshot exposed clipping under combined body pitch/yaw/roll and narrow-screen offsets. The small rigid wing meshes are evaluated in camera space after the final head pose. If required, move the entire camera-local viewmodel forward by the exact clearance, with smooth recovery; this preserves wing root, anatomy, camera and flight physics. Dedicated first-person wing material uses slightly higher roughness to reduce harsh highlights. The regression sweeps 405 camera/body poses, including portrait aspect ratios.
+
+### Wing-root seam
+The torso mesh uses a +0.13061696 model-space bind offset; the first-person baked wing rig formerly omitted it. Copy the actual torso mount offset and inset each hinge 0.025 model units into the thorax. The integration test raycasts the real torso at each hinge height and requires the hinge to lie inside its surface. Geometry and material remain authored; the common camera-space clearance still applies.
