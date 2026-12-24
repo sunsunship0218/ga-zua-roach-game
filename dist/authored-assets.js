@@ -77,17 +77,18 @@ export function makeNpcVisual(asset,parent,bodyMat,jointMat){
   bone.parent.getWorldQuaternion(parentQ);delta.setFromUnitVectors(from,to);
   bone.quaternion.premultiply(parentQ.clone().invert().multiply(delta).multiply(parentQ));bone.updateMatrixWorld(true);
  }
- function tick(clips,pose,joints,action,kind){
+ function tick(clips,pose,joints,action,kind,gestureWeight=0){
   for(const v of Object.values(actions))v.a.setEffectiveWeight(0);
   for(const [name,phase,weight] of clips){const v=actions[name];if(v){v.a.time=phase*v.duration;v.a.setEffectiveWeight(weight);}}
   mixer.update(0);
   // Preserve the existing procedural cook/stumble/stomp animation overlays,
   // now using the actual skinned mannequin instead of sphere body parts.
   const dir=(a,b)=>pose[joints[b]].clone().sub(pose[joints[a]]);
-  if(action==='cook'||action==='stumble')for(const side of ['l','r']){
+  if(gestureWeight>.001||action==='cook'||action==='stumble')for(const side of ['l','r']){
    const sh='upperarm_'+side,el='lowerarm_'+side,ha='hand_'+side;
    aim(sh,el,dir(sh,el));aim(el,ha,dir(el,ha));
   }
+  if(gestureWeight>.001)aim('neck_01','Head',dir('neck_01','Head'));
   if(action==='attack'&&kind==='stomp'){
    aim('thigh_r','calf_r',dir('thigh_r','calf_r'));aim('calf_r','foot_r',dir('calf_r','foot_r'));
   }

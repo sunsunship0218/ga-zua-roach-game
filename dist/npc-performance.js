@@ -1,0 +1,51 @@
+// Authored local-space pose keys for small ambient tasks. These are animation
+// intent only, never movement, collision, fear or gameplay decisions.
+// Each key: left elbow, left wrist, right elbow, right wrist, head offset.
+// Elbows are relative to shoulder; wrists relative to elbow (macro rig units).
+const still=[-.08,-.60,.04,-.03,-.47,.02,.08,-.60,.04,.03,-.47,.02,0,0,0];
+const keys={
+ inspect:{duration:3.2,frames:[
+  still,[-.10,-.49,.25,-.03,-.30,.25,.14,-.44,.19,-.02,-.05,.48,0,-.025,.08],
+  [-.10,-.49,.25,-.03,-.30,.25,.11,-.40,.32,-.03,.02,.42,.015,-.04,.11],still]},
+ tidy:{duration:2.8,frames:[
+  still,[-.11,-.46,.25,.05,-.04,.44,.13,-.45,.28,-.03,-.04,.47,0,-.03,.06],
+  [-.14,-.44,.29,.15,-.02,.42,.10,-.44,.30,-.15,-.02,.43,0,-.03,.08],still]},
+ look:{duration:3.8,frames:[still,[...still.slice(0,-3),-.09,.015,.025],
+  [...still.slice(0,-3),.09,.015,.025],still]},
+ relax:{duration:4.0,frames:[still,[-.12,-.55,.08,-.05,-.45,.08,.12,-.55,.08,.05,-.45,.08,.025,-.02,.04],still]},
+ stir:{duration:1.5,frames:[
+  [-.12,-.52,.27,-.07,.02,.43,.12,-.52,.27,.07,.02,.35,0,-.03,.07],
+  [-.12,-.52,.27,-.07,.02,.43,.12,-.52,.27,.17,-.07,.42,0,-.025,.06],
+  [-.12,-.52,.27,-.07,.02,.43,.12,-.52,.27,.07,.02,.50,0,-.03,.07],
+  [-.12,-.52,.27,-.07,.02,.43,.12,-.52,.27,-.03,.06,.42,0,-.025,.06],
+  [-.12,-.52,.27,-.07,.02,.43,.12,-.52,.27,.07,.02,.35,0,-.03,.07]]},
+ prep:{duration:1.2,frames:[
+  [-.09,-.50,.29,-.03,.01,.40,.11,-.43,.34,.04,.14,.36,0,-.03,.07],
+  [-.09,-.50,.29,-.03,.01,.40,.11,-.53,.27,.04,-.03,.43,0,-.035,.07],
+  [-.09,-.50,.29,-.03,.01,.40,.11,-.43,.34,.04,.14,.36,0,-.03,.07]]},
+ check:{duration:3,frames:[
+  [-.12,-.52,.27,-.07,.02,.43,.12,-.52,.27,.07,.02,.43,0,-.025,.05],
+  [-.12,-.52,.27,-.07,.02,.43,.15,-.32,.26,-.04,.32,.25,.035,.02,.04],
+  [-.12,-.52,.27,-.07,.02,.43,.12,-.52,.27,.07,.02,.43,0,-.025,.05]]}
+};
+export const PERFORMANCE_NAMES=Object.freeze(Object.keys(keys));
+const smooth=t=>t*t*(3-2*t);
+export function samplePerformance(name,time){
+ const clip=keys[name];if(!clip)return null;
+ const phase=((time%clip.duration)+clip.duration)%clip.duration;
+ const sample=phase/clip.duration*(clip.frames.length-1),i=Math.floor(sample),j=Math.min(i+1,clip.frames.length-1),t=smooth(sample-i);
+ return clip.frames[i].map((v,k)=>v+(clip.frames[j][k]-v)*t);
+}
+export function createNpcPerformance(){
+ let last=null,time=0,weight=0;
+ const pose=still.slice();
+ function tick(name,dt){
+  if(name!==last){time=0;last=name;}
+  time+=Math.max(0,dt);const target=samplePerformance(name,time),blend=1-Math.exp(-Math.max(0,dt)*10);
+  weight+=((target?1:0)-weight)*blend;
+  if(target)for(let i=0;i<pose.length;i++)pose[i]+=(target[i]-pose[i])*blend;
+  if(weight<.0001)weight=0;
+  return {pose,weight};
+ }
+ return {tick};
+}

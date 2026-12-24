@@ -23,6 +23,7 @@ import {createFireVFX} from './fire-vfx.js';
 import {DOORWAY,COOK_STATION,inKitchen} from './bedroom.js';
 import {createRound,updateRound,isHidden,isNest,NEST} from './npc-ai.js';
 import {createNpcAnimator} from './npc-animation.js';
+import {createNpcPerformance} from './npc-performance.js';
 import {createScreamAudio} from './scream-audio.js';
 import {createGait,advanceGait,gaitClipPhase} from './footsteps.js';
 import {loadRoachVisual} from './roach-model.js';
@@ -207,9 +208,9 @@ function applyPose(){
  human.traverse(o=>{if(o.isMesh)o.userData.npcShadow=true;});
  const visual=makeNpcVisual(npcAssets[index],human,bodyMat,jointMat);
  if(visual)for(const o of human.children)if(o!==visual.root)o.visible=false;
- let owner=null,gait=createGait(),lastPosition=null,animator=createNpcAnimator(animationData.clips,{offset:index*.63});
+ let owner=null,gait=createGait(),lastPosition=null,animator=createNpcAnimator(animationData.clips,{offset:index*.63}),performance=createNpcPerformance();
  function tick(n,dt){
-  if(owner!==n){owner=n;gait=createGait();lastPosition={x:n.x,z:n.z};animator=createNpcAnimator(animationData.clips,{offset:index*.63});}
+  if(owner!==n){owner=n;gait=createGait();lastPosition={x:n.x,z:n.z};animator=createNpcAnimator(animationData.clips,{offset:index*.63});performance=createNpcPerformance();}
   const distance=Math.hypot(n.x-lastPosition.x,n.z-lastPosition.z);lastPosition={x:n.x,z:n.z};
   human.position.set(n.x,0,n.z);human.rotation.y=n.yaw;human.visible=!n.evacuated;
   const motion=advanceGait(gait,distance,dt);
@@ -226,24 +227,29 @@ function applyPose(){
    const phase=THREE.MathUtils.clamp(1-(n.bb.attackAt-world.time)/.48,0,1),lift=.62*Math.sin(Math.PI*Math.pow(phase,.65));
    for(const j of ['foot_r','ball_r','calf_r']){pose[joints[j]].y+=lift;pose[joints[j]].z+=.30*Math.sin(Math.PI*phase);}
   }
-  // Cooking: animate both forearms in front of the torso. On the accident,
-  // recoil and sweep the arm, followed by actual locomotion.
-  if(n.action==='cook'||n.action==='stumble'){
-   const t=n.action==='stumble'?Math.max(0,Math.min(1,(world.time-n.bb.accidentStart)/1.05)):0;
+  // The task's pose is data-driven and blends in/out independently of motion.
+  const taskPose=n.state==='Daily Routine'&&motion.speed<.035&&n.action!=='cookAlert'
+   ?(n.action==='cook'?(n.routine?.performance==='idle'?'stir':n.routine?.performance):n.routine?.performance):'idle';
+  const gesture=performance.tick(taskPose,dt),g=gesture.pose,gw=gesture.weight;
+  if(gw>0&&n.action!=='stumble'&&n.action!=='attack'){
+   for(const [side,index] of [['l',0],['r',6]]){
+    const sh=pose[joints['upperarm_'+side]],el=pose[joints['lowerarm_'+side]],ha=pose[joints['hand_'+side]];
+    el.lerp(sh.clone().add(new THREE.Vector3(...g.slice(index,index+3))),gw);
+    ha.lerp(el.clone().add(new THREE.Vector3(...g.slice(index+3,index+6))),gw);
+   }
+   pose[joints.Head].addScaledVector(new THREE.Vector3(...g.slice(12,15)),gw);
+  }
+  // The existing accident animation remains a separate high-priority action.
+  if(n.action==='stumble'){
+   const t=Math.max(0,Math.min(1,(world.time-n.bb.accidentStart)/1.05)),sweep=Math.sin(Math.PI*t);
    for(const side of ['l','r']){
     const sign=side==='l'?1:-1,sh=pose[joints['upperarm_'+side]],el=pose[joints['lowerarm_'+side]],ha=pose[joints['hand_'+side]];
-    if(n.action==='cook'){
-     el.copy(sh).add(new THREE.Vector3(sign*.12,-.52,.27));
-     ha.copy(el).add(new THREE.Vector3(sign*.07,.02,.43+Math.sin(world.time*3+sign)*.075));
-    }else{
-     const sweep=Math.sin(Math.PI*t);
-     el.copy(sh).add(new THREE.Vector3(sign*(.28+.35*sweep),-.12+.28*sweep,.31));
-     ha.copy(el).add(new THREE.Vector3(sign*(.10+.24*sweep),.34*sweep,.36));
-    }
+    el.copy(sh).add(new THREE.Vector3(sign*(.28+.35*sweep),-.12+.28*sweep,.31));
+    ha.copy(el).add(new THREE.Vector3(sign*(.10+.24*sweep),.34*sweep,.36));
    }
   }
   applyPose();
-  if(visual&&human.visible)visual.tick(visualClips,pose,joints,n.action,n.bb.attackKind);
+  if(visual&&human.visible)visual.tick(visualClips,pose,joints,n.action,n.bb.attackKind,gw);
   return motion;
  }
  const mouth=new THREE.Vector3(),leftFoot=new THREE.Vector3(),rightFoot=new THREE.Vector3();
@@ -252,7 +258,7 @@ function applyPose(){
   const foot=side==='l'?leftFoot:rightFoot;return {x:foot.x,y:.025,z:foot.z};
  }};
 }
-let world=createRound();
+let world=createRound({seed:Math.floor(Math.random()*2**32)});
 const models=world.npcs.map(makeHuman);
 const audioSystem=createScreamAudio($('mute')), goal=$('goal'), nestWay=$('nestWay'), nestLabel=$('nestLabel'), hideState=$('hideState');
 const fearCards=[$('fearCardA'),$('fearCardB'),$('fearCardC')],fearBars=[$('fearA'),$('fearB'),$('fearC')];
@@ -268,7 +274,7 @@ function updateHUD(p){
  nestWay.hidden=world.endingState.stage!=='pursue'||world.status!=='playing';
  nestLabel.hidden=true;
 }
-function resetNPC(){world=createRound();for(let i=0;i<models.length;i++){models[i].human.position.set(world.npcs[i].x,0,world.npcs[i].z);models[i].human.rotation.y=0;}$('roundEnd').hidden=true;}
+function resetNPC(){world=createRound({seed:Math.floor(Math.random()*2**32)});for(let i=0;i<models.length;i++){models[i].human.position.set(world.npcs[i].x,0,world.npcs[i].z);models[i].human.rotation.y=0;}$('roundEnd').hidden=true;}
 const roach=new THREE.Group();roach.position.set(0,.006,.80);roach.scale.setScalar(.034);roach.userData.hotPotProp=true;scene.add(roach);
 const body=new THREE.Group();roach.add(body);
 const legacyBody=new THREE.Group();body.add(legacyBody);
