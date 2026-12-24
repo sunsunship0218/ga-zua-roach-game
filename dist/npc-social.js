@@ -9,6 +9,7 @@ const locations=[
  [{x:-.60,z:.46},{x:.20,z:.46}],
  [{x:1.60,z:.75},{x:2.40,z:.75}],
  [{x:-1.20,z:.70},{x:-1.20,z:1.50}],
+ [{x:3.05,z:1.92},{x:3.75,z:2.42}],
 ].filter(pair=>pair.every(p=>npcSpaceFree(p.x,p.z)));
 export function createSocial(){return {scene:null,nextCheck:8,cooldown:0,completed:0,cancelled:0,conflict:null};}
 // A scare the other person actually heard leaves a shared social concern.
@@ -40,8 +41,12 @@ export function prepareSocial(world,eligible,emit){
  social.nextCheck=world.time+1.1;
  if(!eligible.has('A')||!eligible.has('B')||!isSafe(a)||!isSafe(b))return;
  const argument=!!social.conflict&&world.time<social.conflict.expiresAt;
+ // Do not summon someone back across the house halfway through a purposeful
+ // kitchen visit. Actual danger and the remembered conflict still interrupt.
+ if(!argument&&[a,b].some(n=>n.routine.task?.activity.id==='visit-cook'))return;
  if(!argument&&(!a.routine.completed||!b.routine.completed))return;
- if(!argument&&(Math.max(a.routine.needs.social,b.routine.needs.social)<.64||Math.min(a.routine.needs.social,b.routine.needs.social)<.45))return;
+ const socialHigh=world.rhythmDefenseEnabled?.52:.64,socialLow=world.rhythmDefenseEnabled?.34:.45;
+ if(!argument&&(Math.max(a.routine.needs.social,b.routine.needs.social)<socialHigh||Math.min(a.routine.needs.social,b.routine.needs.social)<socialLow))return;
  const free=n=>!n.routine.task||(n.routine.phase==='perform'&&n.routine.task.deadline-world.time<1.6);
  const available=argument?[a]:[a,b].filter(free);if(!available.length)return;
  const initiator=available.sort((x,y)=>y.routine.needs.social-x.routine.needs.social)[0],listener=initiator===a?b:a;

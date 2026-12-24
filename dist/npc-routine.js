@@ -1,17 +1,18 @@
 // Ambient activity layer. The existing BT remains responsible for urgent
 // reactions. A routine owns a task from selection through travel, facing,
 // performance and cleanup; score once at the decision boundary, not per frame.
-import {CHAIR,COOK_STATION} from './bedroom.js';
+import {CHAIR,COOK_STATION,DESK} from './bedroom.js';
 import {npcSpaceFree} from './collision.js';
 const activity=(id,anchor,yaw,need,action,performance,duration,room='bedroom')=>
  Object.freeze({id,anchor:Object.freeze({...anchor}),yaw,need,action,performance,duration:Object.freeze(duration),room});
 export const ACTIVITIES=Object.freeze([
  activity('rest-chair',CHAIR,Math.PI,'rest','sit','sit',[5,9]),
- activity('inspect-desk',{x:-.05,z:-1.70},Math.PI,'curiosity','wait','inspect',[3.2,5.8]),
- activity('tidy-dresser',{x:-2.60,z:1.35},-Math.PI/2,'chore','wait','tidy',[3.4,6.4]),
+ activity('inspect-desk',{x:-.05,z:DESK.z+DESK.depth/2+.22},Math.PI,'curiosity','wait','inspect',[3.2,5.8]),
+ activity('tidy-dresser',{x:-2.72,z:1.35},-Math.PI/2,'chore','wait','tidy',[3.4,6.4]),
  activity('check-wardrobe',{x:2.60,z:-.55},Math.PI/2,'chore','wait','inspect',[3,5]),
  activity('relax-bedside',{x:-1.52,z:-1.2},-Math.PI/2,'rest','wait','relax',[4,7]),
  activity('look-around',{x:2.65,z:1.4},.2,'curiosity','wait','look',[2.8,4.6]),
+ activity('visit-cook',{x:6.62,z:-1.68},Math.PI,'social','wait','talk',[4.4,6.6],'shared'),
  activity('cook-stir',COOK_STATION,Math.PI,'cook','cook','stir',[5,8],'kitchen'),
  activity('cook-prep',COOK_STATION,Math.PI,'cook','cook','prep',[3,5.5],'kitchen'),
  activity('cook-check',COOK_STATION,Math.PI,'cook','cook','check',[2.5,4.5],'kitchen'),
@@ -24,7 +25,7 @@ const profiles={
  B:{rest:.48,curiosity:.12,chore:.30,social:.16},
  C:{cook:.5},
 };
-const bias={A:{'inspect-desk':.2,'relax-bedside':.15},B:{'rest-chair':.3,'check-wardrobe':.15},
+const bias={A:{'inspect-desk':.2,'relax-bedside':.15,'visit-cook':.48},B:{'rest-chair':.3,'check-wardrobe':.15,'visit-cook':.20},
  C:{'cook-stir':.2,'cook-prep':.08,'cook-check':.05}};
 export function createRoutine(profile,seed=19){
  const initial=profiles[profile.id]||profiles.A;
@@ -45,14 +46,14 @@ export function interruptRoutine(w,n,emit=()=>{}){
  emit('ActivityInterruptedEvent',{source:n.profile.id,activity:id});
 }
 function choose(w,n){
- const r=n.routine,room=n.profile.role==='cook'?'kitchen':'bedroom',pool=ACTIVITIES.filter(a=>a.room===room&&npcSpaceFree(a.anchor.x,a.anchor.z));
+ const r=n.routine,room=n.profile.role==='cook'?'kitchen':'bedroom',pool=ACTIVITIES.filter(a=>(a.room===room||(w.rhythmDefenseEnabled&&room==='bedroom'&&a.room==='shared'&&r.completed>0))&&npcSpaceFree(a.anchor.x,a.anchor.z));
  let best=null,bestScore=-Infinity;
  for(const a of pool){
   const owner=claims(w)[claimKey(a)];
   if(owner&&owner!==n.profile.id||w.time<(r.cooldowns[a.id]||0))continue;
   if(w.npcs.some(o=>o!==n&&!o.evacuated&&dist(o,a.anchor)<.36))continue;
   const recency=r.recent.includes(a.id)?-.62:0;
-  const score=(r.needs[a.need]||0)*1.6+(bias[n.profile.id]?.[a.id]||0)+recency-dist(n,a.anchor)*.13+random(r)*.16;
+  const score=(r.needs[a.need]||0)*1.6+(bias[n.profile.id]?.[a.id]||0)+recency-dist(n,a.anchor)*(a.room==='shared'?.035:.13)+random(r)*.16;
   if(score>bestScore){best=a;bestScore=score;}
  }
  r.lastScore=best?{id:best.id,score:bestScore}:null;return best;
@@ -85,7 +86,7 @@ export function tickRoutine(w,n,dt,{navigate,turn,emit=()=>{}}){
   if(d>.14){
    if(t.lastDistance-d>.05){t.lastDistance=d;t.lastProgress=w.time;}
    if(w.time-t.lastProgress>3.5){complete(w,n,emit,true);return;}
-   n.action='walk';navigate(a.anchor,n.profile.id==='C'?.54:.42,dt);return;
+   n.action='walk';navigate(a.anchor,a.room==='shared'?.68:n.profile.id==='C'?.54:.42,dt);return;
   }
   r.phase='face';
  }

@@ -31,6 +31,7 @@ import {createRhythmOverlay} from './rhythm-overlay.js';
 import {createParryVFX} from './parry-vfx.js';
 import {createNpcAnimator} from './npc-animation.js';
 import {createNpcPerformance,selectNpcPerformance} from './npc-performance.js';
+import {activityTarget,applyActivityPose,seatedOffset} from './npc-activity-contact.js';
 import {applyPickupPose,pickupLean} from './npc-pickup-pose.js';
 import {PICKUP_TIME} from './npc-slipper.js';
 import {createScreamAudio} from './scream-audio.js';
@@ -217,6 +218,10 @@ function applyPose(){
  human.traverse(o=>{if(o.isMesh)o.userData.npcShadow=true;});
  const visual=makeNpcVisual(npcAssets[index],human,bodyMat,jointMat);
  if(visual)for(const o of human.children)if(o!==visual.root)o.visible=false;
+ // Small real-time utensil prop; its handle follows the actual wrist, not an NPC root.
+ const spoon=new THREE.Group();scene.add(spoon);spoon.visible=false;const steel=mat(0xb6b6af,.45,.68);
+ const spoonStem=new THREE.Mesh(new THREE.CylinderGeometry(.006,.007,1,8),steel);spoon.add(spoonStem);
+ const spoonBowl=new THREE.Mesh(new THREE.SphereGeometry(.032,12,8),steel);spoonBowl.scale.set(1,.26,.80);spoon.add(spoonBowl);
  let owner=null,gait=createGait(),lastPosition=null,animator=createNpcAnimator(animationData.clips,{offset:index*.63}),performance=createNpcPerformance();
  function tick(n,dt){
   if(owner!==n){owner=n;gait=createGait();lastPosition={x:n.x,z:n.z};animator=createNpcAnimator(animationData.clips,{offset:index*.63});performance=createNpcPerformance();}
@@ -238,6 +243,9 @@ function applyPose(){
    const merged=new Map();for(const [c,p,w] of visualClips){if(w<=.00001)continue;const old=merged.get(c);merged.set(c,old?[c,(old[1]*old[2]+p*w)/(old[2]+w),old[2]+w]:[c,p,w]);}
    visualClips=[...merged.values()];
   }
+  const seat=seatedOffset(visualClips,n.yaw);human.position.x+=seat.x;human.position.z+=seat.z;
+  const activity=n.state==='Daily Routine'&&n.routine?.phase==='perform'?n.routine.task?.activity:null;
+  if(activity&&motion.speed<.04){const weight=seat.weight>.01?seat.weight:.9;human.position.x+=(activity.anchor.x-n.x)*weight;human.position.z+=(activity.anchor.z-n.z)*weight;}
   // Both skinned model and software pose fallback consume exactly the same
   // normalized clip blend. No repeated reaction loop or instant pose swap.
   for(const point of pose)point.set(0,0,0);
@@ -271,6 +279,11 @@ function applyPose(){
    const target=human.worldToLocal(pickupWorldTarget.clone());
    pickupOverlay=applyPickupPose(THREE,pose,joints,target,pickupProgress);
   }
+  let contactOverlay=null,contact=null;
+  if(activity&&!picking&&n.action!=='stumble'&&n.action!=='attack'&&motion.speed<.04){
+   contact=activityTarget(activity.id,world.time-n.routine.selectedAt);
+   if(contact){human.updateMatrixWorld(true);contactOverlay=applyActivityPose(THREE,pose,joints,human,contact,Math.max(.0,gw));}
+  }
   // The same authored stance and bounded arm IK drive ordinary and QTE strikes.
   let strikeOverlay=null;
   if(performanceState&&strikeTarget){human.updateMatrixWorld(true);strikeOverlay=applyStrikePose(THREE,pose,joints,human,strikeTarget,performanceState);}
@@ -284,7 +297,12 @@ function applyPose(){
    }
   }
   applyPose();
-  if(visual&&human.visible)visual.tick(visualClips,pose,joints,n.action,n.bb.attackKind,strikeOverlay||pickupOverlay?1:gw,strikeOverlay||(pickupOverlay?{target:pickupWorldTarget,weight:pickupLean(pickupProgress)}:null));
+  if(visual&&human.visible)visual.tick(visualClips,pose,joints,n.action,n.bb.attackKind,strikeOverlay||pickupOverlay||contactOverlay?1:gw,strikeOverlay||(pickupOverlay?{target:pickupWorldTarget,weight:pickupLean(pickupProgress)}:contactOverlay));
+  spoon.visible=!!(contact?.utensil&&contactOverlay&&contactOverlay.weight>.75&&human.visible);
+  if(spoon.visible){const wrist=new THREE.Vector3();if(!visual?.handPosition(wrist))limbs[1].hand.getWorldPosition(wrist);
+   const tip=new THREE.Vector3(contact.utensil.x,contact.utensil.y,contact.utensil.z),delta=wrist.clone().sub(tip);
+   spoonStem.position.copy(wrist).add(tip).multiplyScalar(.5);spoonStem.scale.set(1,Math.max(.02,delta.length()),1);spoonStem.quaternion.setFromUnitVectors(up,delta.normalize());spoonBowl.position.copy(tip);}
+
   return motion;
  }
  const mouth=new THREE.Vector3(),leftFoot=new THREE.Vector3(),rightFoot=new THREE.Vector3();

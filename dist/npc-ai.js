@@ -280,7 +280,11 @@ function cookAction(world,n,p,dt){
  if(startled){interruptRoutine(world,n);n.action='cookAlert';turn(n,bb.seen?angle(n,p):angle(n,bb.heard||p),dt);
   if(bb.seen&&world.time>=bb.nextVoiceAt){bb.nextVoiceAt=world.time+2.5;emit(world,'VoiceEvent',{source:'C',x:n.x,z:n.z,clip:'a_gasp',level:'face'});}
  }
- else {ambient(world,n,dt);if(n.action==='wait')n.action='cook';}
+ else {
+  const visitor=world.npcs.find(o=>o!==n&&o.state==='Daily Routine'&&o.routine.phase==='perform'&&o.routine.task?.activity.id==='visit-cook'&&dist(n,o)<1.1);
+  if(visitor){interruptRoutine(world,n);n.action='wait';n.routine.performance='listen';turn(n,angle(n,visitor),dt);}
+  else {ambient(world,n,dt);if(n.action==='wait')n.action='cook';}
+ }
 }
 // Root → Priority Selector: conditions are evaluated in priority order, same for both characters.
 export const PRIORITY_SELECTOR=[
