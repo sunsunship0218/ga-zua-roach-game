@@ -55,3 +55,10 @@ immediate attack range. Pickup is interruptible, ownership is exclusive, and
 the prop follows the rendered right hand. A missed strike is recoverable; no
 collision is inferred from the visual mesh. Close encounters can still use the
 original stomp and swat, and the kitchen scenario retains its existing rules.
+
+### Contextual disagreement
+
+A's scream is remembered by B only if it was heard. When both actors recover,
+the same social coordinator can start a one-off disagreement instead of casual
+chat, with alternating gestures and existing Taiwanese voice clips. A new
+threat cancels the conversation. No canned hostility loop or new UI is added.

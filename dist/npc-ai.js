@@ -2,7 +2,7 @@ import {nextNpcVoice} from './npc-voices.js';
 import {createRoutine,tickRoutine,interruptRoutine} from './npc-routine.js';
 import {createSlipper,holdsSlipper,tickSlipper,cancelPickup} from './npc-slipper.js';
 import {rememberThreat,knownThreat,perceivedConcern} from './npc-perception.js';
-import {createSocial,prepareSocial,tickSocial} from './npc-social.js';
+import {createSocial,prepareSocial,tickSocial,rememberSocialScare} from './npc-social.js';
 import {NEST,CHAIR,DOORWAY,KITCHEN_REFUGE,COOK_STATION,inKitchen} from './bedroom.js';
 import {createEndingState,consumeEndingEvents,kitchenPanic,advancePotEnding} from './ending-system.js';
 import {underFurniture,npcSpaceFree,segmentFurnitureBlocked} from './collision.js';
@@ -276,6 +276,7 @@ export function updateRound(world,p,dt){
    const bb=n.bb;bb.heard={x:e.x,z:e.z};bb.heardUntil=world.time+4.2;
    bb.fear=clamp(bb.fear+(n.profile.courage<.5?46:38),0,100);
    emit(world,'HeardScreamEvent',{source:e.source,target:n.profile.id,x:e.x,z:e.z,parent:e.id});
+   rememberSocialScare(world,e.source,n.profile.id);
   }
  }
  // Help is a semantic event, not an audio trigger. Brave NPC may assist.
