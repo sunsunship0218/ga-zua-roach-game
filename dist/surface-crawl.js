@@ -122,8 +122,7 @@ export function uprightSurfaceAim(s,pitch){
  // the ceiling. Looking around rotates toward the side of the wall,
  // not through it; looking down never flips the yaw by 180 degrees.
  if(Math.abs(s.normal.y)<.5){
-  const side=s.normal.clone().cross(UP).normalize();
-  const horizontal=s.normal.clone().addScaledVector(side,.95*s.forward.dot(side)).normalize();
+  const horizontal=s.normal.clone().applyAxisAngle(UP,s.wallLookYaw||0).normalize();
   const elevation=THREE.MathUtils.clamp(pitch*.80+s.forward.y*.16,-.62,.62);
   return horizontal.multiplyScalar(Math.cos(elevation)).addScaledVector(UP,Math.sin(elevation));
  }
@@ -174,4 +173,10 @@ export function surfaceEyePosition(s,previous,dt){
  const lag=Math.min(.026,motion.length()*Math.exp(-Math.max(0,dt)*20));
  const candidate=motion.lengthSq()>1e-9?safe.clone().addScaledVector(motion.normalize(),lag):safe;
  return clear(candidate)?candidate:safe;
+}
+
+export const WALL_LOOK_LIMIT=Math.PI*55/180;
+export function turnWallLook(s,delta){
+ s.wallLookYaw=THREE.MathUtils.clamp((s.wallLookYaw||0)+delta,-WALL_LOOK_LIMIT,WALL_LOOK_LIMIT);
+ return s.wallLookYaw;
 }

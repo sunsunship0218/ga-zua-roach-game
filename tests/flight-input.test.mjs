@@ -11,16 +11,16 @@ globalThis.document=doc;
 globalThis.matchMedia=()=>({matches:true,addEventListener(){}});
 globalThis.innerWidth=390;
 const win=new EventTarget();globalThis.addEventListener=(...args)=>win.addEventListener(...args);
-let flying=false,flaps=0,modes=0;
+let flying=false,flaps=0,modes=0,climbing=false;
 const root=new Element(),canvas=new Element();canvas.width=390;canvas.height=760;
-const router=createInputRouter({root,canvas,onFlight:()=>{flying=true;flaps++;},onFlightMode(){modes++;},onView(){},onReset(){},onLook(){},onMode(){},isFlying:()=>flying});
+const router=createInputRouter({root,canvas,onFlight:()=>{flying=true;flaps++;},onFlightMode(){modes++;},onView(){},onReset(){},onLook(){},onMode(){}});
 const event=(el,type,pointerId,x=60,y=60)=>{const e=new Event(type,{cancelable:true});Object.assign(e,{pointerId,clientX:x,clientY:y,pointerType:'touch'});el.dispatchEvent(e);};
 const key=(type,code,repeat=false)=>{const e=new Event(type,{cancelable:true});Object.assign(e,{code,repeat});win.dispatchEvent(e);};
 event(canvas,'pointerdown',1,290,500);
-await new Promise(r=>setTimeout(r,190));
-assert.ok(flying&&router.flightHeld);assert.equal(flaps,1);
+await new Promise(r=>setTimeout(r,310));
+assert.ok(!flying&&!router.flightHeld);assert.equal(flaps,0);
 event(canvas,'pointerdown',2,60,300);event(canvas,'pointermove',2,60,240);assert.deepEqual(router.move(),{x:0,y:1});
-event(canvas,'pointerup',1,290,500);assert.ok(flying&&!router.flightHeld);assert.equal(flaps,1);
+event(canvas,'pointerup',1,290,500);assert.ok(!flying&&!router.flightHeld);assert.equal(flaps,0);
 event(canvas,'pointerup',2);
 event(canvas,'pointerdown',4,40,200);assert.deepEqual(router.move(),{x:0,y:0});
 event(canvas,'pointermove',4,180,200);assert.equal(router.move().x,1);
@@ -33,17 +33,27 @@ event(canvas,'pointermove',4,100,200);assert.ok(router.move().x<-.9);
 event(canvas,'pointercancel',4);assert.deepEqual(router.move(),{x:0,y:0});
 // A camera drag is not a hold, and cannot trigger flight.
 event(canvas,'pointerdown',5,290,500);event(canvas,'pointermove',5,330,500);
-await new Promise(r=>setTimeout(r,190));assert.equal(flaps,1);
+await new Promise(r=>setTimeout(r,310));assert.equal(flaps,0);
 event(canvas,'pointerup',5);
 event(canvas,'pointerdown',6,290,500);
-await new Promise(r=>setTimeout(r,190));assert.equal(flaps,1);assert.ok(!router.flightHeld);
+await new Promise(r=>setTimeout(r,310));assert.equal(flaps,0);assert.ok(!router.flightHeld);
 event(canvas,'pointercancel',6);assert.ok(!router.flightHeld);
-key('keydown','Space');assert.ok(router.flightHeld);assert.equal(flaps,2);key('keydown','Space',true);assert.equal(flaps,2);
+key('keydown','Space');assert.ok(router.flightHeld);assert.equal(flaps,1);key('keydown','Space',true);assert.equal(flaps,1);
 key('keyup','Space');assert.ok(!router.flightHeld);
 key('keydown','KeyW');assert.equal(router.move().y,1);key('keyup','KeyW');
-event(get('flight'),'pointerdown',7,340,700);assert.equal(router.flightHeld,true);assert.equal(flaps,3);
+event(get('flight'),'pointerdown',7,340,700);assert.equal(router.flightHeld,true);assert.equal(flaps,2);
 event(canvas,'pointerdown',8,55,640);event(canvas,'pointermove',8,55,580);assert.equal(router.move().y,1);
 event(get('flight'),'pointermove',7,330,690);assert.equal(router.lookHeld,true);
 event(get('flight'),'pointerup',7);assert.equal(router.flightHeld,false);assert.equal(router.lookHeld,false);
 event(canvas,'pointercancel',8);assert.deepEqual(router.move(),{x:0,y:0});
 console.log('PASS: visible hold-flight button, two-hand movement, swipe camera, Space, follower stick, release and cancellation');
+
+// Slow camera drag on the ground is not takeoff; wall view never launches
+// unintentionally, but the explicit flight button remains immediate.
+flying=false;event(canvas,'pointerdown',9,290,500);
+for(let i=1;i<=10;i++){event(canvas,'pointermove',9,290+i,500);await new Promise(r=>setTimeout(r,25));}
+await new Promise(r=>setTimeout(r,80));assert.equal(flaps,2);assert.ok(!flying);
+event(canvas,'pointerup',9);
+climbing=true;event(canvas,'pointerdown',10,290,500);await new Promise(r=>setTimeout(r,320));assert.equal(flaps,2);
+event(canvas,'pointerup',10);event(get('flight'),'pointerdown',11,340,700);assert.equal(flaps,3);
+event(get('flight'),'pointerup',11);assert.ok(!router.flightHeld);

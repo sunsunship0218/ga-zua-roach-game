@@ -17,7 +17,7 @@ import {createHeadPerformance} from './head-performance.js';
 import {TAKEOFF_SPEED,TAKEOFF_VERTICAL,steerInput,airCommand,advanceAirMotion,flightViewPitch,wingState} from './air-flight.js';
 import {moveHorizontal,lowObstacleAhead,verticalBounds,ROOM_FLIGHT_TOP,settleSupport,supportSurface,clampGameplayEye} from './collision.js';
 import {renderBedroom} from './bedroom-render.js';
-import {sideContact,topContact,stepSurface,surfacePosition,surfaceBasis,surfaceFootFrame,uprightSurfaceAim,uprightSurfaceQuaternion,smoothSurfaceView,screenSurfaceMove,surfaceEyePosition,sameSurfaceGesture} from './surface-crawl.js';
+import {sideContact,topContact,stepSurface,surfacePosition,surfaceBasis,surfaceFootFrame,uprightSurfaceAim,uprightSurfaceQuaternion,smoothSurfaceView,screenSurfaceMove,surfaceEyePosition,sameSurfaceGesture,turnWallLook} from './surface-crawl.js';
 import {ENDINGS} from './ending-system.js';
 import {HOT_POT,potIsHot,potDescentBrake,potCrawlSupport,potElapsed,potDirector,potPose,potCameraPose,potCameraTransition,potSplashLens,POT_DEATH_END,POT_CUT_AT,POT_STRUGGLE_END} from './hot-pot.js';
 import {fireElapsed,endingDirection} from './fire-timeline.js';
@@ -601,8 +601,8 @@ const input=createInputRouter({root,canvas:renderer.domElement,onFlight:flap,onV
   freeLook.drag(dx,dy);
  }else{
   const sensitivity=mode==='touch'?.00365:.0042;
-  if(climbSurface)surfaceTurn-=dx*sensitivity;else yaw-=dx*sensitivity;pitch=THREE.MathUtils.clamp(pitch-dy*sensitivity,flying?-1.35:-.9,1.43);
- }},onMode:(mode)=>{inputMode=mode;mobileRenderBudget.reset();freeLook.reset();mobilePilot.reset();resize();},isActive:()=>!paused&&world.status==='playing'&&!currentDirection().directing&&!world.rhythmDefense&&!rhythmResult,isFlying:()=>flying});
+  if(climbSurface){if(Math.abs(climbSurface.normal.y)<.5)turnWallLook(climbSurface,-dx*sensitivity);else surfaceTurn-=dx*sensitivity;}else yaw-=dx*sensitivity;pitch=THREE.MathUtils.clamp(pitch-dy*sensitivity,flying?-1.35:-.9,1.43);
+ }},onMode:(mode)=>{inputMode=mode;mobileRenderBudget.reset();freeLook.reset();mobilePilot.reset();resize();},isActive:()=>!paused&&world.status==='playing'&&!currentDirection().directing&&!world.rhythmDefense&&!rhythmResult});
 // Capture the one rhythm action before Space can reach the flight adapter.
 addEventListener('keydown',e=>{if(world.rhythmDefense&&!paused&&e.code==='Space'){e.preventDefault();e.stopImmediatePropagation();if(!e.repeat)rhythmPress(e);}},true);
 $('rhythmTarget').addEventListener('pointerdown',e=>{if(!world.rhythmDefense||paused)return;e.preventDefault();e.stopPropagation();rhythmPress(e);});
@@ -630,7 +630,7 @@ let prev=performance.now();function frame(now){
   airHeading=yaw=control.heading;pitch=control.pitch;throttle=control.throttle;
  }else{
   mobilePilot.reset();
-  if(climbSurface)surfaceTurn+=lookInput.x*dt*1.9;else yaw+=lookInput.x*dt*1.9;
+  if(climbSurface){if(Math.abs(climbSurface.normal.y)<.5)turnWallLook(climbSurface,lookInput.x*dt*1.9);else surfaceTurn+=lookInput.x*dt*1.9;}else yaw+=lookInput.x*dt*1.9;
   if(active&&flying)yaw=steerInput(yaw,rawMove.x,dt);
   pitch=THREE.MathUtils.clamp(pitch+lookInput.y*dt*1.5,flying?-1.35:-.9,1.43);
  }

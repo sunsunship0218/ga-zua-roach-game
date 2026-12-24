@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import * as T from '../dist/vendor/three.module.min.js';
-import {sideContact,topContact,stepSurface,surfacePosition,surfaceFootFrame,surfaceBasis,surfaceCameraDirection,constrainSurfaceView,uprightSurfaceAim,uprightSurfaceQuaternion,smoothSurfaceView,screenSurfaceMove,surfaceEyePosition,sameSurfaceGesture} from '../dist/surface-crawl.js';
+import {sideContact,topContact,stepSurface,surfacePosition,surfaceFootFrame,surfaceBasis,surfaceCameraDirection,constrainSurfaceView,uprightSurfaceAim,uprightSurfaceQuaternion,smoothSurfaceView,screenSurfaceMove,surfaceEyePosition,sameSurfaceGesture,turnWallLook,WALL_LOOK_LIMIT} from '../dist/surface-crawl.js';
 const V=(x,y,z)=>new T.Vector3(x,y,z);
 const cases=[
  ['desk-leg',V(.106,0,-2.19),V(0,0,-.03),'desk-top',.76],
@@ -84,3 +84,14 @@ for(const p of [-.65,.2,.70]){
 }
 let floorExit;for(let t=0;t<2;t+=1/60){floorExit=stepSurface(front,{move:screenSurfaceMove(front,{x:0,y:-1},uprightSurfaceQuaternion(front,.2)),dt:1/60});if(floorExit.detached)break;}
 assert.ok(floorExit.detached&&floorExit.forward.z<-.9,'exit faces out into the room rather than turning around');
+
+const wallLook=sideContact(V(0,.5,3.42),V(0,0,.012),{airborne:true});
+let last=0;
+for(let i=0;i<20;i++){
+ const angle=turnWallLook(wallLook,-.10);
+ assert.ok(angle<=last+1e-9&&angle>=-WALL_LOOK_LIMIT-1e-9);
+ last=angle;
+}
+assert.equal(last,-WALL_LOOK_LIMIT);
+assert.ok(uprightSurfaceAim(wallLook,.2).dot(wallLook.normal)>0);
+turnWallLook(wallLook,.2);assert.ok(wallLook.wallLookYaw>last,'reverse drag reverses camera only');

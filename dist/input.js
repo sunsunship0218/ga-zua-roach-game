@@ -16,15 +16,13 @@ export function boundedStickVisual(origin,rect,stickWidth,stickHeight){
  y:clamp(origin.y,rect.y+Math.max(rect.height*.30,py),rect.y+rect.height-py)};
 }
 export const applyFlightYaw=(yaw,axis,dt)=>yaw-axis*2.35*dt;
-export function createInputRouter({root,canvas,onFlight,onView,onReset,onLook,onMode,isActive=()=>true,isFlying=()=>false}){
+export function createInputRouter({root,canvas,onFlight,onView,onReset,onLook,onMode,isActive=()=>true}){
  const $=id=>document.getElementById(id),keys=new Set(),valid=new Set(['KeyW','KeyA','KeyS','KeyD','ArrowLeft','ArrowRight','ArrowUp','ArrowDown','ShiftLeft','ShiftRight']);
  const coarse=matchMedia('(pointer: coarse)'),noHover=matchMedia('(hover: none)');
  let manual=false,mode='desktop',joyX=0,joyY=0,joyId=null,lookId=null,lastX=0,lastY=0;
  let touchFlap=false,keyFlap=false,joyOrigin=null,joyRadius=36;
- let holdTimer=null,lookStart=null;
  const joystick=$('joystick'),knob=$('joystickKnob'),modeButton=$('inputMode'),flightButton=$('flight');
- function cancelHoldTimer(){if(holdTimer!==null){clearTimeout(holdTimer);holdTimer=null;}}
- function clearHold(){cancelHoldTimer();touchFlap=false;keyFlap=false;lookStart=null;flightButton.classList.remove('held');}
+ function clearHold(){touchFlap=false;keyFlap=false;flightButton.classList.remove('held');}
  function setFlap(active,type){
   if(type==='key')keyFlap=active;else touchFlap=active;
   flightButton.classList.toggle('held',touchFlap||keyFlap);
@@ -75,12 +73,7 @@ export function createInputRouter({root,canvas,onFlight,onView,onReset,onLook,on
    if(joyId===null)beginJoy(e,canvas);return;
   }
   if(lookId!==null)return;lookId=e.pointerId;lastX=e.clientX;lastY=e.clientY;canvas.setPointerCapture(lookId);
-  if(mode==='touch'&&!isFlying()){
-   lookStart={x:lastX,y:lastY};
-   // A short camera swipe never triggers takeoff. Holding the right half
-   // is a ground-only takeoff shortcut. Airborne look never applies thrust.
-   holdTimer=setTimeout(()=>{holdTimer=null;if(lookId===e.pointerId&&isActive()&&!isFlying())setFlap(true,'touch');},115);
-  }
+  // The canvas is exclusively for look/move; only the dedicated wing button launches.
  });
  canvas.addEventListener('pointermove',e=>{
   if(!isActive())return;
@@ -88,14 +81,14 @@ export function createInputRouter({root,canvas,onFlight,onView,onReset,onLook,on
   if(mode==='desktop'&&e.pointerType==='mouse'){onLook(e.movementX||0,e.movementY||0,mode);return;}
   moveLook(e);
  });
- function moveLook(e){if(!isActive()||e.pointerId!==lookId)return;if(lookStart&&Math.hypot(e.clientX-lookStart.x,e.clientY-lookStart.y)>9)cancelHoldTimer();onLook(e.clientX-lastX,e.clientY-lastY,mode);lastX=e.clientX;lastY=e.clientY;}
- function endLook(e){if(e.pointerId===lookId){lookId=null;lookStart=null;cancelHoldTimer();setFlap(false,'touch');}}
+ function moveLook(e){if(!isActive()||e.pointerId!==lookId)return;onLook(e.clientX-lastX,e.clientY-lastY,mode);lastX=e.clientX;lastY=e.clientY;}
+ function endLook(e){if(e.pointerId===lookId){lookId=null;setFlap(false,'touch');}}
  for(const ev of ['pointerup','pointercancel','lostpointercapture'])canvas.addEventListener(ev,e=>{endLook(e);if(e.pointerId===joyId&&joyOrigin)clearJoy();});
  // Always-visible control supplies thrust, not a flight-mode toggle.
  // Keep pointer capture on the button so dragging the thumb also turns the view.
  flightButton.addEventListener('pointerdown',e=>{
   if(!isActive()||lookId!==null)return;e.preventDefault();e.stopPropagation();root.focus();
-  lookId=e.pointerId;lastX=e.clientX;lastY=e.clientY;lookStart=null;
+  lookId=e.pointerId;lastX=e.clientX;lastY=e.clientY;
   flightButton.setPointerCapture(lookId);setFlap(true,'touch');
  });
  flightButton.addEventListener('pointermove',moveLook);
