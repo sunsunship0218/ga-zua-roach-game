@@ -70,3 +70,40 @@ export function frameCrawlOrientation(previous,target,dt,aspect){
  const aim=V(0,0,-1).applyQuaternion(blended);
  return {quaternion:new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().lookAt(V(),aim,UP)),dip:angle>1.05?.42:0};
 }
+
+// A large gameplay-view reversal is a cut, not an object orbit: sweeping
+// a macro camera through walls makes players dizzy and loses the character.
+// Fade from the last safe rendered pose, cut only while fully covered, and
+// reveal the live destination. Simulation/input never pause for this shot.
+export function createCrawlViewTransition(){
+ const OUT=.09,IN=.16,ANGLE=40*Math.PI/180;
+ let phase=null,elapsed=0,held=null,opacity=0,startOpacity=0;
+ const reset=()=>{phase=null;elapsed=0;held=null;opacity=startOpacity=0;};
+ const smooth=t=>{const x=clamp(t,0,1);return x*x*(3-2*x);};
+ return {
+  reset,
+  tick(dt,previous,target,enabled=true){
+   if(!enabled){reset();return {pose:target,opacity:0};}
+   dt=Math.max(0,dt);
+   const reverse=previous.external!==target.external&&previous.quaternion.angleTo(target.quaternion)>ANGLE;
+   if(phase!=='out'&&reverse){
+    held=previous;phase='out';elapsed=0;startOpacity=opacity;
+    // Keep at least one rendered frame at the original pose even on a slow phone.
+    elapsed=Math.min(dt,OUT*.5);
+    opacity=startOpacity+(1-startOpacity)*smooth(elapsed/OUT);
+    return {pose:held,opacity};
+   }
+   if(phase==='out'){
+    elapsed+=dt;
+    if(elapsed<OUT){opacity=startOpacity+(1-startOpacity)*smooth(elapsed/OUT);return {pose:held,opacity};}
+    phase='in';elapsed=0;held=null;opacity=1;
+    return {pose:target,opacity};
+   }
+   if(phase==='in'){
+    elapsed+=dt;opacity=1-smooth(elapsed/IN);
+    if(elapsed>=IN)reset();
+   }
+   return {pose:target,opacity};
+  }
+ };
+}

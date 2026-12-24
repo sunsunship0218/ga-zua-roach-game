@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import * as T from '../dist/vendor/three.module.min.js';
-import {crawlCameraPose,createCrawlCamera,frameCrawlOrientation} from '../dist/crawl-camera.js';
+import {crawlCameraPose,createCrawlCamera,frameCrawlOrientation,createCrawlViewTransition} from '../dist/crawl-camera.js';
 import {sideContact,topContact,screenSurfaceMove,surfacePosition,stepSurface} from '../dist/surface-crawl.js';
 import {FURNITURE} from '../dist/collision.js';
 const V=(x,y,z)=>new T.Vector3(x,y,z);
@@ -74,4 +74,26 @@ for(const dt of [1/15,1/30,1/60,1/144])for(const aspect of [390/844,844/390,16/9
   assert.ok(Math.abs(pixel.x)<1&&Math.abs(pixel.y)<1&&pixel.z<1, 'body must stay onscreen on desk corners');
   previousV.copy(camera.quaternion);pos.copy(camera.position);
  }
+}
+
+
+// Fast reversals between gameplay camera modes must only cut behind a fully
+// opaque frame. Slow and high-refresh devices both get a real fade-out.
+const shot=(external,yaw,x=0)=>({external,quaternion:new T.Quaternion().setFromAxisAngle(V(0,1,0),yaw),position:V(x,0,0)});
+for(const dt of [1/15,1/30,1/60,1/144]){
+ for(const reverse of [false,true]){
+  const t=createCrawlViewTransition(),original=shot(reverse,0);let previous=original,covered=false,cut=false,lastOpacity=0;
+  for(let i=0;i<Math.ceil(.5/dt);i++){
+   const target=shot(!reverse,Math.PI,i*.01),result=t.tick(dt,previous,target);
+   if(!cut&&result.pose.external===original.external){assert.equal(result.pose,original);assert.ok(result.opacity>=lastOpacity);covered=true;}
+   if(previous.external!==result.pose.external){assert.ok(covered,'at least one frame fades out in the original pose');assert.equal(result.opacity,1);assert.equal(result.pose,target,'cut uses current destination, never stale');cut=true;}
+   if(cut&&previous.external===result.pose.external)assert.ok(result.opacity<=lastOpacity);
+   previous=result.pose;lastOpacity=result.opacity;
+  }
+  assert.ok(cut);assert.equal(lastOpacity,0,'fade fully clears');
+ }
+ const t=createCrawlViewTransition(),previous=shot(false,0),near=shot(true,.2);
+ assert.equal(t.tick(dt,previous,near).pose,near,'small reframe remains immediate');
+ const held=t.tick(dt,shot(false,0),shot(true,Math.PI));assert.ok(held.opacity>0);
+ assert.equal(t.tick(dt,held.pose,near,false).opacity,0,'cinematic override clears fade immediately');
 }
