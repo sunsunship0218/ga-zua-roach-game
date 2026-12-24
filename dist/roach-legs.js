@@ -58,7 +58,7 @@ export function createFirstPersonLegs(world,head,walkClip,bodyParent,{software=f
   legs.push({id:pair+side,chain,ik,localTip,localHip,soleOffset,rest:chain.map(b=>b.quaternion.clone()),ikRest:ik.quaternion.clone(),ikPosition:ik.position.clone(),ikOrientation:chain.at(-1).getWorldQuaternion(new THREE.Quaternion()).invert().multiply(ik.getWorldQuaternion(new THREE.Quaternion()))});
  }
  const q=new THREE.Quaternion(),worldQ=new THREE.Quaternion(),parentQ=new THREE.Quaternion(),a=new THREE.Vector3(),b=new THREE.Vector3();
- let tuck=0,lastTargets=new Map(),previous=null;
+ let tuck=0,lastTargets=new Map(),previous=null,surfaceKey=null;
  let defaultHead={position:head.position.clone(),quaternion:head.quaternion.clone(),scale:head.scale.clone()};
  function setView(wide,look=0){
   for(const o of originals)o.mesh.visible=wide&&o.visible;
@@ -98,18 +98,21 @@ export function createFirstPersonLegs(world,head,walkClip,bodyParent,{software=f
    return {id:l.id,hip:joints[0],neutral:world.localToWorld(l.localTip.clone()),reach:joints.slice(1).reduce((sum,p,i)=>sum+p.distanceTo(joints[i]),0),soleOffset:l.soleOffset*scale};
   });
   const bodyFloor=Number.isFinite(input.supportHeight)?input.supportHeight:center.y-.006;
-  const targets=planner.tick(dt,{legs:context,position:center,heading:input.heading||0,speed:input.speed||0,flying:airborne,bodyFloor,grounded:!airborne});
+  const frame=input.surface,key=frame?.key??null;
+  if(key!==surfaceKey){planner.reset();previous=null;surfaceKey=key;}
+  const localContext=frame?context.map(l=>({...l,hip:frame.toLocal(l.hip),neutral:frame.toLocal(l.neutral)})):context;
+  const targets=planner.tick(dt,{legs:localContext,position:frame?frame.toLocal(center):center,heading:frame?frame.heading:input.heading||0,speed:input.speed||0,flying:airborne,bodyFloor:frame?0:bodyFloor,grounded:!airborne,...(frame?{sampleSurface:frame.sample}:{})});
   const contacts=[];lastTargets=new Map();
   for(let i=0;i<legs.length;i++){
    const leg=legs[i],ctx=context[i],plan=targets.get(leg.id),old=previous?.get(leg.id);
-   let target=plan?.target;
+   let target=plan?(frame?frame.toWorld(plan.target):plan.target):null;
    if(!target){
     // Airborne posture is a reachable compact goal solved by the same IK.
     const compact=ctx.neutral.clone().lerp(ctx.hip,.23);compact.y+=ctx.reach*.18;
     target=ctx.neutral.clone().lerp(compact,tuck);
    }
    const tip=applyIK(leg,target.clone());lastTargets.set(leg.id,{target:target.clone(),tip:tip.clone(),swing:plan?.swing??false,group:plan?.group});
-   if(old?.swing&&!plan?.swing&&plan)contacts.push({side:leg.id.endsWith('L')?-1:1,speed:input.speed||0,x:tip.x,y:bodyFloor,z:tip.z});
+   if(old?.swing&&!plan?.swing&&plan)contacts.push({side:leg.id.endsWith('L')?-1:1,speed:input.speed||0,x:tip.x,y:frame?tip.y:bodyFloor,z:tip.z});
   }
   previous=targets;return contacts;
  }
@@ -126,7 +129,7 @@ export function createFirstPersonLegs(world,head,walkClip,bodyParent,{software=f
   head.scale.copy(defaultHead.scale).lerp(s,blend);
   setView(wide,blend);return blend;
  }
- function reset(){planner.reset();tuck=0;previous=null;lastTargets.clear();restoreRest();head.position.copy(defaultHead.position);head.quaternion.copy(defaultHead.quaternion);head.scale.copy(defaultHead.scale);}
+ function reset(){planner.reset();tuck=0;previous=null;surfaceKey=null;lastTargets.clear();restoreRest();head.position.copy(defaultHead.position);head.quaternion.copy(defaultHead.quaternion);head.scale.copy(defaultHead.scale);}
  reset();
  return {tick,reset,meshes:meshCopy,legs,group:world,frameHead,setView,get targets(){return lastTargets;}};
 }

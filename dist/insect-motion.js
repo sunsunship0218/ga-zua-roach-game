@@ -62,9 +62,9 @@ export function antennaProbe({x,z,y,yaw,side,range=.060}){
 export function createGroundSense(){
  let left=0,right=0,phase=0,lastContact=-1e9,previousHeading=null,headTurn=0,headPitch=0,clock=0,previousSpeed=0;
  function reset(){left=right=phase=headTurn=headPitch=clock=previousSpeed=0;lastContact=-1e9;previousHeading=null;}
- function tick(dt,{x,z,y,yaw,speed=0,distance=0,flying=false,prep=0,flightAge=99,enabled=true}){
+ function tick(dt,{x,z,y,yaw,speed=0,distance=0,surface=false,flying=false,prep=0,flightAge=99,enabled=true}){
   if(dt>0)clock+=dt;
-  const lp=flying?0:antennaProbe({x,z,y,yaw,side:-1}).contact,rp=flying?0:antennaProbe({x,z,y,yaw,side:1}).contact;
+  const lp=flying||surface?0:antennaProbe({x,z,y,yaw,side:-1}).contact,rp=flying||surface?0:antennaProbe({x,z,y,yaw,side:1}).contact;
   left=mix(left,lp,dt,lp>left?30:12);right=mix(right,rp,dt,rp>right?30:12);
   const turning=previousHeading===null||dt<=0?0:clamp(delta(yaw,previousHeading)/dt,-6,6);
   const accel=dt>0?clamp((speed-previousSpeed)/dt,-15,15):0;
