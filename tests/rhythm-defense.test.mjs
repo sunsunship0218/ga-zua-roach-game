@@ -56,3 +56,10 @@ assert.ok(RHYTHM_CHART.playDuration>RHYTHM_CHART.hitAt+RHYTHM_DEFENSE.good);
 const chartSession=createRhythmSession(10,{...RHYTHM_DEFENSE,lead:RHYTHM_CHART.hitAt});
 assert.equal(chartSession.press(10+RHYTHM_CHART.hitAt-.009),true);
 assert.equal(chartSession.advance(12),'perfect');
+
+const direct=createRound({rhythmDefense:true});direct.npcs[0].x=-2;direct.npcs[0].z=.8;
+const near={x:1,z:-.58,y:.03,flying:false,flightAge:99,flightID:0};let all=[];
+for(let i=0;i<900&&!direct.rhythmDefense&&direct.status==='playing';i++){updateRound(direct,near,1/60);all.push(...direct.events);}
+assert.ok(all.some(e=>e.type==='SlipperPickedUpEvent'),'nearby roach makes brave NPC fetch slipper first');
+assert.ok(direct.rhythmDefense,'direct approach reaches signature parry event');
+assert.equal(all.filter(e=>e.type==='HitEvent').length,0);
