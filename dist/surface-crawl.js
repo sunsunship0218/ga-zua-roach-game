@@ -146,6 +146,13 @@ export function sameSurfaceGesture(entry,move){
  const a=Math.hypot(entry?.x||0,entry?.y||0),b=Math.hypot(move.x,move.y);
  return a>.12&&b>.12&&(entry.x*move.x+entry.y*move.y)/(a*b)>.70;
 }
+// Continue the same stick gesture from a wall onto the floor. The body
+// now faces away from the wall; remapping only the held gesture prevents
+// the old downward input from immediately walking back into the wall.
+export function floorExitMove(exit,move){
+ if(!sameSurfaceGesture(exit,move))return move;
+ return {x:0,y:Math.min(1,Math.hypot(move.x,move.y))};
+}
 export function screenSurfaceMove(s,move,view){
  // A stick already held while meeting a side continues up/over the edge.
  // A new gesture uses the ordinary screen-relative mapping. This avoids

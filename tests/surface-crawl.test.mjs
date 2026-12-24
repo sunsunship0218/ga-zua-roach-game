@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import * as T from '../dist/vendor/three.module.min.js';
-import {sideContact,topContact,stepSurface,surfacePosition,surfaceFootFrame,surfaceBasis,surfaceCameraDirection,constrainSurfaceView,uprightSurfaceAim,uprightSurfaceQuaternion,smoothSurfaceView,screenSurfaceMove,surfaceEyePosition,sameSurfaceGesture,turnWallLook,WALL_LOOK_LIMIT} from '../dist/surface-crawl.js';
+import {sideContact,topContact,stepSurface,surfacePosition,surfaceFootFrame,surfaceBasis,surfaceCameraDirection,constrainSurfaceView,uprightSurfaceAim,uprightSurfaceQuaternion,smoothSurfaceView,screenSurfaceMove,surfaceEyePosition,sameSurfaceGesture,floorExitMove,turnWallLook,WALL_LOOK_LIMIT} from '../dist/surface-crawl.js';
 const V=(x,y,z)=>new T.Vector3(x,y,z);
 const cases=[
  ['desk-leg',V(.106,0,-2.19),V(0,0,-.03),'desk-top',.76],
@@ -95,3 +95,10 @@ for(let i=0;i<20;i++){
 assert.equal(last,-WALL_LOOK_LIMIT);
 assert.ok(uprightSurfaceAim(wallLook,.2).dot(wallLook.normal)>0);
 turnWallLook(wallLook,.2);assert.ok(wallLook.wallLookYaw>last,'reverse drag reverses camera only');
+
+// Held wall descent continues around the floor corner instead of pressing into it.
+for(const entry of [{x:0,y:-1},{x:0,y:1},{x:.5,y:-.5}]){
+ assert.deepEqual(floorExitMove(entry,entry),{x:0,y:Math.min(1,Math.hypot(entry.x,entry.y))});
+ assert.deepEqual(floorExitMove(entry,{x:0,y:0}),{x:0,y:0});
+ assert.deepEqual(floorExitMove(entry,{x:-entry.x,y:-entry.y}),{x:-entry.x,y:-entry.y});
+}
