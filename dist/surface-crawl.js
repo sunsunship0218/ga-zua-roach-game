@@ -1,13 +1,28 @@
 import * as THREE from './vendor/three.module.min.js';
-import {FURNITURE,BODY_RADIUS,ROOM_MIN_X,ROOM_LIMIT_X,ROOM_LIMIT_Z} from './collision.js';
+import {FURNITURE,BODY_RADIUS} from './collision.js';
+import {HOUSE,ROOM} from './bedroom.js';
 // Crawling is constrained to the exposed faces of actual collision parts.
 // No additional gravity or rigidbody: contact, tangent and normal are explicit.
 const V=(x=0,y=0,z=0)=>new THREE.Vector3(x,y,z),UP=V(0,1,0),AXES=['x','y','z'];
 const EPS=.0008,PROBE=.002;
-const boxes=FURNITURE.map((b,index)=>({...b,index,min:V(b.x-b.hw,b.bottom,b.z-b.hd),max:V(b.x+b.hw,b.top,b.z+b.hd)}));
-const walkable=b=>b.material!=='wall'&&!b.id.startsWith('nest-');
+// Existing rendered outer wall and baseboard dimensions. These contact
+// surfaces do not alter navigation, the ground collision margin or furniture.
+const wall=(id,x,z,hw,hd,top)=>({id,x,z,hw,hd,bottom:0,top,material:'wall',exterior:true});
+const mid=(HOUSE.minX+HOUSE.maxX)*.5,half=(HOUSE.maxX-HOUSE.minX)*.5,d=ROOM.depth*.5;
+const outer=[
+ wall('wall-left',HOUSE.minX-.08,0,.08,d+.16,ROOM.height),
+ wall('wall-right',HOUSE.maxX+.08,0,.08,d+.16,ROOM.height),
+ wall('wall-back',mid,-d-.08,half+.16,.08,ROOM.height),
+ wall('wall-front',mid,d+.08,half+.16,.08,ROOM.height),
+ wall('wall-left-trim',HOUSE.minX+.018,0,.018,d,.096),
+ wall('wall-right-trim',HOUSE.maxX-.018,0,.018,d,.096),
+ wall('wall-back-trim',mid,-d+.018,half,.018,.096),
+ wall('wall-front-trim',mid,d-.018,half,.018,.096)
+];
+const boxes=[...FURNITURE,...outer].map((b,index)=>({...b,index,min:V(b.x-b.hw,b.bottom,b.z-b.hd),max:V(b.x+b.hw,b.top,b.z+b.hd)}));
+const walkable=b=>!b.id.startsWith('nest-');
 const inside=(p,b,eps=0)=>AXES.every(a=>p[a]>b.min[a]+eps&&p[a]<b.max[a]-eps);
-const validRoom=p=>p.x>=ROOM_MIN_X-.04&&p.x<=ROOM_LIMIT_X+.04&&Math.abs(p.z)<=ROOM_LIMIT_Z+.04&&p.y>=-EPS;
+const validRoom=p=>p.x>=HOUSE.minX-EPS&&p.x<=HOUSE.maxX+EPS&&Math.abs(p.z)<=ROOM.depth*.5+EPS&&p.y>=-EPS&&p.y<=HOUSE.height-EPS;
 const normalAt=(axis,sign)=>{const n=V();n[axis]=sign;return n;};
 const faceAxis=n=>AXES.find(a=>Math.abs(n[a])>.5);
 export function rotationBetweenSurfaces(from,to){return new THREE.Quaternion().setFromUnitVectors(from,to);}
@@ -27,7 +42,10 @@ function ray(origin,d,max,skip=null){let best=null;for(const b of boxes){if(b===
 function projectedForward(n,d){const f=d.clone().addScaledVector(n,-d.dot(n));if(f.lengthSq()<.025){f.copy(UP).addScaledVector(n,-n.y);if(f.lengthSq()<.001)f.set(0,0,-1);}return f.normalize();}
 export function sideContact(position,delta,{airborne=false}={}){
  const d=delta.clone();d.y=0;const len=d.length();if(len<.0001)return null;d.divideScalar(len);
- const origin=position.clone().add(V(0,airborne?.012:.009,0));const h=ray(origin,d,len+BODY_RADIUS+.016);
+ const origin=position.clone().add(V(0,airborne?.012:.009,0));let h=ray(origin,d,len+BODY_RADIUS+.016);
+ // Ground movement stops eight cm inside exterior walls. Bridge that
+ // margin only when the first encountered face belongs to an outer wall.
+ if(!h){const wallHit=ray(origin,d,len+.105);if(wallHit?.box.exterior)h=wallHit;}
  if(!h||!walkable(h.box)||Math.abs(h.normal.y)>.1||d.dot(h.normal)>-.34)return null;
  return {box:h.box,normal:h.normal,point:h.point,forward:projectedForward(h.normal,UP),speed:0};
 }
@@ -56,7 +74,7 @@ export function stepSurface(s,{move,turn=0,sprint=false,dt=0}){
   }
   if(edge.distance>step){s.point.addScaledVector(d,step);traveled+=step;remain-=step;continue;}
   s.point.addScaledVector(d,edge.distance);traveled+=edge.distance;remain-=edge.distance;
-  if(s.point.y<=EPS&&edge.normal.y<-.5)return {distance:traveled,detached:true,position:s.point.clone().addScaledVector(s.normal,BODY_RADIUS+.004),forward:projectedForward(UP,s.forward.clone().applyQuaternion(rotationBetweenSurfaces(s.normal,UP)))};
+  if(s.point.y<=EPS&&edge.normal.y<-.5)return {distance:traveled,detached:true,position:s.point.clone().addScaledVector(s.normal,BODY_RADIUS+.004),forward:projectedForward(UP,Math.abs(s.normal.y)<.5?s.normal:s.forward)};
   const seam=s.point.clone().addScaledVector(d,PROBE),neighbor=boxes.find(b=>b!==s.box&&walkable(b)&&faceContains(b,seam,s.normal,.001)&&exposed(b,seam,s.normal));
   if(neighbor){s.box=neighbor;s.point.copy(snap(neighbor,seam,s.normal));remain=Math.max(0,remain-PROBE);continue;}
   if(!exposed(s.box,s.point,edge.normal)||!validRoom(s.point.clone().addScaledVector(edge.normal,BODY_RADIUS)))return {distance:traveled,detached:false};
@@ -95,4 +113,65 @@ export function surfaceFootFrame(s){
  const sample=(x,z)=>{const p=toWorld(V(x,0,z));return faceContains(s.box,p,n,.002)&&exposed(s.box,p,n)?0:null;};
  const heading=Math.atan2(-s.forward.dot(r),s.forward.dot(f));
  return {key:s.box.index+':'+n.toArray().join(','),toLocal,toWorld,sample,heading};
+}
+
+// Keep world horizon upright instead of inheriting the insect's body roll.
+// Near vertical, bias the look outward from the wall to keep landmarks visible.
+export function uprightSurfaceAim(s,pitch){
+ // Wall climbing keeps a view into the room instead of staring at
+ // the ceiling. Looking around rotates toward the side of the wall,
+ // not through it; looking down never flips the yaw by 180 degrees.
+ if(Math.abs(s.normal.y)<.5){
+  const side=s.normal.clone().cross(UP).normalize();
+  const horizontal=s.normal.clone().addScaledVector(side,.95*s.forward.dot(side)).normalize();
+  const elevation=THREE.MathUtils.clamp(pitch*.80+s.forward.y*.16,-.62,.62);
+  return horizontal.multiplyScalar(Math.cos(elevation)).addScaledVector(UP,Math.sin(elevation));
+ }
+ const look=surfaceCameraDirection(s,pitch);
+ const maxY=Math.sin(Math.PI*50/180),y=THREE.MathUtils.clamp(look.y,-maxY,maxY);
+ let horizontal=V(look.x,0,look.z);
+ if(horizontal.lengthSq()<.015){horizontal=V(s.normal.x,0,s.normal.z);if(horizontal.lengthSq()<.015)horizontal=V(s.forward.x,0,s.forward.z);}
+ if(horizontal.lengthSq()<.001)horizontal.set(0,0,-1);
+ return horizontal.normalize().multiplyScalar(Math.sqrt(1-y*y)).addScaledVector(UP,y);
+}
+export function uprightSurfaceQuaternion(s,pitch){
+ const aim=uprightSurfaceAim(s,pitch);
+ return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().lookAt(V(),aim,UP));
+}
+export function smoothSurfaceView(previous,desired,dt,mobile=false){
+ const limit=(mobile?105:145)*Math.PI/180*Math.max(dt,0);
+ const angle=previous.angleTo(desired),step=Math.min(limit,angle*(1-Math.exp(-Math.max(0,dt)*9)));
+ return previous.clone().rotateTowards(desired,step);
+}
+export function sameSurfaceGesture(entry,move){
+ const a=Math.hypot(entry?.x||0,entry?.y||0),b=Math.hypot(move.x,move.y);
+ return a>.12&&b>.12&&(entry.x*move.x+entry.y*move.y)/(a*b)>.70;
+}
+export function screenSurfaceMove(s,move,view){
+ // A stick already held while meeting a side continues up/over the edge.
+ // A new gesture uses the ordinary screen-relative mapping. This avoids
+ // instantly detaching on the floor when approaching backwards.
+ if(s.entryMove){
+  if(sameSurfaceGesture(s.entryMove,move))move={x:0,y:Math.min(1,Math.hypot(move.x,move.y))};
+  else s.entryMove=null;
+ }
+ const r=s.forward.clone().cross(s.normal).normalize();
+ if(Math.abs(s.normal.y)<.5){
+  // Screen up always climbs; screen right is wall-tangent, from the
+  // upright camera looking outward. Pitch and roll cannot reverse them.
+  const right=s.normal.clone().cross(UP).normalize();
+  const d=UP.clone().multiplyScalar(move.y).addScaledVector(right,move.x);
+  return {x:d.dot(r),y:d.dot(s.forward)};
+ }
+ const right=V(1,0,0).applyQuaternion(view);
+ return {x:move.x*(right.dot(r)<-.10?-1:1),y:move.y};
+}
+export function surfaceEyePosition(s,previous,dt){
+ const clear=p=>validRoom(p)&&!boxes.some(b=>inside(p,b,EPS));
+ const eye=surfacePosition(s,.022).addScaledVector(s.forward,.003);
+ const safe=clear(eye)?eye:surfacePosition(s,.022);
+ const motion=previous.clone().sub(safe);
+ const lag=Math.min(.026,motion.length()*Math.exp(-Math.max(0,dt)*20));
+ const candidate=motion.lengthSq()>1e-9?safe.clone().addScaledVector(motion.normalize(),lag):safe;
+ return clear(candidate)?candidate:safe;
 }

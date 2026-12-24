@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import * as T from '../dist/vendor/three.module.min.js';
-import {sideContact,topContact,stepSurface,surfacePosition,surfaceFootFrame,surfaceBasis,surfaceCameraDirection,constrainSurfaceView} from '../dist/surface-crawl.js';
+import {sideContact,topContact,stepSurface,surfacePosition,surfaceFootFrame,surfaceBasis,surfaceCameraDirection,constrainSurfaceView,uprightSurfaceAim,uprightSurfaceQuaternion,smoothSurfaceView,screenSurfaceMove,surfaceEyePosition,sameSurfaceGesture} from '../dist/surface-crawl.js';
 const V=(x,y,z)=>new T.Vector3(x,y,z);
 const cases=[
  ['desk-leg',V(.106,0,-2.19),V(0,0,-.03),'desk-top',.76],
@@ -32,4 +32,55 @@ console.log('PASS: side contact, floor/leg/underside/top traversal on actual fur
 const prev=new T.Quaternion().setFromAxisAngle(V(1,0,0),Math.PI/2),normal=V(0,-1,0),forward=V(0,0,1);
 const safe=constrainSurfaceView(prev,normal,forward);assert.ok(V(0,0,-1).applyQuaternion(safe).dot(normal)>=.099);
 assert.ok(surfaceCameraDirection(s,.2).length()>.999);
-assert.equal(sideContact(V(3.9,0,-2),V(.03,0,0)),null);
+assert.equal(sideContact(V(3.9,0,-2),V(.03,0,0))?.box.id,'partition-back');
+
+// Existing exterior walls and trim can be climbed without escaping the level.
+for(const dt of [1/30,1/60,1/144]){
+ for(const [id,position,delta] of [
+  ['wall-left',V(-3.92,0,0),V(-.012,0,0)],
+  ['wall-right',V(7.92,0,1.72),V(.012,0,0)],
+  ['wall-back',V(2.2,0,-3.42),V(0,0,-.012)],
+  ['wall-front',V(0,0,3.42),V(0,0,.012)]
+ ]){
+  const s=sideContact(position,delta);assert.ok(s?.box.id.startsWith(id),id);
+  let q=new T.Quaternion(),eye=position.clone().add(V(0,.015,0)),reached=false;
+  for(let t=0;t<3;t+=dt){
+   const aim=uprightSurfaceAim(s,.2),target=uprightSurfaceQuaternion(s,.2);
+   assert.ok(Math.abs(aim.y)<=Math.sin(Math.PI*64/180)+1e-6);
+   const next=smoothSurfaceView(q,target,dt,true);
+   assert.ok(next.angleTo(q)<=105*Math.PI/180*dt+1e-7,'camera rotation rate');
+   const up=V(0,1,0).applyQuaternion(target),expected=V(0,1,0).addScaledVector(aim,-aim.y).normalize();
+   assert.ok(up.distanceTo(expected)<1e-6,'no forced horizon roll');
+   eye=surfaceEyePosition(s,eye,dt);assert.ok(eye.x>=-4-.001&&eye.x<=8+.001&&Math.abs(eye.z)<=3.501&&eye.y<=2.7);
+   q=next;
+   stepSurface(s,{move:screenSurfaceMove(s,{x:0,y:1},target),dt});
+   if(s.box.id===id&&s.point.y>.25)reached=true;
+  }
+  assert.ok(reached,id+' climbs from trim onto wall at '+dt);
+  const y=s.point.y;for(let t=0;t<.24;t+=dt)stepSurface(s,{move:screenSurfaceMove(s,{x:0,y:-1},uprightSurfaceQuaternion(s,.2)),dt});
+  assert.ok(s.point.y<y-.02,id+' down means down');
+ }
+}
+assert.equal(sideContact(V(3.8,0,1.94),V(.05,0,0)),null,'open doorway is not a wall');
+console.log('PASS: room walls, trim, open doorway, upright camera & bounded angular speed, screen up/down at 30/60/144 Hz.');
+
+const backWall=sideContact(V(0,0,3.42),V(0,0,.012));
+backWall.entryMove={x:0,y:-1};
+const move=screenSurfaceMove(backWall,{x:0,y:-1},uprightSurfaceQuaternion(backWall,.2));
+assert.ok(move.y>.99,'held backwards approach becomes upward climb');
+screenSurfaceMove(backWall,{x:0,y:0},uprightSurfaceQuaternion(backWall,.2));
+assert.equal(backWall.entryMove,null,'release restores regular controls');
+assert.ok(screenSurfaceMove(backWall,{x:0,y:-1},uprightSurfaceQuaternion(backWall,.2)).y<-.99);
+assert.ok(sameSurfaceGesture({x:0,y:-1},{x:.1,y:-.5}));
+assert.ok(!sameSurfaceGesture({x:0,y:-1},{x:0,y:0}));
+assert.ok(!sameSurfaceGesture({x:0,y:-1},{x:0,y:1}));
+
+const front=sideContact(V(0,.24,3.42),V(0,0,.012),{airborne:true});
+assert.ok(front?.box.id==='wall-front');
+for(const p of [-.65,.2,.70]){
+ const aim=uprightSurfaceAim(front,p);
+ assert.ok(aim.dot(front.normal)>.65,'wall view stays inside room even when looking down');
+ assert.ok(Math.abs(aim.y)<.59,'wall landmarks remain visible');
+}
+let floorExit;for(let t=0;t<2;t+=1/60){floorExit=stepSurface(front,{move:screenSurfaceMove(front,{x:0,y:-1},uprightSurfaceQuaternion(front,.2)),dt:1/60});if(floorExit.detached)break;}
+assert.ok(floorExit.detached&&floorExit.forward.z<-.9,'exit faces out into the room rather than turning around');
