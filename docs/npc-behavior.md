@@ -38,3 +38,12 @@ Nine activity definitions (six bedroom, three kitchen) use walkable furniture an
 
 ## Ambient social coordination
 The bedroom characters can invite one another once both have completed an ordinary activity and their social needs are high. The partner may decline if occupied. A coordinator chooses a nearby pair of safe rendezvous points, assigns initiator/listener, waits for both to approach and face each other, and alternates talk/listen performances. Participants retain separate perception and BT; urgent reactions cancel the whole conversation and release both to their own behavior. Cooking remains a separate role; no generated voice or new NPC is introduced.
+
+### Threat memory and anticipation
+
+Sight and nearby wing noise update separate short-lived memories. Screams carry
+the speaker's position, not the player's location. Panic, assistance and safe
+spot scoring use these observations; hidden players are not tracked by their
+live transform. A panic entry emits the scream immediately, but the character
+plays a short startle before moving (timid 0.32s, brave 0.20s). The existing
+fire-ending event contract is unchanged.

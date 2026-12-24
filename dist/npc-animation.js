@@ -2,7 +2,7 @@
 // and this controller owns clip weights, phase and interruption.
 import {gaitClipPhase} from './footsteps.js';
 const clips=['Idle_Loop','Sitting_Idle_Loop','Walk_Loop','Sprint_Loop','Hit_Chest','Punch_Jab'];
-const reactions=new Set(['alert','panicWait','cookAlert','stumble']);
+const reactions=new Set(['startle','alert','panicWait','cookAlert','stumble']);
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 export function createNpcAnimator(definitions,{offset=0}={}){
  for(const name of clips)if(!(definitions[name]?.duration>0))throw Error('Missing NPC clip: '+name);
