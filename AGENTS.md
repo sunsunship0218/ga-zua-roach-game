@@ -2,6 +2,8 @@
 
 ## Development
 
+- Maintain exactly one long-lived development branch `dot/development`; commit and push each tested change there, and fast-forward `main` only on explicit deployment. Do not create per-version branches.
+
 - Keep player input, movement/flight physics, camera presentation, animation, rendering, and NPC behavior in focused modules. Preserve working controls and existing gameplay unless the change explicitly requests them.
 - Make one cohesive change per commit. Test before committing and report actual results. Do not deploy a change that failed validation.
 - Use the existing Three.js game and original assets; do not substitute a mock scene, generated screenshot, or staged offline render for gameplay evidence.
