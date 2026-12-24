@@ -27,10 +27,26 @@ export function furniturePBR(assetName,material){
  material.metalness=metalness;material.roughness=roughness;
  material.needsUpdate=true;return material;
 }
+// Import source PBR values as authored; adjust the apartment palette only.
+export function realisticFurnitureFinish(assetName,material){
+ if(!material?.isMeshStandardMaterial)return;
+ const n=material.name.toLowerCase();
+ if(n.includes('madera')||n.includes('fusta'))material.color.multiply(new THREE.Color(.54,.72,.88));
+ else if(n.includes('cupboard-units'))material.color.multiply(new THREE.Color(.48,.61,.57));
+ else if(n.includes('white_wood'))material.color.multiply(new THREE.Color(.61,.66,.68));
+ else if(assetName==='fridge'&&n.includes('appliance'))material.color.multiply(new THREE.Color(.76,.80,.81));
+ else if(n.includes('sobrecolchon'))material.color.multiply(new THREE.Color(.74,.83,.92));
+}
+const realisticNames=new Set(['bed','chair','nightstand','dresser','fridge','oven','sink','lamp','desk','wardrobe','cabinet','upper','island','microwave']);
 export async function loadFurniture(){
  const loader=new GLTFLoader(),models={};
- await Promise.all(Object.entries(furniture).map(async([name,path])=>{
-  try{const {scene}=await loader.loadAsync(DIR+path);scene.traverse(o=>{if(o.isMesh){
+ await Promise.all([...new Set([...Object.keys(furniture),...realisticNames])].map(async name=>{
+  if(realisticNames.has(name)){
+   try{const {scene}=await loader.loadAsync(DIR+'realistic/'+name+'.glb');scene.userData.realistic=true;scene.traverse(o=>{if(o.isMesh)for(const m of Array.isArray(o.material)?o.material:[o.material])realisticFurnitureFinish(name,m);});models[name]=scene;return;}
+   catch(e){console.warn('Realistic furniture fallback',name,e);}
+  }
+  if(!furniture[name])return;
+  try{const {scene}=await loader.loadAsync(DIR+furniture[name]);scene.traverse(o=>{if(o.isMesh){
    for(const m of Array.isArray(o.material)?o.material:[o.material])furniturePBR(name,m);
   }});models[name]=scene;}catch(e){console.warn('Furniture fallback',name,e);}
  }));

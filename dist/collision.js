@@ -62,3 +62,13 @@ export function settleSupport(height,velocity,floor,dt){
 export function supportSurface(x,z,height){
  return FURNITURE.find(b=>Math.abs(height-b.top)<.002&&overlapsXZ(x,z,b))?.id??(height<.002?'floor':'unknown');
 }
+
+// Camera motion is presentation-only. A near-floor bob/inspection angle
+// must never move the actual viewing point through a tabletop or ceiling.
+export function clampGameplayEye(position,body){
+ const {floor,ceiling}=verticalBounds(body.x,body.z,body.y);
+ const margin=.004;
+ return {x:Math.max(ROOM_MIN_X,Math.min(ROOM_LIMIT_X,position.x)),
+  y:Math.max(floor+margin,Math.min(Math.min(ROOM_HEIGHT-margin,ceiling+BODY_HEIGHT-margin),position.y)),
+  z:roomClamp(position.z,ROOM_LIMIT_Z)};
+}

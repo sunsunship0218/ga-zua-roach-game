@@ -36,14 +36,14 @@ let fall=settleSupport(DESK.top,0,support,1/60);assert.ok(fall.height>support&&f
 for(let i=0;i<100;i++)fall=settleSupport(fall.height,fall.velocity,support,1/60);
 assert.equal(fall.height,support);
 assert.ok(underFurniture(BED.x,BED.z,.02));assert.ok(!underFurniture(BED.x,BED.z,.625));assert.ok(!npcSpaceFree(BED.x,BED.z));
-assert.ok(checked(3.8,2.8,0,1,0).x<4,'solid partition');
+assert.ok(checked(3.8,3.28,0,1,0).x<4,'solid partition');
 assert.ok(checked(3.8,DOORWAY.z,0,1,0).x>4.7,'walk through real doorway');
-assert.ok(checked(3.8,DOORWAY.z,2.2,1,0).x<4,'solid door lintel');
+assert.ok(checked(3.8,DOORWAY.z,2.45,1,0).x<4,'solid door lintel');
 assert.ok(checked(3.8,DOORWAY.z,1.5,1,0).x>4.7,'fly through doorway');
 assert.equal(checked(6,2,2.4,4,0).x,ROOM_LIMIT_X);
 assert.equal(verticalBounds(5.73,-.65,1.2).floor,.94);
-assert.equal(verticalBounds(5.73,-.65,0).ceiling,.10-BODY_HEIGHT);
+assert.ok(blocked(5.73,-.65,0),'island base is solid, not an invisible hiding tunnel');
 assert.ok(!npcSpaceFree(4,0));assert.ok(npcSpaceFree(4,DOORWAY.z));
-assert.ok(underFurniture(5.73,-.65,.02));
+assert.ok(!underFurniture(5.73,-.65,.02));
 assert.equal(checked(0,3.3,0,0,1).z,ROOM_LIMIT_Z);
 console.log('PASS: bedroom dimensions, furniture collision, under-desk clearance, moving desk landing, crawl on tabletop and gravity off edge');

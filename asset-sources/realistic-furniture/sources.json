@@ -1,0 +1,77 @@
+{
+  "fridge": {
+    "source": "https://www.sweethome3d.com/wp-content/themes/sweet-home-3d/theme/assets/models/katorlegaz/fridge.zip",
+    "group": "katorlegaz",
+    "sha256": "a972638a2701b8da75e80a3fed5bd875168f32f99fb0ba3da5df57983652623d"
+  },
+  "upper": {
+    "source": "https://www.sweethome3d.com/wp-content/themes/sweet-home-3d/theme/assets/models/blendswap-cc-by/kitchenUpperCabinet.zip",
+    "group": "blendswap-cc-by",
+    "sha256": "9860176cf0ab5a9e1ccf1d562f6ea62aa52d04d75a04a14fe787dd091ea1c32e"
+  },
+  "bed": {
+    "source": "https://www.sweethome3d.com/wp-content/themes/sweet-home-3d/theme/assets/models/scopia/bed1.zip",
+    "group": "scopia",
+    "sha256": "29a82a8e0bf806934ddfc4adadb1944eeaac31fd17f3c5a223ad39971fb3d3e3"
+  },
+  "sink": {
+    "source": "https://www.sweethome3d.com/wp-content/themes/sweet-home-3d/theme/assets/models/blendswap-cc-by/kitchenSink.zip",
+    "group": "blendswap-cc-by",
+    "sha256": "78b77c73146db8fe5df488c6a77a21834c28dbb0eadb5bf17c3d71824b50be58"
+  },
+  "cabinet": {
+    "source": "https://www.sweethome3d.com/wp-content/themes/sweet-home-3d/theme/assets/models/blendswap-cc-by/kitchenLowerCabinet.zip",
+    "group": "blendswap-cc-by",
+    "sha256": "d50295e14dd65336e873731569494162d3db4e85620f3eed157e6a03b55e7a4f"
+  },
+  "wardrobe": {
+    "source": "https://www.sweethome3d.com/wp-content/themes/sweet-home-3d/theme/assets/models/scopia/wardrobe1.zip",
+    "group": "scopia",
+    "sha256": "994172cef12a4dac4509ee6031d9257aa4faf3b1a96c9442876ae324f8645208"
+  },
+  "island": {
+    "source": "https://www.sweethome3d.com/wp-content/themes/sweet-home-3d/theme/assets/models/blendswap-cc-by/kitchenIsland.zip",
+    "group": "blendswap-cc-by",
+    "sha256": "4a487cf813f785f718cb7ff07e7d0f772e568af6b8353ff5ed0555bf90c22f6e"
+  },
+  "microwave": {
+    "source": "https://www.sweethome3d.com/wp-content/themes/sweet-home-3d/theme/assets/models/blendswap-cc-by/microwave.zip",
+    "group": "blendswap-cc-by",
+    "sha256": "9abe05247de8a424223f1f381c79c2d2c6e77b947c56fcccd5fa79dac492f929"
+  },
+  "nightstand": {
+    "source": "https://polyhaven.com/a/side_table_01",
+    "license": "CC0",
+    "slug": "side_table_01"
+  },
+  "desk": {
+    "source": "https://polyhaven.com/a/painted_wooden_table",
+    "license": "CC0",
+    "slug": "painted_wooden_table"
+  },
+  "lamp": {
+    "source": "https://polyhaven.com/a/desk_lamp_arm_01",
+    "license": "CC0",
+    "slug": "desk_lamp_arm_01"
+  },
+  "oven": {
+    "source": "https://polyhaven.com/a/electric_stove",
+    "license": "CC0",
+    "slug": "electric_stove"
+  },
+  "chair": {
+    "source": "https://polyhaven.com/a/painted_wooden_chair_01",
+    "license": "CC0",
+    "slug": "painted_wooden_chair_01"
+  },
+  "dresser-alt": {
+    "source": "https://www.sweethome3d.com/wp-content/themes/sweet-home-3d/theme/assets/models/blendswap-cc-by/dresserWithDrawers.zip",
+    "author": "hsdevys",
+    "license": "CC BY 3.0",
+    "sha256": "95cc3151d51d14e16924c4d718a8049efa9484ade5477fd0d140a9401d2db688"
+  },
+  "rough_linen": {
+    "source": "https://polyhaven.com/a/rough_linen",
+    "license": "CC0"
+  }
+}

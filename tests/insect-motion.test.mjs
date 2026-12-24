@@ -12,10 +12,10 @@ motor.reset();vx=vz=0;for(let i=0;i<60;i++){const v=motor.tick(dt,{vx,vz,move:{x
 assert(Math.abs(Math.hypot(vx,vz)-1.10)<.01);
 const analog=motor.tick(.15,{vx:0,vz:0,move:{x:0,y:.25},yaw:0});assert(Math.hypot(analog.x,analog.z)<.31);
 const empty=antennaProbe({x:0,y:0,z:1,yaw:0,side:1});assert.equal(empty.contact,0);
-const nearWall={x:ROOM_LIMIT_X-.008,y:0,z:0,yaw:0};
+const nearWall={x:ROOM_LIMIT_X-.008,y:0,z:1.65,yaw:0};
 const left=antennaProbe({...nearWall,side:-1}),right=antennaProbe({...nearWall,side:1});
 assert(right.contact>left.contact,'right feeler responds independently to right wall');
-const legBase={x:-.14-.045,y:0,z:-3.08+.05,yaw:0}; // actual desk leg at x=-.14,z=-3.08
+const legBase={x:.106-.085,y:0,z:-2.995+.05,yaw:0}; // scan-derived desk leg
 const leg=antennaProbe({...legBase,side:1});
 assert(leg.contact>0,'thin actual desk leg is probeable');
 const sense=createGroundSense();

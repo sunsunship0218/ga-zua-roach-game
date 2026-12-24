@@ -1,0 +1,16 @@
+Realistic furniture (modified / converted to optimized GLB).
+Poly Haven — CC0 1.0, https://polyhaven.com/license :
+https://polyhaven.com/a/painted_wooden_table
+https://polyhaven.com/a/painted_wooden_chair_01
+https://polyhaven.com/a/side_table_01
+https://polyhaven.com/a/electric_stove
+https://polyhaven.com/a/desk_lamp_arm_01
+https://polyhaven.com/a/rough_linen (original scanned color/normal/roughness on fabric)
+Scopia Visual Interfaces Systems, S.L. — CC BY (source files identify 3.0 Unported; Spanish notice 2.5 ES), https://www.scopia.es/ :
+Bed1 and wardrobe1, distributed by Sweet Home 3D https://www.sweethome3d.com/free-3d-models/
+Andrew Kator & Jennifer Legaz — CC BY 3.0 US, http://www.katorlegaz.com/3d_models/ : Fridge.
+Jay-Artist — CC BY 3.0, Country-Kitchen Cycles https://www.blendswap.com/blends/view/42851 :
+Kitchen lower cabinet, upper cabinet, island, microwave and sink (sink modified by Emmanuel Puybaret with Kator Legaz double sink).
+hsdevys — CC BY 3.0, https://blendswap.com/blend/25226 : dresser with drawers.
+CC BY license: https://creativecommons.org/licenses/by/3.0/
+Changes: OBJ/glTF conversion, static mesh simplification where required, texture resize/packing, measured PBR normal and roughness maps, runtime placement and collision proxies. Original model archives and source data retained outside dist.

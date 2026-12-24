@@ -107,3 +107,5 @@ https://github.com/mithi/hexapod-kinematics-library
 
 Pot ending preview artwork: rabbit-in-pot source https://tenor.com/view/rabbit-rabbitseason-bath-looney-tunes-gif-21182540; side cockroach photograph source https://libyaschannel.com/wp-content/uploads/2016/02/cockroach-close-up-660-1132x670.jpg; manually composited with the previously sourced real dorsal photo. Rights to new third-party imagery not independently verified; review before public redistribution.
 Pot director meme: “Frolic” by Luciano Michelini (Curb Your Enthusiasm theme), short excerpt from https://instantsbutton.com/sound/cye. The project owner confirmed permission to use the original music on 2026-12-23. Text-only director credit is a meme homage, not an actual production credit. Original synthesized splash effect.
+
+Realistic furniture license and author notices: assets/authored/realistic/credits.txt

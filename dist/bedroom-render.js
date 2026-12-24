@@ -1,4 +1,4 @@
-import {ROOM,KITCHEN,HOUSE,DOORWAY,DESK,BED,CHAIR,BEDROOM_PARTS,KITCHEN_PARTS} from './bedroom.js';
+import {ROOM,KITCHEN,HOUSE,DOORWAY,DESK,BED,CHAIR,ISLAND,KITCHEN_RUNS,BEDROOM_PARTS,KITCHEN_PARTS} from './bedroom.js';
 import {HOT_POT,potElapsed,potPose} from './hot-pot.js';
 import {applySurface} from './render-quality.js';
 import {placeFurniture} from "./authored-assets.js";
@@ -36,18 +36,24 @@ export function renderBedroom({THREE,scene,box,ball,mat,floorMat,wall,dark,strip
   for(const id of ids)replaced.add(id);return true;
  }
  const pref=prefix=>BEDROOM_PARTS.filter(p=>p.id.startsWith(prefix)).map(p=>p.id);
- const bedOk=replace('bed',[...pref('bed-'),'mattress','duvet','pillow-left','pillow-right','headboard'],{x:BED.x,z:BED.z,w:BED.width,h:1.06,d:BED.depth});
- const deskOk=replace('desk',['desk-top','desk-leg','desk-back-rail'],{x:DESK.x,z:DESK.z,w:DESK.width,h:DESK.top,d:DESK.depth});
+ const real=name=>authored[name]?.userData.realistic;
+ const bedOk=replace('bed',[...pref('bed-'),'mattress','headboard'],{x:BED.x,z:BED.z,w:BED.width,h:1.06,d:BED.depth});
+ const deskOk=replace('desk',[...pref('desk-').filter(id=>!id.startsWith('desk-book'))],{x:DESK.x,z:DESK.z,w:DESK.width,h:DESK.top,d:DESK.depth});
  const chairOk=replace('chair',pref('chair-'),{x:CHAIR.x,z:CHAIR.z,w:.46,h:.95,d:.46,yaw:Math.PI});
- const nightOk=replace('nightstand',['nightstand','nightstand-top'],{x:-1.39,z:-2.64,w:.58,h:.58,d:.58,yaw:0});
+ const nightOk=replace('nightstand',pref('nightstand-'),{x:-1.39,z:-2.64,w:.58,h:.58,d:.58,yaw:0});
  const dresserOk=replace('dresser',['dresser','dresser-top'],{x:-3.38,z:1.35,w:.84,h:.946,d:1.44,yaw:Math.PI/2});
- const lampOk=replace('lamp',pref('lamp-'),{x:1.61,z:-3.01,w:.23,h:.49,d:.22,y:.76});
+ const lampOk=replace('lamp',pref('lamp-'),{x:1.61,z:-3.01,w:.23,h:.49,d:.40,y:.76});
  replace('books',['desk-books','desk-book-top'],{x:-.03,z:-3.02,w:.32,h:.073,d:.23,y:.76});
  const fridgeOk=replace('fridge',['fridge'],{x:7.52,z:2.63,w:.78,h:1.93,d:1.16,yaw:-Math.PI/2});
- const ovenOk=replace('oven',['stovetop'],{x:6.7,z:-3.10,w:.66,h:.945,d:.71,yaw:0});
- const sinkOk=replace('sink',['sink-basin'],{x:7.58,z:-.52,w:.73,h:1.12,d:.66,yaw:-Math.PI/2});
+ const ovenOk=real('oven')&&replace('oven',['stovetop'],{x:6.70,z:-3.13,w:.66,h:.945,d:.68,yaw:0});
+ const sinkOk=real('sink')&&replace('sink',KITCHEN_PARTS.filter(p=>p.id.startsWith('sink-')).map(p=>p.id),{x:7.59,z:-.52,w:.68,h:1.076,d:1.10,yaw:-Math.PI/2});
+ const wardrobeOk=real('wardrobe')&&replace('wardrobe',['wardrobe'],{x:3.35,z:-.55,w:.96,h:2.13,d:1.90,yaw:-Math.PI/2});
+ for(const p of KITCHEN_RUNS)if(real('cabinet'))replace('cabinet',[p.id+'-base',p.id+'-top'],{x:p.x,z:p.z,w:p.w,h:p.top??.915,d:p.d,yaw:p.yaw});
+ if(real('island'))replace('island',['island-top','island-base','island-toe'],{x:ISLAND.x,z:ISLAND.z,w:ISLAND.width,h:ISLAND.top,d:ISLAND.depth,yaw:Math.PI/2});
+ if(real('upper'))replace('upper',['upper-cabinet'],{x:6.85,z:-3.25,w:2.02,h:.75,d:.42,y:1.48});
+ if(real('microwave'))replace('microwave',['microwave'],{x:4.98,z:-3.10,w:.56,h:.325,d:.40,y:.915});
  const rugOk=!!put('rug',scene,{x:-.45,z:.20,w:2.68,h:.005,d:1.76,y:.001,yaw:Math.PI/2,floor:true});
- put('plant',scene,{x:-1.39,z:-2.64,w:.27,h:.40,d:.27,y:.58});
+ replace('plant',['plant-pot'],{x:-1.39,z:-2.64,w:.27,h:.40,d:.27,y:.58});
  // Original floor and structural colliders remain unchanged.
  for(const p of BEDROOM_PARTS){
   if(replaced.has(p.id))continue;
@@ -61,9 +67,9 @@ export function renderBedroom({THREE,scene,box,ball,mat,floorMat,wall,dark,strip
  base(scene,rug,-.45,.00145,.20,2.56,.0009,1.64,4);
  for(let i=0;i<6;i++)base(scene,rugBorder,-.45,.002,.20-.65+i*.26,2.52,.0005,.009,5);}
  // Bed linen details, kept within their parent collision volumes.
- if(!bedOk)for(const x of [BED.x-.52,BED.x+.52])box(scene,materials.pillow,x,.625,BED.z+.93,.10,.002,.14);
+
  // Wardrobe faces and handles (front faces the room centre).
- for(const z of [-1.02,-.08]){
+ if(!wardrobeOk)for(const z of [-1.02,-.08]){
   box(scene,materials.wardrobe,2.86,1.065,z,.025,2.01,.89);
   box(scene,handle,2.835,1.07,z+(z<-.5?.33:-.33),.032,.24,.035);
  }
@@ -96,7 +102,7 @@ export function renderBedroom({THREE,scene,box,ball,mat,floorMat,wall,dark,strip
  base(left,ink,-w+.055,1.60,-1.65,.008,.21,.23,3);
  // Separate tiled room with an actual opening between the two rooms.
  const partition=new THREE.Group(),cutaway=new THREE.Group();scene.add(partition,cutaway);cutaway.visible=false;
- const kitchenMats={wall,cabinet:mat(0x8b9c94,.70),counter:mat(0xb7aaa0,.45),fridge:mat(0xc9cbd0,.37),sink:mat(0x8f9899,.3,.2),stove:mat(0x20252a,.3)};
+ const kitchenMats={wall,metal:materials.metal,cabinet:mat(0x8b9c94,.70),counter:mat(0xb7aaa0,.45),fridge:mat(0xc9cbd0,.37),sink:mat(0x8f9899,.3,.2),stove:mat(0x20252a,.3)};
  const tile=[mat(0xb6b8ad,.85),mat(0x9faea5,.85)],grout=mat(0x596460,.9);
  const kitchenFloor=base(scene,grout,KITCHEN.x,surfaces.tile?-.04:-.044,0,KITCHEN.width,.08,depth);
  const tileFloor=applySurface(kitchenFloor,surfaces.tile,'tile');
@@ -110,28 +116,17 @@ export function renderBedroom({THREE,scene,box,ball,mat,floorMat,wall,dark,strip
   if(p.id==='partition-back'||p.id==='partition-front')box(cutaway,wall,p.x,.16,p.z,p.width,.32,p.depth);
  }
  // Door jamb and lintel reinforce the open portal.
- for(const z of [DOORWAY.z-.70,DOORWAY.z+.70])box(partition,trim,4,1.05,z,.17,2.10,.055);
- box(partition,trim,4,2.10,DOORWAY.z,.17,.055,1.40);
- for(let i=0;i<5;i++){
-  const x=4.86+i*.66;
-  if(ovenOk&&Math.abs(x-6.7)<.45)continue;
-  box(scene,kitchenMats.cabinet,x,.49,-2.808,.60,.69,.022);
-  box(scene,handle,x,.72,-2.785,.22,.026,.026);
- }
- for(let i=0;i<5;i++){
-  const z=-2.36+i*.70;
-  if(sinkOk&&Math.abs(z+.52)<.42)continue;
-  box(scene,kitchenMats.cabinet,7.249,.49,z,.022,.69,.64);
-  box(scene,handle,7.222,.72,z,.026,.026,.22);
- }
+ const portalFrame=mat(0xb8a58c,.62);
+ for(const z of [DOORWAY.z-DOORWAY.width/2-.028,DOORWAY.z+DOORWAY.width/2+.028])box(partition,portalFrame,DOORWAY.x,DOORWAY.height/2,z,.15,DOORWAY.height,.055);
+ box(partition,portalFrame,DOORWAY.x,DOORWAY.height+.0275,DOORWAY.z,.15,.055,DOORWAY.width);
+ // Warm, unobtrusive frame makes the route visible at tiny player height.
+ // Materials/lighting identify rooms; no arrow overlays or invisible obstacles.
  // Refrigerator split and handles.
  if(!fridgeOk){box(scene,trim,7.116,1.12,2.63,.018,.022,1.12);
  for(const y of [.83,1.46])box(scene,handle,7.087,y,2.28,.033,.23,.035);}
  if(!ovenOk)for(const x of [6.53,6.87])for(const z of [-3.26,-3.00])ball(scene,trim,x,.948,z,.108,.006,.108);
  // Sink and faucet shapes are decorative and never trigger the ending.
- if(!sinkOk){box(scene,trim,7.59,.94,-.52,.40,.012,.50);
- box(scene,handle,7.82,1.035,-.52,.035,.19,.035);
- box(scene,handle,7.73,1.12,-.52,.22,.035,.035);}
+
  // A visible cooking station and stylized accident animation. The prop
  // animation is scripted and the smoke is a purely fictional particle effect.
  const stoveX=HOT_POT.x,stoveZ=HOT_POT.z;
