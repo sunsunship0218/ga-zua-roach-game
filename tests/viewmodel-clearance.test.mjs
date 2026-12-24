@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import * as THREE from '../dist/vendor/three.module.min.js';
 import {createMacroWings} from '../dist/roach-firstperson.js';
 import {createViewmodelClearance} from '../dist/viewmodel-clearance.js';
-import {gameplayNearPlane} from '../dist/camera-balance.js';
+import {gameplayNearPlane,portraitViewmodelOffset} from '../dist/camera-balance.js';
 const camera=new THREE.PerspectiveCamera(73,1,gameplayNearPlane(false),35);
 camera.position.set(2,.8,1);camera.rotation.set(.4,.9,.3);
 const vm=new THREE.Group(),head=new THREE.Group(),world=new THREE.Group();
@@ -16,9 +16,9 @@ const hinges=wing.rig.children.map(h=>h.position.clone());
 let clipped=0,cases=0,maxShift=0;
 for(const aspect of [.46,.8,1.78])for(const pitch of [-.20,0,.20])
  for(const yaw of [-.16,0,.16])for(const roll of [-.15,0,.15])for(const extension of [.01,.25,.5,.75,1]){
-  const narrow=Math.min(1,Math.max(0,(.90-aspect)/.45));
-  const baseZ=-.004*narrow+.0034;
-  vm.position.set(0,-.010*narrow,baseZ);vm.rotation.set(pitch,yaw,roll);
+  const framing=portraitViewmodelOffset(aspect);
+  const baseZ=framing.z+.0034;
+  vm.position.set(0,framing.y,baseZ);vm.rotation.set(pitch,yaw,roll);
   camera.aspect=aspect;camera.updateProjectionMatrix();camera.updateWorldMatrix(true,false);
   wing.tick({flying:true,flapping:true},extension,.016);guard.reset();
   if(guard.maxCameraZ(camera)>-camera.near)clipped++;

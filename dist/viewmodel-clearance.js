@@ -25,7 +25,7 @@ export function createViewmodelClearance(root,meshes){
   const required=visible?Math.max(0,maxCameraZ(camera)+camera.near+.0015):0;
   // Correct immediately if needed, recover slowly rather than jumping with each wingbeat.
   offset=Math.max(required,offset*Math.exp(-Math.max(0,dt)*12));
-  if(offset<.00001)offset=0;
+  if(required===0&&offset<.00001)offset=0;
   root.position.z-=offset;
   root.updateMatrix();
   return offset;

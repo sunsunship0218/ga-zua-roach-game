@@ -1,6 +1,6 @@
 import * as THREE from './vendor/three.module.min.js';
 import {createCinematicCamera,baseFov,chooseFocus} from './cinematic-camera.js';
-import {balancedViewPitch,balancedCameraEffects,ceilingAwarePitch,gameplayNearPlane} from './camera-balance.js';
+import {balancedViewPitch,balancedCameraEffects,ceilingAwarePitch,gameplayNearPlane,portraitViewmodelOffset} from './camera-balance.js';
 import {createMacroDOF} from './macro-dof.js';
 import {createMobileRenderBudget} from './mobile-render-budget.js';
 import {createAO,loadHDR,loadSurfaces,qualityProfile} from './render-quality.js';
@@ -837,7 +837,7 @@ let prev=performance.now();function frame(now){
  camera.rotateX(effect.pitch*(1-rhythmFocusWeight));camera.rotateZ(effect.roll*(1-rhythmFocusWeight));
  }
  // Reframe the physical first-person head on narrow screens so it doesn't cover the control area.
- const narrow=THREE.MathUtils.clamp((.90-camera.aspect)/.45,0,1);viewmodel.position.set(headPose.x,-.010*narrow+headPose.y+(flying?0:insect.headBob*.35),-.004*narrow+headPose.z);viewmodel.rotation.set(flightShot.bodyPitch*.70+(flying?-insect.launch*.035:insect.headPitch*.25)+headPose.pitch,headPose.yaw,flightShot.bodyRoll*.70+(flying?0:insect.headRoll*.35)+headPose.roll);
+ const framing=portraitViewmodelOffset(camera.aspect);viewmodel.position.set(headPose.x,framing.y+headPose.y+(flying?0:insect.headBob*.35),framing.z+headPose.z);viewmodel.rotation.set(flightShot.bodyPitch*.70+(flying?-insect.launch*.035:insect.headPitch*.25)+headPose.pitch,headPose.yaw,flightShot.bodyRoll*.70+(flying?0:insect.headRoll*.35)+headPose.roll);
  if(rhythmPose){const r=rhythmPose.performance;viewmodel.rotation.x-=.085*r.load*(1-r.strike);viewmodel.rotation.z+=.16*r.recoil;viewmodel.position.y+=.003*r.recoil;}
  if(!climbSurface&&surfaceCameraRecovery>0&&!direction.directing&&!wide){const desired=camera.quaternion.clone();camera.quaternion.copy(previousView).slerp(desired,1-Math.exp(-Math.max(dt,.001)*17));surfaceCameraRecovery=Math.max(0,surfaceCameraRecovery-dt);}
  camera.updateMatrixWorld();

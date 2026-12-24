@@ -33,3 +33,10 @@ export function ceilingAwarePitch(pitch,height,ceiling,mobile){
 // the old 0.6 mm near plane wasted depth-buffer precision at 12 m and
 // produced changing triangles on the carpet and furniture seams.
 export const gameplayNearPlane=wide=>wide?.06:.0015;
+
+// Portrait phones have less lateral room; move the complete macro body away
+// from the optical centre, preserving its proportions and shared wing hinges.
+export function portraitViewmodelOffset(aspect){
+ const narrow=clamp((.90-aspect)/.45,0,1);
+ return {y:-.015*narrow,z:-.019*narrow};
+}
