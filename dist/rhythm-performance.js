@@ -39,13 +39,18 @@ export function applyStrikePose(THREE,pose,joints,actor,target,p){
  for(const name of ['spine_02','spine_03','neck_01','Head','upperarm_l','lowerarm_l','hand_l','upperarm_r','lowerarm_r','hand_r'])J(name).sub(pivot).applyQuaternion(lean).add(pivot);
  const contact=slipperContactFrame(THREE,actor.position,target);
  const wrist=actor.worldToLocal(contact.wrist);
- const loaded=sh.clone().add(new THREE.Vector3(-.23-.24*p.load-.15*p.recoil,.26+.46*p.load+.18*p.recoil,-.18-.31*p.load));
- const arc=Math.sin(Math.PI*p.strike),desired=loaded.lerp(wrist,p.strike);desired.x-=.19*arc;desired.y+=.27*arc;desired.z+=.35*arc;
+ // Keep the elbow bent at the apex instead of extending the arm like a weapon pose.
+ const loaded=sh.clone().add(new THREE.Vector3(-.22-.08*p.load-.06*p.recoil,.23+.38*p.load+.06*p.recoil,-.03-.14*p.load));
+ const arc=Math.sin(Math.PI*p.strike),desired=loaded.lerp(wrist,p.strike);desired.x-=.09*arc;desired.y+=.19*arc;desired.z+=.12*arc;
  const w=1-p.release;
- solveArmReach(sh,el,ha,desired,w);
+ const rightPole=new THREE.Vector3(-1,-.16-.35*p.strike,-.25+.60*p.strike);
+ solveArmReach(sh,el,ha,desired,w,rightPole);
  const ls=J('upperarm_l'),le=J('lowerarm_l'),lh=J('hand_l');
- solveArmReach(ls,le,lh,ls.clone().add(new THREE.Vector3(.30+.14*p.recoil,-.62+.23*p.recoil,-.04+.29*p.strike)),w*.72);
- return {target:actor.localToWorld(desired.clone()),weight:w,torso:true,contactWeight:p.strike,finishingSquash:!!p.finishingSquash};
+ solveArmReach(ls,le,lh,ls.clone().add(new THREE.Vector3(.32+.10*p.recoil,-.33-.22*p.strike,.37-.13*p.strike)),w*.84,new THREE.Vector3(1,-.38,.12));
+ // Keep eyes on the insect through the loaded and descending poses.
+ const neck=J('neck_01'),head=J('Head'),headLength=head.distanceTo(neck),look=actor.worldToLocal(new THREE.Vector3(target.x,target.y,target.z)).sub(neck).normalize();
+ const up=new THREE.Vector3(0,1,0),gaze=up.clone().addScaledVector(look,.48).normalize();head.lerp(neck.clone().addScaledVector(gaze,headLength),w*.8);
+ return {target:actor.localToWorld(desired.clone()),weight:w,torso:true,contactWeight:p.strike,finishingSquash:!!p.finishingSquash,lookTarget:new THREE.Vector3(target.x,target.y,target.z),pole:rightPole.applyQuaternion(actor.getWorldQuaternion(new THREE.Quaternion()))};
 }
 
 // First strike uses the initial live wind-up; later strikes recoil and

@@ -39,7 +39,8 @@ export function createSlipperVisual(THREE,scene,asset=null){
   const attack=actor.action==='attack'&&target,pose=attack?(performance?.source===actor.profile.id?performance.performance:strikePerformance(1-(actor.bb.attackAt-world.time)/.56)):null;
   const wind=pose?pose.load*(1-pose.strike):0,desiredYaw=actor.yaw+.6-.32*wind;
   const yaw=.28+Math.atan2(Math.sin(desiredYaw-.28),Math.cos(desiredYaw-.28))*blend;
-  group.rotation.set((.50+.14*wind)*blend,yaw,(.90-1.75*wind)*blend);
+  // Carry loosely, then cock the wrist so the sole faces the threat before the swing.
+  group.rotation.set((.48-1.38*wind)*blend,yaw,(.64-.83*wind)*blend,'YXZ');
   if(attack){const frame=slipperContactFrame(THREE,models[idx].human.position,target);group.quaternion.slerp(frame.rotation,pose.strike);}
   // The strap remains on the same hand during carry, wind-up and impact.
   group.position.addScaledVector(slipperGripOffset(THREE,group.quaternion,gripOffset),-blend);

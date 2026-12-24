@@ -36,3 +36,16 @@ for(const y of [.03,.25,.85,1.65]){
  }
 }
 console.log('PASS: actual authored pose, low/high targets, finite IK, fixed segment lengths.');
+
+ // Anticipation needs a bent outside elbow and a wrist above the shoulder.
+ for(const y of [.03,.80,1.65])for(const phase of [.50,.70]){
+  const base=data.clips.Idle_Loop.frames[1].map(v=>new THREE.Vector3(...v).multiplyScalar(1.9));
+  const p=applyStrikePose(THREE,base,joints,actor,{x:.28,y,z:.31},strikePerformance(phase));
+  const sh=base[joints.upperarm_r],el=base[joints.lowerarm_r],wr=base[joints.hand_r];
+  const bend=el.clone().sub(sh).angleTo(wr.clone().sub(el));
+  assert.ok(bend>Math.PI/3&&bend<Math.PI*.80,'loaded elbow bends naturally');
+  assert.ok(wr.y>sh.y,'wrist lifted over shoulder');
+  assert.ok(el.x<sh.x,'right elbow opens away from torso');
+  assert.ok(p.lookTarget.distanceTo(new THREE.Vector3(.28,y,.31))<1e-8);
+ }
+ console.log('PASS: raised wrist, bent outside elbow and target-tracked gaze.');

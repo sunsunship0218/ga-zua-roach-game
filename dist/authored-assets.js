@@ -129,7 +129,7 @@ export function makeNpcVisual(asset,parent,bodyMat,jointMat){
    if(asset.validNpc&&pickupOverlay.contactWeight>.80){
     const spine=bones.spine_01,goal=pickupOverlay.target;
     const strength=Math.min(1,(pickupOverlay.contactWeight-.80)/.20);
-    for(let i=0;i<5&&spine;i++){
+    for(let i=0;i<(pickupOverlay.finishingSquash?10:5)&&spine;i++){
      parent.updateMatrixWorld(true);
      const shoulder=bones.upperarm_r.getWorldPosition(new THREE.Vector3()),
        elbow=bones.lowerarm_r.getWorldPosition(new THREE.Vector3()),
@@ -137,19 +137,33 @@ export function makeNpcVisual(asset,parent,bodyMat,jointMat){
      const offset=goal.clone().sub(shoulder),reach=shoulder.distanceTo(elbow)+elbow.distanceTo(wrist)-.003,excess=offset.length()-reach;
      if(excess<.001)break;
      const pivot=spine.getWorldPosition(new THREE.Vector3()),arm=shoulder.clone().sub(pivot);
-     const wanted=arm.clone().addScaledVector(offset.normalize(),Math.min(.15,excess*1.85));
+     const wanted=arm.clone().addScaledVector(offset.normalize(),Math.min(.20,excess*2.7));
      const d=new THREE.Quaternion().setFromUnitVectors(arm.normalize(),wanted.normalize());
      const angle=2*Math.acos(Math.min(1,Math.abs(d.w))),local=spine.parent.getWorldQuaternion(new THREE.Quaternion());
-     const correction=new THREE.Quaternion().slerp(d,Math.min(1,.10/Math.max(.001,angle))*strength);
+     const correction=new THREE.Quaternion().slerp(d,Math.min(1,(pickupOverlay.finishingSquash?.13:.10)/Math.max(.001,angle))*strength);
      spine.quaternion.premultiply(local.clone().invert().multiply(correction).multiply(local));
      spine.updateMatrixWorld(true);
     }
    }
    const sh=bones.upperarm_r.getWorldPosition(new THREE.Vector3()),el=bones.lowerarm_r.getWorldPosition(new THREE.Vector3()),
      ha=bones.hand_r.getWorldPosition(new THREE.Vector3());
-   solveArmReach(sh,el,ha,pickupOverlay.target,pickupOverlay.weight);
+   solveArmReach(sh,el,ha,pickupOverlay.target,pickupOverlay.weight,pickupOverlay.pole);
    const inverse=parent.getWorldQuaternion(new THREE.Quaternion()).invert();
    aim('upperarm_r','lowerarm_r',el.clone().sub(sh).applyQuaternion(inverse));aim('lowerarm_r','hand_r',ha.clone().sub(el).applyQuaternion(inverse));
+  }
+  // The actual face (not the neck's axis) follows the insect during the wind-up.
+  // VALID eyes and HeadEnd define an anatomical face basis independent of rig axes.
+  if(pickupOverlay?.lookTarget&&bones.Head&&bones.HeadEnd&&bones.LeftEye&&bones.RightEye){
+   const h=bones.Head;parent.updateMatrixWorld(true);
+   const pos=h.getWorldPosition(new THREE.Vector3()),end=bones.HeadEnd.getWorldPosition(new THREE.Vector3());
+   const eyes=bones.LeftEye.getWorldPosition(new THREE.Vector3()).add(bones.RightEye.getWorldPosition(new THREE.Vector3())).multiplyScalar(.5);
+   const axis=end.sub(pos).normalize(),faceDir=eyes.clone().sub(pos);faceDir.addScaledVector(axis,-faceDir.dot(axis)).normalize();
+   const target=pickupOverlay.lookTarget.clone().sub(eyes).normalize();
+   if(faceDir.lengthSq()>.5&&target.lengthSq()>.5){
+    const dq=new THREE.Quaternion().setFromUnitVectors(faceDir,target),a=2*Math.acos(Math.min(1,Math.abs(dq.w)));
+    const correction=new THREE.Quaternion().slerp(dq,Math.min(.86,.85/Math.max(.001,a))*pickupOverlay.weight);
+    const pq=h.parent.getWorldQuaternion(new THREE.Quaternion());h.quaternion.premultiply(pq.clone().invert().multiply(correction).multiply(pq));h.updateMatrixWorld(true);
+   }
   }
   if(action==='attack'&&kind==='stomp'){
    aim('thigh_r','calf_r',dir('thigh_r','calf_r'));aim('calf_r','foot_r',dir('calf_r','foot_r'));

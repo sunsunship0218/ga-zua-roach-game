@@ -26,14 +26,14 @@ export function applyPickupPose(THREE,pose,joints,target,progress){
  return true;
 }
 // Two-bone IK on arbitrary rig-space vectors. Never stretches a segment.
-export function solveArmReach(shoulder,elbow,hand,target,w){
+export function solveArmReach(shoulder,elbow,hand,target,w,poleHint=null){
  const lenA=elbow.distanceTo(shoulder),lenB=hand.distanceTo(elbow);
  const desired=hand.clone().lerp(target,w),direction=desired.clone().sub(shoulder);
  const d=clamp(direction.length(),Math.abs(lenA-lenB)+.0001,lenA+lenB-.001);
  if(direction.lengthSq()<1e-8)return true;
  direction.normalize();
  const a=(lenA*lenA-lenB*lenB+d*d)/(2*d),h=Math.sqrt(Math.max(0,lenA*lenA-a*a));
- let pole=elbow.clone().sub(shoulder);
+ let pole=poleHint?poleHint.clone():elbow.clone().sub(shoulder);
  pole.addScaledVector(direction,-pole.dot(direction));
  if(pole.lengthSq()<1e-8){pole.set(1,0,0);pole.addScaledVector(direction,-pole.dot(direction));}
  if(pole.lengthSq()<1e-8)pole.set(0,0,1);

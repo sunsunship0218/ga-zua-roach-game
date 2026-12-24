@@ -243,7 +243,10 @@ function applyPose(){
    const weight=1-performanceState.release;
    visualClips=visualClips.map(([c,p,w])=>[c,p,w*(1-weight)]);
    const finishingSquash=rhythmResult?.squash&&rhythmPose?.source===n.profile.id;
-   visualClips.push(['Idle_Loop',.15,weight*(1-low)],['Fixing_Kneeling',(finishingSquash?.48:.20)*performanceState.crouch,weight*low]);
+   // During anticipation stay on both feet; only commit the knee and weight at the hit.
+   const drop=finishingSquash?1:THREE.MathUtils.smoothstep(performanceState.strike,.12,.92);
+   const crouch=low*(.24+.76*performanceState.crouch);
+   visualClips.push(['Idle_Loop',.15,weight*(1-crouch)],['Crouch_Idle_Loop',.25,weight*crouch*(1-drop)],['Fixing_Kneeling',finishingSquash?.48:.20,weight*crouch*drop]);
    const merged=new Map();for(const [c,p,w] of visualClips){if(w<=.00001)continue;const old=merged.get(c);merged.set(c,old?[c,(old[1]*old[2]+p*w)/(old[2]+w),old[2]+w]:[c,p,w]);}
    visualClips=[...merged.values()];
   }
