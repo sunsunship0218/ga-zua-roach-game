@@ -754,7 +754,7 @@ let prev=performance.now();function frame(now){
    if(cinematicEnabled&&!overview)cinematic.footstep({distance:Math.hypot(position.x-p.x,position.z-p.z),altitude:p.y,speed:contact.speed,side:contact.side});
   }
  }
- slipperVisual.tick(world,models,rhythmPose);
+ slipperVisual.tick(world,models,rhythmPose,dt);
  finishRhythm(now);
  bedroom.kitchenAction(world);
  const fireShot=fireVFX.tick(world,inputMode==='touch'||software),potAge=potElapsed(world),potActive=potAge>=0,direction=currentDirection();
