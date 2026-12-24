@@ -5,6 +5,13 @@ const clamp=(n,min,max)=>Math.min(max,Math.max(min,n));
 const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a));
 const approach=(v,t,rate,dt)=>v+clamp(t-v,-rate*dt,rate*dt);
 export const TAKEOFF_SPEED=1.38,TAKEOFF_VERTICAL=2.15;
+// An attached underside must release into the space below it, not try to
+// take off into the solid ceiling. Reject cramped launches before detaching.
+export function launchVerticalVelocity({height,floor,ceiling,normalY=null,impulse=TAKEOFF_VERTICAL}){
+ const down=normalY!==null&&(normalY<-.5||(Math.abs(normalY)<.5&&ceiling-height<.028));
+ if(down)return height-floor>=.028?-Math.min(1.4,impulse*.65):null;
+ return ceiling-height>=.028?impulse:null;
+}
 export function steerHeading(heading,desired,dt,speed=1){
  if(dt<=0)return heading;
  const delta=wrap(desired-heading),limit=(3.7-.55*clamp(speed/2.4,0,1))*dt;

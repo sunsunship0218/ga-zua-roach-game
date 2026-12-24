@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {advanceAirMotion,TAKEOFF_SPEED,TAKEOFF_VERTICAL} from '../dist/air-flight.js';
+import {advanceAirMotion,TAKEOFF_SPEED,TAKEOFF_VERTICAL,launchVerticalVelocity} from '../dist/air-flight.js';
 import {skyAltitude} from '../dist/sky-flight.js';
 import {moveHorizontal,verticalBounds,settleSupport} from '../dist/collision.js';
 import {createRound,updateRound,NEST} from '../dist/npc-ai.js';
@@ -51,3 +51,13 @@ for(let i=0;i<11*60&&world.status==='playing';i++)stepRound();
 assert.equal(world.status,'won');assert.equal(world.ending,'fire');
 assert.ok(world.npcs.every(n=>n.evacuated),'all actors exited before the ending');
 console.log('PASS: launch scares both → independently cross doorway → startle cook → automatic fire ending without nest');
+
+// The real tabletop underside has only 7 mm upward clearance: flight
+// must begin away from the table, and standing floor launch stays unchanged.
+const under=.724-.031,bounds=verticalBounds(0,-2.47,under);
+assert.ok(bounds.ceiling-under<.028);
+const down=launchVerticalVelocity({height:under,...bounds,normalY:-1});assert.ok(down<0);
+for(const rate of [30,60,144]){const n=skyAltitude(under,down,.67,1/rate,bounds.floor,bounds.ceiling,true);assert.ok(n.height<under&&!n.landed);}
+assert.equal(launchVerticalVelocity({height:0,floor:0,ceiling:2.66}),TAKEOFF_VERTICAL);
+assert.equal(launchVerticalVelocity({height:.012,floor:0,ceiling:.02,normalY:-1}),null);
+assert.ok(launchVerticalVelocity({height:2.65,floor:0,ceiling:2.66,normalY:0})<0);

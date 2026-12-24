@@ -14,7 +14,7 @@ import {skyAltitude} from './sky-flight.js';
 import {createWingBoost,applyWingBoost} from './wing-boost.js';
 import {createGroundMotor,createGroundSense} from './insect-motion.js';
 import {createHeadPerformance} from './head-performance.js';
-import {TAKEOFF_SPEED,TAKEOFF_VERTICAL,steerInput,airCommand,advanceAirMotion,flightViewPitch,wingState} from './air-flight.js';
+import {TAKEOFF_SPEED,TAKEOFF_VERTICAL,steerInput,airCommand,advanceAirMotion,flightViewPitch,wingState,launchVerticalVelocity} from './air-flight.js';
 import {moveHorizontal,lowObstacleAhead,verticalBounds,ROOM_FLIGHT_TOP,settleSupport,supportSurface,clampGameplayEye} from './collision.js';
 import {renderBedroom} from './bedroom-render.js';
 import {sideContact,topContact,stepSurface,surfacePosition,surfaceBasis,surfaceFootFrame,uprightSurfaceAim,smoothSurfaceView,screenSurfaceMove,surfaceEyePosition,sameSurfaceGesture,floorExitMove,turnWallLook} from './surface-crawl.js';
@@ -545,11 +545,14 @@ function leaveSurface(position,forward){
 }
 function takeoff(){
  if(flying)return;
- if(climbSurface){const s=climbSurface,n=s.normal,forward=Math.abs(n.y)<.5?n:s.forward;leaveSurface(surfacePosition(s,.031),forward);}
- // Both devices launch on press; animation follows the impulse.
- if(verticalBounds(roach.position.x,roach.position.z,altitude).ceiling-altitude<.028)return;
+ const s=climbSurface,point=s?surfacePosition(s,.031):roach.position,launchHeight=s?Math.max(0,point.y):altitude,mobile=inputMode==='touch';
+ const bounds=verticalBounds(point.x,point.z,launchHeight);
+ const impulse=launchVerticalVelocity({height:launchHeight,...bounds,normalY:s?s.normal.y:null,impulse:mobile?MOBILE_LAUNCH_VERTICAL:TAKEOFF_VERTICAL});
+ if(impulse===null)return;
+ if(s){const n=s.normal,forward=Math.abs(n.y)<.5?n:s.forward;leaveSurface(point,forward);}
+ // Both devices launch on press; underside release starts away from the solid.
  {
-  freeLook.reset();mobilePilot.reset();wingBoost.press();const mobile=inputMode==='touch';flying=true;gliding=false;verticalVelocity=mobile?MOBILE_LAUNCH_VERTICAL:TAKEOFF_VERTICAL;groundPitch=pitch;pitch=Math.min(pitch,.18);
+  freeLook.reset();mobilePilot.reset();wingBoost.press();flying=true;gliding=false;verticalVelocity=impulse;groundPitch=pitch;pitch=Math.min(pitch,impulse<0?-.24:.18);
   // Diagonal launch: carry ground speed forward; never lift in place.
   groundFallVelocity=0;
   const groundSpeed=Math.hypot(velocityX,velocityZ);
