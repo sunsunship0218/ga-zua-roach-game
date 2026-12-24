@@ -62,3 +62,18 @@ A's scream is remembered by B only if it was heard. When both actors recover,
 the same social coordinator can start a one-off disagreement instead of casual
 chat, with alternating gestures and existing Taiwanese voice clips. A new
 threat cancels the conversation. No canned hostility loop or new UI is added.
+
+### v67 presentation polish
+
+- Investigation has a standing listening gesture; Search uses an authored
+  crouching walk and crouched floor scan; Assist gestures toward the peer.
+  These share navigation and BT but no longer share an indistinguishable pose.
+- Added the three original CC0 UAL clips Crouch_Fwd_Loop, Crouch_Idle_Loop,
+  and Fixing_Kneeling from the same rig. The compact GLB and sampled fallback
+  pose data contain nine matching clips.
+- Slipper pickup remaps the authored kneeling clip into 1.25 seconds. The
+  grip at 57% is a semantic event; the actual skinned arm resolves a bounded
+  two-bone reach toward the strap and then rises before pursuing. Interruptions
+  release pickup claims; the grip stays with the actor if acquired.
+- Tests measure real skinned wrist-to-grip distance at 30/60/120 FPS and
+  validate unchanged limb lengths, transition weights and original gameplay.

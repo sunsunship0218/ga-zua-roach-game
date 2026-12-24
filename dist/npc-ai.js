@@ -153,6 +153,14 @@ function kitchenResponse(world,n,p,dt){
  else {n.action='panicWait';const concern=perceivedConcern(bb,world.time);if(concern)turn(n,angle(n,concern),dt);else n.yaw+=dt*.7;bb.escapeChosenAt=world.time;}
 }
 function attackReach(n,p,armed=false){return p.perchedOn===n.profile.id||(p.y<=.30?dist(n,p)<(armed?.45:.32):p.y<1.90&&dist(n,p)<(armed?.63:.49));}
+function slipperBehavior(world,n,dt){
+ const active=tickSlipper(world,n,{
+  navigate:(target,speed,step)=>navigatePlanned(world,n,target,speed,step),
+  turn:(yaw,step)=>turn(n,yaw,step),emit:(type,payload)=>emit(world,type,payload)
+ },dt);
+ if(active)n.state='React to Cockroach';
+ return active;
+}
 function react(world,n,p,dt){const bb=n.bb,d=dist(n,p),armed=holdsSlipper(world,n);
  if(n.profile.courage<.5){change(n,'React to Cockroach','alert');turn(n,angle(n,p),dt);if(d<.6)navigate(world,n,p,.65,dt,true);return;}
  if(bb.attackAt){
@@ -168,13 +176,14 @@ function react(world,n,p,dt){const bb=n.bb,d=dist(n,p),armed=holdsSlipper(world,
   }
   return;
  }
+ if(world.slipper.pickingBy===n.profile.id&&slipperBehavior(world,n,dt))return;
  if(bb.seen&&attackReach(n,p,armed)&&world.time>=bb.attackReady){
   cancelPickup(world,n);
   bb.attackKind=armed?'slipper':p.y<=.30&&!p.perchedOn?'stomp':'swat';
   bb.attackTarget={x:p.x,y:p.y,z:p.z};bb.attackAt=world.time+(bb.attackKind==='stomp'?.48:bb.attackKind==='slipper'?.56:.42);n.animTime=0;
   change(n,'React to Cockroach','attack');emit(world,'AttackEvent',{source:n.profile.id,kind:bb.attackKind,x:n.x,z:n.z});return;
  }
- if(!world.goalLatched&&!armed&&tickSlipper(world,n,{navigate:(target,speed,step)=>navigatePlanned(world,n,target,speed,step),turn:(yaw,step)=>turn(n,yaw,step),emit:(type,payload)=>emit(world,type,payload)},dt)){n.state='React to Cockroach';return;}
+ if(!world.goalLatched&&!armed&&slipperBehavior(world,n,dt))return;
  if(!bb.seen){cancelPickup(world,n);return;}
  change(n,'React to Cockroach','chase');navigate(world,n,p,p.flying?.88:1.02,dt);
 }

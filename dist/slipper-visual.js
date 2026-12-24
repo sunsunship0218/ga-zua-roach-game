@@ -16,6 +16,10 @@ export function createSlipperVisual(THREE,scene){
   const s=world.slipper,idx=world.npcs.findIndex(n=>n.profile.id===s.holder);
   if(idx<0){group.visible=true;group.position.set(s.position.x,.009,s.position.z);group.rotation.set(0,.28,0);return;}
   const actor=world.npcs[idx];group.visible=!actor.evacuated;
-  models[idx].handPosition(hand);group.position.copy(hand);group.rotation.set(.50,actor.yaw+.6,actor.action==='attack'?-1.1:.9);
+  models[idx].handPosition(hand);
+  // Grip blends over a few frames from floor contact to the real right hand.
+  const blend=THREE.MathUtils.smoothstep(world.time-(s.grippedAt??-100),0,.12);
+  group.position.set(s.position.x,.009,s.position.z).lerp(hand,blend);const yaw=.28+Math.atan2(Math.sin(actor.yaw+.6-.28),Math.cos(actor.yaw+.6-.28))*blend;
+  group.rotation.set(.50*blend,yaw,(actor.action==='attack'?-1.1:.9)*blend);
  }};
 }

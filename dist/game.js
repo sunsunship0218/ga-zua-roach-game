@@ -24,7 +24,9 @@ import {DOORWAY,COOK_STATION,inKitchen} from './bedroom.js';
 import {createRound,updateRound,isHidden,isNest,NEST} from './npc-ai.js';
 import {createSlipperVisual} from './slipper-visual.js';
 import {createNpcAnimator} from './npc-animation.js';
-import {createNpcPerformance} from './npc-performance.js';
+import {createNpcPerformance,selectNpcPerformance} from './npc-performance.js';
+import {applyPickupPose,pickupLean} from './npc-pickup-pose.js';
+import {PICKUP_TIME} from './npc-slipper.js';
 import {createScreamAudio} from './scream-audio.js';
 import {createGait,advanceGait,gaitClipPhase} from './footsteps.js';
 import {loadRoachVisual} from './roach-model.js';
@@ -215,7 +217,9 @@ function applyPose(){
   const distance=Math.hypot(n.x-lastPosition.x,n.z-lastPosition.z);lastPosition={x:n.x,z:n.z};
   human.position.set(n.x,0,n.z);human.rotation.y=n.yaw;human.visible=!n.evacuated;
   const motion=advanceGait(gait,distance,dt);
-  const visualClips=animator.tick({action:n.action,attackKind:n.bb.attackKind,attackTime:n.bb.attackAt,motion},dt);
+  const picking=n.action==='pickupSlipper';
+  const pickupProgress=picking?(world.slipper.pickingBy===n.profile.id?Math.max(0,Math.min(1,(world.time-world.slipper.pickStartedAt)/PICKUP_TIME)):1):0;
+  const visualClips=animator.tick({action:n.action,state:n.state,pickupProgress,attackKind:n.bb.attackKind,attackTime:n.bb.attackAt,motion},dt);
   // Both skinned model and software pose fallback consume exactly the same
   // normalized clip blend. No repeated reaction loop or instant pose swap.
   for(const point of pose)point.set(0,0,0);
@@ -229,16 +233,25 @@ function applyPose(){
    for(const j of ['foot_r','ball_r','calf_r']){pose[joints[j]].y+=lift;pose[joints[j]].z+=.30*Math.sin(Math.PI*phase);}
   }
   // The task's pose is data-driven and blends in/out independently of motion.
-  const taskPose=n.action==='pickupSlipper'?'pickupSlipper':world.slipper.holder===n.profile.id&&n.action!=='attack'&&n.state==='React to Cockroach'?'holdSlipper':n.state==='Daily Routine'&&motion.speed<.035&&n.action!=='cookAlert'
-   ?(n.action==='cook'?(n.routine?.performance==='idle'?'stir':n.routine?.performance):n.routine?.performance):'idle';
-  const gesture=performance.tick(taskPose,dt),g=gesture.pose,gw=gesture.weight;
-  if(gw>0&&n.action!=='stumble'&&n.action!=='attack'){
+  const intent=selectNpcPerformance(n,motion.speed>.035,world.slipper.holder===n.profile.id);
+  const gesture=performance.tick(intent.name,dt,intent.strength),g=gesture.pose,gw=gesture.weight;
+  if(gw>0&&!picking&&n.action!=='stumble'&&n.action!=='attack'){
    for(const [side,index] of [['l',0],['r',6]]){
     const sh=pose[joints['upperarm_'+side]],el=pose[joints['lowerarm_'+side]],ha=pose[joints['hand_'+side]];
     el.lerp(sh.clone().add(new THREE.Vector3(...g.slice(index,index+3))),gw);
     ha.lerp(el.clone().add(new THREE.Vector3(...g.slice(index+3,index+6))),gw);
    }
    pose[joints.Head].addScaledVector(new THREE.Vector3(...g.slice(12,15)),gw);
+  }
+  // The prop starts on the floor; the real kneeling clip is augmented by
+  // a bounded two-bone reach toward the strap. It is never used as collision.
+  let pickupOverlay=false,pickupWorldTarget=null;
+  if(picking){
+   const p=world.slipper.position;
+   human.updateMatrixWorld(true);
+   pickupWorldTarget=new THREE.Vector3(p.x,.058,p.z);
+   const target=human.worldToLocal(pickupWorldTarget.clone());
+   pickupOverlay=applyPickupPose(THREE,pose,joints,target,pickupProgress);
   }
   // A held slipper winds up above the shoulder and sweeps down/forward.
   // Keep the same collision window as the BT, instead of a separate timer.
@@ -261,7 +274,7 @@ function applyPose(){
    }
   }
   applyPose();
-  if(visual&&human.visible)visual.tick(visualClips,pose,joints,n.action,n.bb.attackKind,slipperStrike?1:gw);
+  if(visual&&human.visible)visual.tick(visualClips,pose,joints,n.action,n.bb.attackKind,slipperStrike||pickupOverlay?1:gw,pickupOverlay?{target:pickupWorldTarget,weight:pickupLean(pickupProgress)}:null);
   return motion;
  }
  const mouth=new THREE.Vector3(),leftFoot=new THREE.Vector3(),rightFoot=new THREE.Vector3();

@@ -1,3 +1,4 @@
+import {solveArmReach} from './npc-pickup-pose.js';
 import * as THREE from './vendor/three.module.min.js';
 import {GLTFLoader} from './vendor/loaders/GLTFLoader.js';
 const DIR='./assets/authored/';
@@ -53,7 +54,7 @@ export async function loadNpcMannequins(){
  try{
   const loader=new GLTFLoader(),buffer=await fetch(DIR+'npc-mannequin.glb').then(r=>{if(!r.ok)throw Error('NPC model missing');return r.arrayBuffer();});
   const actors=await Promise.all([0,1,2].map(()=>loader.parseAsync(buffer.slice(0),DIR)));
-  console.info('Authored Quaternius mannequin + six original clips loaded');return actors;
+  console.info('Authored Quaternius mannequin + nine original clips loaded');return actors;
  }catch(e){console.warn('NPC model fallback',e);return [];}
 }
 export function makeNpcVisual(asset,parent,bodyMat,jointMat){
@@ -77,18 +78,30 @@ export function makeNpcVisual(asset,parent,bodyMat,jointMat){
   bone.parent.getWorldQuaternion(parentQ);delta.setFromUnitVectors(from,to);
   bone.quaternion.premultiply(parentQ.clone().invert().multiply(delta).multiply(parentQ));bone.updateMatrixWorld(true);
  }
- function tick(clips,pose,joints,action,kind,gestureWeight=0){
+ function tick(clips,pose,joints,action,kind,gestureWeight=0,pickupOverlay=null){
   for(const v of Object.values(actions))v.a.setEffectiveWeight(0);
   for(const [name,phase,weight] of clips){const v=actions[name];if(v){v.a.time=phase*v.duration;v.a.setEffectiveWeight(weight);}}
   mixer.update(0);
   // Preserve the existing procedural cook/stumble/stomp animation overlays,
   // now using the actual skinned mannequin instead of sphere body parts.
   const dir=(a,b)=>pose[joints[b]].clone().sub(pose[joints[a]]);
+  if(pickupOverlay){
+   for(const [name,child] of [['spine_01','spine_02'],['spine_02','spine_03'],['spine_03','neck_01']])aim(name,child,dir(name,child));
+  }
   if(gestureWeight>.001||action==='cook'||action==='stumble')for(const side of ['l','r']){
    const sh='upperarm_'+side,el='lowerarm_'+side,ha='hand_'+side;
    aim(sh,el,dir(sh,el));aim(el,ha,dir(el,ha));
   }
   if(gestureWeight>.001)aim('neck_01','Head',dir('neck_01','Head'));
+  if(pickupOverlay?.target&&bones.upperarm_r&&bones.lowerarm_r&&bones.hand_r){
+   // Resolve against the actual skinned shoulder after torso retargeting.
+   // This keeps the wrist on the prop rather than the approximate pose rig.
+   const sh=bones.upperarm_r.getWorldPosition(new THREE.Vector3()),el=bones.lowerarm_r.getWorldPosition(new THREE.Vector3()),
+     ha=bones.hand_r.getWorldPosition(new THREE.Vector3());
+   solveArmReach(sh,el,ha,pickupOverlay.target,pickupOverlay.weight);
+   const inverse=parent.getWorldQuaternion(new THREE.Quaternion()).invert();
+   aim('upperarm_r','lowerarm_r',el.clone().sub(sh).applyQuaternion(inverse));aim('lowerarm_r','hand_r',ha.clone().sub(el).applyQuaternion(inverse));
+  }
   if(action==='attack'&&kind==='stomp'){
    aim('thigh_r','calf_r',dir('thigh_r','calf_r'));aim('calf_r','foot_r',dir('calf_r','foot_r'));
   }

@@ -1,9 +1,9 @@
-"""Retain original mesh/skin and only the game's existing six CC0 UAL clips."""
+"""Retain original mesh/skin and only the game's existing CC0 UAL clips."""
 import json,struct,sys
 from pathlib import Path
 raw=Path(sys.argv[1]).read_bytes();n=struct.unpack_from('<I',raw,12)[0]
 g=json.loads(raw[20:20+n]);data=raw[28+n:]
-names={'Idle_Loop','Sprint_Loop','Walk_Loop','Sitting_Idle_Loop','Hit_Chest','Punch_Jab'}
+names={'Idle_Loop','Sprint_Loop','Walk_Loop','Sitting_Idle_Loop','Hit_Chest','Punch_Jab','Crouch_Fwd_Loop','Crouch_Idle_Loop','Fixing_Kneeling'}
 g['animations']=[a for a in g['animations'] if a['name'] in names]
 assert {a['name'] for a in g['animations']}==names
 refs=[]
