@@ -102,3 +102,16 @@ for(const entry of [{x:0,y:-1},{x:0,y:1},{x:.5,y:-.5}]){
  assert.deepEqual(floorExitMove(entry,{x:0,y:0}),{x:0,y:0});
  assert.deepEqual(floorExitMove(entry,{x:-entry.x,y:-entry.y}),{x:-entry.x,y:-entry.y});
 }
+
+// Fresh joystick movement follows the rendered yaw while the table camera catches up.
+for(const n of [V(0,1,0),V(0,-1,0)]){
+ const s={forward:V(0,0,-1),normal:n};
+ for(const yaw of [0,Math.PI/2,Math.PI,-Math.PI/2]){
+  const view=new T.Quaternion().setFromAxisAngle(V(0,1,0),yaw),r=s.forward.clone().cross(n);
+  for(const move of [{x:0,y:1},{x:1,y:0},{x:0,y:-1}]){
+   const m=screenSurfaceMove(s,move,view),d=s.forward.clone().multiplyScalar(m.y).addScaledVector(r,m.x);
+   const expected=V(move.x,0,-move.y).applyQuaternion(view);assert.ok(d.distanceTo(expected)<1e-6);
+  }
+ }
+ s.entryMove={x:0,y:1};assert.deepEqual(screenSurfaceMove(s,{x:0,y:1},new T.Quaternion().setFromAxisAngle(V(0,1,0),Math.PI)),{x:0,y:1});
+}

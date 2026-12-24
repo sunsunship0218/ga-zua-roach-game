@@ -17,7 +17,7 @@ import {createHeadPerformance} from './head-performance.js';
 import {TAKEOFF_SPEED,TAKEOFF_VERTICAL,steerInput,airCommand,advanceAirMotion,flightViewPitch,wingState} from './air-flight.js';
 import {moveHorizontal,lowObstacleAhead,verticalBounds,ROOM_FLIGHT_TOP,settleSupport,supportSurface,clampGameplayEye} from './collision.js';
 import {renderBedroom} from './bedroom-render.js';
-import {sideContact,topContact,stepSurface,surfacePosition,surfaceBasis,surfaceFootFrame,uprightSurfaceAim,uprightSurfaceQuaternion,smoothSurfaceView,screenSurfaceMove,surfaceEyePosition,sameSurfaceGesture,floorExitMove,turnWallLook} from './surface-crawl.js';
+import {sideContact,topContact,stepSurface,surfacePosition,surfaceBasis,surfaceFootFrame,uprightSurfaceAim,smoothSurfaceView,screenSurfaceMove,surfaceEyePosition,sameSurfaceGesture,floorExitMove,turnWallLook} from './surface-crawl.js';
 import {ENDINGS} from './ending-system.js';
 import {HOT_POT,potIsHot,potDescentBrake,potCrawlSupport,potElapsed,potDirector,potPose,potCameraPose,potCameraTransition,potSplashLens,POT_DEATH_END,POT_CUT_AT,POT_STRUGGLE_END} from './hot-pot.js';
 import {fireElapsed,endingDirection} from './fire-timeline.js';
@@ -641,7 +641,7 @@ let prev=performance.now();const idleFrameGate=createIdleFrameGate();function fr
  let verticalTarget=0,groundDistance=0,surfaceSpeed=0;
  if(active&&dt>0&&climbSurface){
   const old=climbSurface.box.index+':'+climbSurface.normal.toArray().join(','),s=climbSurface;
-  const localMove=screenSurfaceMove(s,rawMove,uprightSurfaceQuaternion(s,camPitch));
+  const localMove=screenSurfaceMove(s,rawMove,camera.quaternion);
   const r=stepSurface(s,{move:localMove,turn:surfaceTurn,sprint:input.sprint(),dt});surfaceTurn=0;groundDistance=r.distance;surfaceSpeed=s.speed;
   if(r.detached){surfaceExitMove={...rawMove};leaveSurface(r.position,r.forward);altitude=0;}
   else{const pos=surfacePosition(s);roach.position.copy(pos);altitude=s.point.y;

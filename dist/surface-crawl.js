@@ -154,23 +154,39 @@ export function floorExitMove(exit,move){
  return {x:0,y:Math.min(1,Math.hypot(move.x,move.y))};
 }
 export function screenSurfaceMove(s,move,view){
- // A stick already held while meeting a side continues up/over the edge.
- // A new gesture uses the ordinary screen-relative mapping. This avoids
- // instantly detaching on the floor when approaching backwards.
- if(s.entryMove){
-  if(sameSurfaceGesture(s.entryMove,move))move={x:0,y:Math.min(1,Math.hypot(move.x,move.y))};
-  else s.entryMove=null;
+ // Hold the same tangent input across a corner while the view catches up.
+ // Releasing or changing direction ends the handoff immediately.
+ const prior=s.screenGesture;
+ if(prior&&!sameSurfaceGesture(prior.raw,move))s.screenContinuation=null;
+ else if(prior&&prior.normal.dot(s.normal)<.5)s.screenContinuation={raw:prior.raw,local:prior.local};
+ const remember=local=>{s.screenGesture={raw:{...move},normal:s.normal.clone(),local:{...local}};return local;};
+ if(s.screenContinuation&&sameSurfaceGesture(s.screenContinuation.raw,move)){
+  const c=s.screenContinuation,scale=Math.min(1,Math.hypot(move.x,move.y))/Math.max(.001,Math.hypot(c.raw.x,c.raw.y));
+  return remember({x:c.local.x*scale,y:c.local.y*scale});
  }
+ return remember(mapScreenSurfaceMove(s,move,view));
+}
+function mapScreenSurfaceMove(s,move,view){
+ // A continuous gesture follows the transported body forward over the edge.
+ // Once released, a fresh gesture follows the camera the player actually sees.
+ const heldEntry=s.entryMove&&sameSurfaceGesture(s.entryMove,move);
+ if(s.entryMove&&!heldEntry)s.entryMove=null;
+ if(heldEntry){move={x:0,y:Math.min(1,Math.hypot(move.x,move.y))};if(Math.abs(s.normal.y)>.5)return move;}
  const r=s.forward.clone().cross(s.normal).normalize();
  if(Math.abs(s.normal.y)<.5){
-  // Screen up always climbs; screen right is wall-tangent, from the
-  // upright camera looking outward. Pitch and roll cannot reverse them.
+  // Screen up always climbs; screen right is wall-tangent.
   const right=s.normal.clone().cross(UP).normalize();
   const d=UP.clone().multiplyScalar(move.y).addScaledVector(right,move.x);
   return {x:d.dot(r),y:d.dot(s.forward)};
  }
- const right=V(1,0,0).applyQuaternion(view);
- return {x:move.x*(right.dot(r)<-.10?-1:1),y:move.y};
+ // A horizontal face can be reached while the view is still rotating.
+ // Use the rendered view, not the destination heading/camera target.
+ const f=V(0,0,-1).applyQuaternion(view);f.y=0;
+ if(f.lengthSq()<.01){const right=V(1,0,0).applyQuaternion(view);right.y=0;f.copy(UP).cross(right);}
+ if(f.lengthSq()<.001)f.copy(s.forward);f.normalize();
+ const right=f.clone().cross(UP).normalize();
+ const d=f.multiplyScalar(move.y).addScaledVector(right,move.x);
+ return {x:d.dot(r),y:d.dot(s.forward)};
 }
 export function surfaceEyePosition(s,previous,dt){
  const clear=p=>validRoom(p)&&!boxes.some(b=>inside(p,b,EPS));
