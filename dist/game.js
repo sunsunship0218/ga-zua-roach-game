@@ -326,7 +326,7 @@ let world=createRound({seed:Math.floor(Math.random()*2**32),rhythmDefense:true})
 const models=world.npcs.map(makeHuman);
 const slipperVisual=createSlipperVisual(THREE,scene,slipperAsset),parryVFX=createParryVFX(THREE,scene),squashVFX=createSquashVFX(THREE,scene);
 const audioSystem=createScreamAudio($('mute')), goal=$('goal'), nestWay=$('nestWay'), nestLabel=$('nestLabel'), hideState=$('hideState');
-const rhythmOverlay=createRhythmOverlay({panel:$('rhythmDefense'),track:$('rhythmTrack'),note:$('rhythmNote'),button:$('rhythmTarget'),result:$('rhythmResult'),prompt:$('rhythmPrompt')});
+const rhythmOverlay=createRhythmOverlay({panel:$('rhythmDefense'),track:$('rhythmTrack'),note:$('rhythmNote'),leftNote:$('rhythmNoteLeft'),button:$('rhythmTarget'),result:$('rhythmResult'),prompt:$('rhythmPrompt')});
 let rhythmSession=null,rhythmClock=null,rhythmFeedbackUntil=0,parryHitstopUntil=0,rhythmFocusWeight=0;
 let rhythmFocusActor=null,rhythmPending=null,rhythmResult=null,squashSnapshot=null;
 function clearRhythm(){
