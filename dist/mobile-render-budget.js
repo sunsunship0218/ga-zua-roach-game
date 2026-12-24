@@ -15,3 +15,14 @@ export function createMobileRenderBudget(){
  function reset(){tier=elapsed=frames=fast=cooldown=0;}
  return {tick,reset,get tier(){return tier;}};
 }
+
+// A paused/menu scene has no simulated motion. Keep a low-rate backdrop
+// refresh for resizing and asynchronous textures, with immediate resume.
+export function createIdleFrameGate(interval=100){
+ let idleBefore=false,last=-Infinity;
+ function tick(now,idle){
+  const run=!idle||!idleBefore||now-last>=interval;
+  idleBefore=idle;if(run)last=now;return run;
+ }
+ return {tick};
+}

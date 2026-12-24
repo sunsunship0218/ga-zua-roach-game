@@ -3,7 +3,7 @@ import {createCinematicCamera,baseFov,chooseFocus} from './cinematic-camera.js';
 import {NPC_POSE_GROUP_SCALE} from './valid-npc-map.js';
 import {balancedViewPitch,balancedCameraEffects,ceilingAwarePitch,gameplayNearPlane,portraitViewmodelOffset} from './camera-balance.js';
 import {createMacroDOF} from './macro-dof.js';
-import {createMobileRenderBudget} from './mobile-render-budget.js';
+import {createMobileRenderBudget,createIdleFrameGate} from './mobile-render-budget.js';
 import {createAO,loadHDR,loadSurfaces,qualityProfile} from './render-quality.js';
 import {createFlightCinema} from './flight-cinema.js';
 import {createFlightStreaks} from './flight-streaks.js';
@@ -611,7 +611,8 @@ const audioForward=new THREE.Vector3(),audioUp=new THREE.Vector3();
 const target=new THREE.Vector3(),camTarget=new THREE.Vector3(),look=new THREE.Vector3(),eye=new THREE.Vector3(),offset=new THREE.Vector3(0,2.5,3.5);
 addEventListener('resize',resize);window.visualViewport?.addEventListener('resize',resize);new ResizeObserver(resize).observe(root);resize();
 function label(el,world){const local=world.clone().applyMatrix4(camera.matrixWorldInverse),v=world.clone().project(camera);el.style.display=(local.z>=0||Math.abs(v.x)>1||Math.abs(v.y)>1||v.z>1)?'none':'block';el.style.left=((v.x+1)*viewportWidth*.5)+'px';el.style.top=((1-v.y)*viewportHeight*.5)+'px';}
-let prev=performance.now();function frame(now){
+let prev=performance.now();const idleFrameGate=createIdleFrameGate();function frame(now){
+ if(!idleFrameGate.tick(now,paused)){prev=now;requestAnimationFrame(frame);return;}
  tickRhythm(now);
  const frameMs=now-prev,hitstop=now<parryHitstopUntil,dt=paused||hitstop?0:Math.max(0,Math.min(frameMs/1000,.15));prev=now;clock+=dt;if(!world.rhythmDefense)flightAge+=dt;
  const active=!paused&&!hitstop&&world.status==='playing'&&!currentDirection().directing&&!world.rhythmDefense&&!rhythmResult;
