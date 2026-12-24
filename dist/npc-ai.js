@@ -3,7 +3,7 @@ import {createRoutine,tickRoutine,interruptRoutine} from './npc-routine.js';
 import {createSlipper,holdsSlipper,tickSlipper,cancelPickup} from './npc-slipper.js';
 import {rememberThreat,knownThreat,perceivedConcern} from './npc-perception.js';
 import {createSocial,prepareSocial,tickSocial,rememberSocialScare} from './npc-social.js';
-import {NEST,CHAIR,DOORWAY,KITCHEN_REFUGE,COOK_STATION,inKitchen} from './bedroom.js';
+import {NEST,CHAIR,DOORWAY,HOUSE,KITCHEN_REFUGE,COOK_STATION,inKitchen} from './bedroom.js';
 import {createEndingState,consumeEndingEvents,kitchenPanic,advancePotEnding} from './ending-system.js';
 import {underFurniture,npcSpaceFree,segmentFurnitureBlocked} from './collision.js';
 import {npcSegmentClear,planNpcPath,KITCHEN_SPOTS} from './npc-navigation.js';
@@ -19,9 +19,9 @@ export const NPC_PROFILES=[
  {id:'B',name:'勇敢',start:{x:1.00,z:-.80},threshold:86,hearing:3.6,vision:1.48,courage:.8,run:1.68,patrol:[{x:1.05,z:-.8},{x:.8,z:-1.55},{x:1.15,z:-.3}]},
  {id:'C',name:'廚房',role:'cook',start:COOK_STATION,threshold:72,hearing:3.6,vision:1.52,courage:.45,run:1.60,patrol:[COOK_STATION]}
 ];
-export function createRound({seed=19}={}){return {status:'playing',time:0,activityClaims:{},social:createSocial(),slipper:createSlipper(),goalLatched:false,ending:null,endingState:createEndingState(),npcs:NPC_PROFILES.map(profile=>({
+export function createRound({seed=19,rhythmDefense=false}={}){return {rhythmDefenseEnabled:rhythmDefense,rhythmDefense:null,status:'playing',time:0,activityClaims:{},social:createSocial(),slipper:createSlipper(),goalLatched:false,ending:null,endingState:createEndingState(),npcs:NPC_PROFILES.map(profile=>({
  profile,x:profile.start.x,z:profile.start.z,yaw:profile.role==='cook'?Math.PI:0,state:'Daily Routine',action:profile.role==='cook'?'cook':'wait',evacuated:false,speed:0,previousSpeed:0,
- bb:{fear:0,seen:false,lastSeen:null,lastSeenAt:-100,lastBuzz:null,lastBuzzAt:-100,startleUntil:0,heard:null,heardUntil:0,lastFlight:-1,panicUntil:0,attackAt:0,attackReady:0,attackTarget:null,attackKind:null,kitchenReported:false,accidentStart:null,accidentDone:false,escapeTarget:null,escapeChosenAt:-100,escapeCheckAt:0,escapeCheckPos:null,escapeWaitUntil:0,escapeVisits:{},kitchenWarned:false,buzz:false,navRoute:null,helpFrom:null,assistReported:false,patrolIndex:0,waitUntil:3.5,searchArrivedAt:0,nextVoiceAt:0,recentVoices:[],voiceGroup:null,lastVoiceAt:-100,voiceProtectUntil:0},routine:createRoutine(profile,seed),animTime:0
+ bb:{fear:0,seen:false,lastSeen:null,lastSeenAt:-100,lastBuzz:null,lastBuzzAt:-100,startleUntil:0,heard:null,heardUntil:0,lastFlight:-1,panicUntil:0,attackAt:0,attackReady:0,attackTarget:null,attackKind:null,parryUntil:0,kitchenReported:false,accidentStart:null,accidentDone:false,escapeTarget:null,escapeChosenAt:-100,escapeCheckAt:0,escapeCheckPos:null,escapeWaitUntil:0,escapeVisits:{},kitchenWarned:false,buzz:false,navRoute:null,helpFrom:null,assistReported:false,patrolIndex:0,waitUntil:3.5,searchArrivedAt:0,nextVoiceAt:0,recentVoices:[],voiceGroup:null,lastVoiceAt:-100,voiceProtectUntil:0},routine:createRoutine(profile,seed),animTime:0
  })),events:[],history:[],seq:0};}
 export function isNest(p){return dist(p,NEST)<NEST.r&&p.y<.07;}
 export function isHidden(p){return !p.flying&&(isNest(p)||underFurniture(p.x,p.z,p.y));}
@@ -161,15 +161,52 @@ function slipperBehavior(world,n,dt){
  if(active)n.state='React to Cockroach';
  return active;
 }
+// The simulation owns attack resolution; the UI may submit exactly one
+// outcome for the pending attack. The world is held until that outcome.
+function beginRhythmDefense(world,n,p){
+ const bb=n.bb,phase=clamp(1-(bb.attackAt-world.time)/.56,0,.94);
+ const e=emit(world,'RhythmDefenseStartedEvent',{source:n.profile.id,kind:'slipper',target:{x:p.x,y:p.y,z:p.z},phase});
+ world.rhythmDefense={id:e.id,source:e.source,target:e.target,phase,startedAt:world.time};
+ return true;
+}
+export function resolveRhythmDefense(world,id,grade){
+ const q=world.rhythmDefense;
+ if(!q||q.id!==id||world.status!=='playing'||!['perfect','good','miss'].includes(grade))return false;
+ const n=world.npcs.find(a=>a.profile.id===q.source);
+ if(!n)return false;
+ const bb=n.bb,hit=grade==='miss',target=q.target;
+ world.events=[];world.rhythmDefense=null;
+ bb.attackAt=0;bb.attackTarget=null;bb.attackReady=world.time+(hit?1.15:grade==='perfect'?2.8:2.0);
+ emit(world,'AttackResolvedEvent',{source:q.source,hit,kind:'slipper',parried:!hit,grade,x:target.x,z:target.z});
+ if(hit){world.status='lost';emit(world,'HitEvent',{source:q.source,kind:'slipper'});return true;}
+ // The prop has one owner. A successful parry disarms the attacker, then
+ // makes it recoverable at a safe floor position after a short flight.
+ const s=world.slipper,dx=n.x-target.x,dz=n.z-target.z,len=Math.hypot(dx,dz)||1;
+ let land={x:n.x,z:n.z};
+ for(const a of [1.3,-1.3,.65,-.65,2.1,-2.1,0]){
+  const distance=grade==='perfect'?.92:.55,x=clamp(n.x+(dx*Math.cos(a)-dz*Math.sin(a))/len*distance,HOUSE.minX+.25,HOUSE.maxX-.25),
+   z=clamp(n.z+(dx*Math.sin(a)+dz*Math.cos(a))/len*distance,HOUSE.minZ+.25,HOUSE.maxZ-.25);
+  if(npcSpaceFree(x,z,.09)){land={x,z};break;}
+ }
+ s.holder=null;s.pickingBy=null;s.pickAt=0;s.pickStartedAt=0;s.grippedAt=null;s.position=land;
+ const e=emit(world,'SlipperParriedEvent',{source:q.source,grade,x:target.x,y:target.y,z:target.z,landing:land});
+ s.deflected={id:e.id,at:world.time,duration:grade==='perfect'?.72:.48,grade};
+ bb.parryUntil=world.time+(grade==='perfect'?1.65:1.05);
+ n.speed=n.previousSpeed=0;change(n,'Deflected','startle');n.animTime=0;
+ return true;
+}
 function react(world,n,p,dt){const bb=n.bb,d=dist(n,p),armed=holdsSlipper(world,n);
  if(n.profile.courage<.5){change(n,'React to Cockroach','alert');turn(n,angle(n,p),dt);if(d<.6)navigate(world,n,p,.65,dt,true);return;}
  if(bb.attackAt){
   change(n,'React to Cockroach','attack');
   const aim=bb.attackTarget;
   if(aim)turn(n,angle(n,aim),dt);
+  const hit=aim&&canSee(n,p)&&attackReach(n,p,armed)&&Math.hypot(p.x-aim.x,p.z-aim.z,p.y-aim.y)<(bb.attackKind==='stomp'?.20:.28);
+  // Early dodges remain valid. Intercept only a genuine impending slipper
+  // collision; bare-handed swats and stomps keep their original behavior.
+  if(world.rhythmDefenseEnabled&&armed&&bb.attackKind==='slipper'&&hit&&world.time>=bb.attackAt-.18){beginRhythmDefense(world,n,p);return;}
   if(world.time>=bb.attackAt){
    bb.attackAt=0;bb.attackReady=world.time+1.15;
-   const hit=aim&&canSee(n,p)&&attackReach(n,p,armed)&&Math.hypot(p.x-aim.x,p.z-aim.z,p.y-aim.y)<(bb.attackKind==='stomp'?.20:.28);
    emit(world,'AttackResolvedEvent',{source:n.profile.id,hit:!!hit,kind:bb.attackKind,x:aim?.x??n.x,z:aim?.z??n.z});
    bb.attackTarget=null;
    if(hit){world.status='lost';emit(world,'HitEvent',{source:n.profile.id,kind:bb.attackKind});}
@@ -242,6 +279,7 @@ function cookAction(world,n,p,dt){
 export const PRIORITY_SELECTOR=[
  {name:'Kitchen Routine / Accident',condition:(w,n)=>n.profile.role==='cook',tick:cookAction},
  {name:'Evacuate',condition:(w,n)=>w.endingState.stage==='burn',tick:(w,n,p,dt)=>evacuate(w,n,dt)},
+ {name:'Deflected',condition:(w,n)=>w.time<n.bb.parryUntil,tick:(w,n)=>{n.speed=0;change(n,'Deflected','startle');}},
  {name:'Kitchen Defense',condition:(w,n,p)=>w.goalLatched&&w.endingState.stage==='pursue'&&n.profile.courage>=.5&&inKitchen(n)&&
   (!!n.bb.attackAt||(n.bb.seen&&n.bb.fear<50&&attackReach(n,p))),tick:react},
  {name:'Kitchen Response',condition:(w,n)=>w.goalLatched&&w.endingState.stage==='pursue'&&inKitchen(n)&&n.x>4.43,tick:kitchenResponse},
@@ -253,7 +291,7 @@ export const PRIORITY_SELECTOR=[
  {name:'Daily Routine',condition:()=>true,tick:daily}
 ];
 export function updateRound(world,p,dt){
- world.events=[];if(world.status!=='playing')return;world.time+=dt;
+ world.events=[];if(world.status!=='playing'||world.rhythmDefense)return;world.time+=dt;
  if(advancePotEnding(world,p,(type,payload)=>emit(world,type,payload))){for(const n of world.npcs){n.previousSpeed=n.speed;n.speed=0;}return;}
  for(const n of world.npcs){
   if(n.evacuated){n.speed=0;continue;}
@@ -276,7 +314,9 @@ export function updateRound(world,p,dt){
   if(n.profile.role!=='cook'&&selected.name!=='Daily Routine')interruptRoutine(world,n,(type,payload)=>emit(world,type,payload));
   if(selected.name!=='React to Cockroach'&&selected.name!=='Kitchen Defense')cancelPickup(world,n);
   selected.tick(world,n,p,dt);
+  if(world.rhythmDefense)break;
  }
+ if(world.rhythmDefense)return;
  // A sustained reaction may emit additional voice lines. These do not feed fear back into the BT.
  for(const n of world.npcs){if(n.evacuated)continue;const voice=nextNpcVoice(n,p,world.time);if(voice)emit(world,'VoiceEvent',{source:n.profile.id,x:n.x,z:n.z,...voice});}
  // Deliver each scream event independently of sound playback. One event per panic entry.

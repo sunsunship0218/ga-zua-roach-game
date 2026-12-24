@@ -11,10 +11,19 @@ export function createSlipperVisual(THREE,scene){
  const curve=new THREE.QuadraticBezierCurve3(new THREE.Vector3(-.051,.018,-.035),new THREE.Vector3(0,.102,-.035),new THREE.Vector3(.054,.018,-.035));
  const strap=new THREE.Mesh(new THREE.TubeGeometry(curve,12,.019,7,false),rubber);strap.scale.z=2.2;group.add(strap);
  for(const o of group.children){o.castShadow=true;o.receiveShadow=true;}
- scene.add(group);const hand=new THREE.Vector3();
- return {tick(world,models){
+ scene.add(group);const hand=new THREE.Vector3(),from=new THREE.Vector3();let lastDeflect=null;
+ return {position(out){return out.copy(group.position);},tick(world,models){
   const s=world.slipper,idx=world.npcs.findIndex(n=>n.profile.id===s.holder);
-  if(idx<0){group.visible=true;group.position.set(s.position.x,.009,s.position.z);group.rotation.set(0,.28,0);return;}
+  if(idx<0){
+   group.visible=true;
+   if(s.deflected){
+    const d=s.deflected,t=THREE.MathUtils.clamp((world.time-d.at)/d.duration,0,1);
+    if(lastDeflect!==d){lastDeflect=d;from.copy(group.position);}
+    group.position.set(THREE.MathUtils.lerp(from.x,s.position.x,t),THREE.MathUtils.lerp(from.y,.009,t)+(d.grade==='perfect'?.68:.34)*4*t*(1-t),THREE.MathUtils.lerp(from.z,s.position.z,t));
+    group.rotation.set(2*Math.PI*t,.28+2*Math.PI*t,Math.PI*2*t);return;
+   }
+   lastDeflect=null;group.position.set(s.position.x,.009,s.position.z);group.rotation.set(0,.28,0);return;
+  }
   const actor=world.npcs[idx];group.visible=!actor.evacuated;
   models[idx].handPosition(hand);
   // Grip blends over a few frames from floor contact to the real right hand.

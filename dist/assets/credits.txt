@@ -109,3 +109,5 @@ Pot ending preview artwork: rabbit-in-pot source https://tenor.com/view/rabbit-r
 Pot director meme: “Frolic” by Luciano Michelini (Curb Your Enthusiasm theme), short excerpt from https://instantsbutton.com/sound/cye. The project owner confirmed permission to use the original music on 2026-12-23. Text-only director credit is a meme homage, not an actual production credit. Original synthesized splash effect.
 
 Realistic furniture license and author notices: assets/authored/realistic/credits.txt
+
+Rhythm defense instrumental: Parry the Pulse (A), generated with Suno on the owner's authorized Free account, 2026-12-24. https://suno.com/song/f04bb43a-bd59-4491-9c89-5640b34750aa. Personal non-monetized project only. Original downloaded MP3, used as a short playback excerpt; measured analysis 120.2 BPM, 4/4. https://help.suno.com/en/articles/9601601

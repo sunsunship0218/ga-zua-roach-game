@@ -3,6 +3,7 @@ import {createSpatialMixer} from './spatial-audio.js';
 import {WING_PATHS,createWingMixer} from './wing-audio.js';
 import {NPC_VOICE_CLIPS} from './npc-voices.js';
 import {STEP_CLIPS,stepSound,selectStep} from './footsteps.js';
+import {RHYTHM_CHART} from './rhythm-chart.js';
 // Audio is a subscriber to gameplay events; hearing never depends on playback.
 export function createScreamAudio(button){
  let ctx=null,spatial=null,muted=false,epoch=0;
@@ -10,7 +11,7 @@ export function createScreamAudio(button){
  const buffers=new Map(),decoding=new Map(),active=new Map(),activeSteps=new Set(),lastStep=new Map();
  const wingMixer=createWingMixer();
  const selfSteps=new Set(),cueSources=new Set(),crawlBuffers=[];
- const paths={...WING_PATHS,potSplash:'./assets/pot-splash.wav',potMusic:'./assets/pot-director.wav',scream:'./assets/scream.mp3',...Object.fromEntries(Object.keys(NPC_VOICE_CLIPS).map(k=>[k,'./assets/voices-real/'+k+'.mp3'])),...Object.fromEntries([...STEP_CLIPS.run,...STEP_CLIPS.walk].map(k=>[k,'./assets/steps/'+k+'.mp3']))};
+ const paths={...WING_PATHS,...(RHYTHM_CHART.musicAvailable?{rhythmMusic:'./assets/parry-pulse.mp3'}:{}),potSplash:'./assets/pot-splash.wav',potMusic:'./assets/pot-director.wav',scream:'./assets/scream.mp3',...Object.fromEntries(Object.keys(NPC_VOICE_CLIPS).map(k=>[k,'./assets/voices-real/'+k+'.mp3'])),...Object.fromEntries([...STEP_CLIPS.run,...STEP_CLIPS.walk].map(k=>[k,'./assets/steps/'+k+'.mp3']))};
  // Fetch small local files early. AudioContext still unlocks only on an actual gesture.
  const bytes=new Map(Object.entries(paths).map(([key,path])=>[key,fetch(path).then(r=>{if(!r.ok)throw Error('sound');return r.arrayBuffer();}).catch(()=>null)]));
  function decode(key){
@@ -125,7 +126,45 @@ export function createScreamAudio(button){
   };
   if(buffers.has(key))play(buffers.get(key));else decode(key).then(play);
  }
- return {stop,footstep,crawlStep,clatter,potCue,
+ // The rhythm prototype reuses recorded, non-musical foot contacts as
+ // timing cues. No backing music is synthesized. All cues share the
+ // AudioContext's sample timeline, with a monotonic visual-only fallback.
+ function rhythmClock(){
+  const audio=ctx?.state==='running'&&!muted?ctx:null;
+  const now=()=>{
+   if(!audio)return performance.now()/1000;
+   const stamp=audio.getOutputTimestamp?.();
+   return stamp&&stamp.performanceTime>0&&Number.isFinite(stamp.contextTime)
+    ?stamp.contextTime+(performance.now()-stamp.performanceTime)/1000:audio.currentTime;
+  };
+  function cue(at,impact=false){
+   if(!audio||muted||audio.state!=='running')return;
+   const buffer=buffers.get(impact?'run0':'walk0');if(!buffer)return;
+   try{const src=audio.createBufferSource(),gain=audio.createGain();src.buffer=buffer;gain.gain.value=impact?.48:.24;
+    src.connect(gain);gain.connect(audio.destination);cueSources.add(src);
+    src.onended=()=>{cueSources.delete(src);src.disconnect();gain.disconnect();};
+    src.start(Math.max(audio.currentTime,at),0,Math.min(buffer.duration,impact?.19:.12));
+   }catch{}
+  }
+  // Use only the existing downloaded instrumental. Its playback starts
+  // at the same audio-clock origin as the chart. Never stretch or invent
+  // a missing beat. Trim playback naturally at the selected cue boundary.
+  function playTrack(at,duration){
+   const buffer=audio&&buffers.get('rhythmMusic');
+   if(!buffer||muted||audio.state!=='running')return false;
+   try{const src=audio.createBufferSource(),gain=audio.createGain();src.buffer=buffer;
+    const start=Math.max(audio.currentTime,at),length=Math.min(duration,buffer.duration);
+    gain.gain.setValueAtTime(.62,start);gain.gain.setValueAtTime(.62,start+Math.max(0,length-.08));
+    gain.gain.linearRampToValueAtTime(0,start+length);
+    src.connect(gain);gain.connect(audio.destination);cueSources.add(src);
+    src.onended=()=>{cueSources.delete(src);src.disconnect();gain.disconnect();};
+    src.start(start,0,length);return true;
+   }catch{return false;}
+  }
+  const preroll=audio?Math.max(.12,audio.currentTime-now()+.06):0;
+  return {now,cue,playTrack,preroll,audio:!!audio};
+ }
+ return {stop,footstep,crawlStep,clatter,potCue,rhythmClock,
   spatialFrame(position,direction,up,sourcePositions,enabled){
    if(!spatial)return;
    spatial.pose(position,direction,up);spatial.mute(muted||!enabled);
