@@ -20,8 +20,8 @@ const dist=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 const offset=(a,b)=>Math.atan2(Math.sin(a-b),Math.cos(a-b));
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const profiles={
- A:{rest:.15,curiosity:.48,chore:.12},
- B:{rest:.48,curiosity:.12,chore:.30},
+ A:{rest:.15,curiosity:.48,chore:.12,social:.23},
+ B:{rest:.48,curiosity:.12,chore:.30,social:.16},
  C:{cook:.5},
 };
 const bias={A:{'inspect-desk':.2,'relax-bedside':.15},B:{'rest-chair':.3,'check-wardrobe':.15},

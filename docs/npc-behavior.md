@@ -35,3 +35,6 @@ This is an architecture inspired by published talks and chapters, not a reproduc
 
 ## Implemented ambient foundation
 Nine activity definitions (six bedroom, three kitchen) use walkable furniture anchors, authored facing, durations, per-person need/bias, recent-activity cooldowns, deterministic seeded variation and exclusive reservations. Each task travels, faces, performs, completes or interrupts; failed progress releases the claim. Seven local fixed pose performances express inspect, tidy, look, relax, stir, prep and check, separate from navigation and the existing fear chain. Current cooking actions stay at the stove to preserve the playable kitchen ending. No synthetic voice was added.
+
+## Ambient social coordination
+The bedroom characters can invite one another once both have completed an ordinary activity and their social needs are high. The partner may decline if occupied. A coordinator chooses a nearby pair of safe rendezvous points, assigns initiator/listener, waits for both to approach and face each other, and alternates talk/listen performances. Participants retain separate perception and BT; urgent reactions cancel the whole conversation and release both to their own behavior. Cooking remains a separate role; no generated voice or new NPC is introduced.

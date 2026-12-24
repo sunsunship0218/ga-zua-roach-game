@@ -1,5 +1,6 @@
 import {nextNpcVoice} from './npc-voices.js';
 import {createRoutine,tickRoutine,interruptRoutine} from './npc-routine.js';
+import {createSocial,prepareSocial,tickSocial} from './npc-social.js';
 import {NEST,CHAIR,DOORWAY,KITCHEN_REFUGE,COOK_STATION,inKitchen} from './bedroom.js';
 import {createEndingState,consumeEndingEvents,kitchenPanic,advancePotEnding} from './ending-system.js';
 import {underFurniture,npcSpaceFree,segmentFurnitureBlocked} from './collision.js';
@@ -16,7 +17,7 @@ export const NPC_PROFILES=[
  {id:'B',name:'勇敢',start:{x:1.00,z:-.80},threshold:86,hearing:3.6,vision:1.48,courage:.8,run:1.68,patrol:[{x:1.05,z:-.8},{x:.8,z:-1.55},{x:1.15,z:-.3}]},
  {id:'C',name:'廚房',role:'cook',start:COOK_STATION,threshold:72,hearing:3.6,vision:1.52,courage:.45,run:1.60,patrol:[COOK_STATION]}
 ];
-export function createRound({seed=19}={}){return {status:'playing',time:0,activityClaims:{},goalLatched:false,ending:null,endingState:createEndingState(),npcs:NPC_PROFILES.map(profile=>({
+export function createRound({seed=19}={}){return {status:'playing',time:0,activityClaims:{},social:createSocial(),goalLatched:false,ending:null,endingState:createEndingState(),npcs:NPC_PROFILES.map(profile=>({
  profile,x:profile.start.x,z:profile.start.z,yaw:profile.role==='cook'?Math.PI:0,state:'Daily Routine',action:profile.role==='cook'?'cook':'wait',evacuated:false,speed:0,previousSpeed:0,
  bb:{fear:0,seen:false,lastSeen:null,lastSeenAt:-100,heard:null,heardUntil:0,lastFlight:-1,panicUntil:0,attackAt:0,attackReady:0,attackTarget:null,attackKind:null,kitchenReported:false,accidentStart:null,accidentDone:false,escapeTarget:null,escapeChosenAt:-100,escapeCheckAt:0,escapeCheckPos:null,escapeWaitUntil:0,escapeVisits:{},kitchenWarned:false,buzz:false,navRoute:null,helpFrom:null,assistReported:false,patrolIndex:0,waitUntil:3.5,searchArrivedAt:0,nextVoiceAt:0,recentVoices:[],voiceGroup:null,lastVoiceAt:-100,voiceProtectUntil:0},routine:createRoutine(profile,seed),animTime:0
  })),events:[],history:[],seq:0};}
@@ -187,7 +188,7 @@ function ambient(world,n,dt){
   emit:(type,payload)=>emit(world,type,payload)
  });
 }
-function daily(world,n,p,dt){change(n,'Daily Routine','wait');ambient(world,n,dt);}
+function daily(world,n,p,dt){change(n,'Daily Routine','wait');if(!tickSocial(world,n,dt,{navigate:(target,speed,step)=>navigatePlanned(world,n,target,speed,step),turn:(yaw,step)=>turn(n,yaw,step),emit:(type,payload)=>emit(world,type,payload)}))ambient(world,n,dt);}
 function cookEncounter(world,n,p){
  const e=world.endingState;
  return e.stage==='pursue'&&e.kitchenEntered&&inKitchen(p)&&dist(n,COOK_STATION)<.35&&
@@ -249,7 +250,15 @@ export function updateRound(world,p,dt){
   }else bb.fear-=dt*(n.state==='Panic'?5:12);
   bb.fear=clamp(bb.fear,0,100);
  }
- for(const n of world.npcs){if(n.evacuated){interruptRoutine(world,n);continue;}const selected=PRIORITY_SELECTOR.find(node=>node.condition(world,n,p));if(n.profile.role!=='cook'&&selected.name!=='Daily Routine')interruptRoutine(world,n,(type,payload)=>emit(world,type,payload));selected.tick(world,n,p,dt);}
+  const choices=world.npcs.map(n=>n.evacuated?null:PRIORITY_SELECTOR.find(node=>node.condition(world,n,p)));
+ const eligible=new Set(world.npcs.filter((n,i)=>choices[i]?.name==='Daily Routine'&&!n.bb.seen&&n.bb.fear<18).map(n=>n.profile.id));
+ prepareSocial(world,eligible,(type,payload)=>emit(world,type,payload));
+ for(const [i,n] of world.npcs.entries()){
+  const selected=choices[i];
+  if(!selected){interruptRoutine(world,n);continue;}
+  if(n.profile.role!=='cook'&&selected.name!=='Daily Routine')interruptRoutine(world,n,(type,payload)=>emit(world,type,payload));
+  selected.tick(world,n,p,dt);
+ }
  // A sustained reaction may emit additional voice lines. These do not feed fear back into the BT.
  for(const n of world.npcs){if(n.evacuated)continue;const voice=nextNpcVoice(n,p,world.time);if(voice)emit(world,'VoiceEvent',{source:n.profile.id,x:n.x,z:n.z,...voice});}
  // Deliver each scream event independently of sound playback. One event per panic entry.
