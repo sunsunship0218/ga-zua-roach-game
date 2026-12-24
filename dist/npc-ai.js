@@ -4,7 +4,7 @@ import {createSlipper,holdsSlipper,tickSlipper,cancelPickup} from './npc-slipper
 import {rememberThreat,knownThreat,perceivedConcern} from './npc-perception.js';
 import {createSocial,prepareSocial,tickSocial,rememberSocialScare} from './npc-social.js';
 import {NEST,CHAIR,DOORWAY,HOUSE,KITCHEN_REFUGE,COOK_STATION,inKitchen} from './bedroom.js';
-import {createEndingState,consumeEndingEvents,kitchenPanic,advancePotEnding} from './ending-system.js';
+import {ENDINGS,createEndingState,consumeEndingEvents,kitchenPanic,advancePotEnding} from './ending-system.js';
 import {underFurniture,npcSpaceFree,segmentFurnitureBlocked} from './collision.js';
 import {DEFENSE_ENCOUNTER,attackWindup} from './rhythm-defense.js';
 import {npcSegmentClear,planNpcPath,KITCHEN_SPOTS} from './npc-navigation.js';
@@ -179,7 +179,9 @@ export function resolveRhythmDefense(world,id,grade){
  world.events=[];world.rhythmDefense=null;
  bb.attackAt=0;bb.attackTarget=null;bb.attackReady=world.time+(hit?1.15:grade==='perfect'?2.8:2.0);
  emit(world,'AttackResolvedEvent',{source:q.source,hit,kind:'slipper',parried:!hit,grade,x:target.x,z:target.z});
- if(hit){world.status='lost';emit(world,'HitEvent',{source:q.source,kind:'slipper'});return true;}
+ if(hit){world.status='lost';world.ending='squash';world.endingState.stage='squash';world.endingState.ending=ENDINGS.squash;
+  world.endingState.squashHit={source:q.source,target:{...target}};
+  emit(world,'HitEvent',{source:q.source,kind:'slipper'});emit(world,'SquashStartedEvent',{source:q.source,target:{...target}});return true;}
  // The prop has one owner. A successful parry disarms the attacker, then
  // makes it recoverable at a safe floor position after a short flight.
  const s=world.slipper,dx=n.x-target.x,dz=n.z-target.z,len=Math.hypot(dx,dz)||1;

@@ -29,6 +29,8 @@ import {comboPerformance,strikePerformance,recoilPerformance,lowStance,applyStri
 import {RHYTHM_CHART} from './rhythm-chart.js';
 import {createRhythmOverlay} from './rhythm-overlay.js';
 import {createParryVFX} from './parry-vfx.js';
+import {createSquashShot,squashDirector,squashPose,squashCameraPose,squashAttackPose,SQUASH_CUT,SQUASH_IMPACT,SQUASH_CARD_AT,SQUASH_DURATION} from './squash-ending.js';
+import {createSquashVFX} from './squash-vfx.js';
 import {createNpcAnimator} from './npc-animation.js';
 import {createNpcPerformance,selectNpcPerformance} from './npc-performance.js';
 import {activityTarget,applyActivityPose,seatedOffset} from './npc-activity-contact.js';
@@ -239,7 +241,8 @@ function applyPose(){
    // Use authored kneeling and standing bases; avoid an unrelated punch loop.
    const weight=1-performanceState.release;
    visualClips=visualClips.map(([c,p,w])=>[c,p,w*(1-weight)]);
-   visualClips.push(['Idle_Loop',.15,weight*(1-low)],['Fixing_Kneeling',.20*performanceState.crouch,weight*low]);
+   const finishingSquash=rhythmResult?.squash&&rhythmPose?.source===n.profile.id;
+   visualClips.push(['Idle_Loop',.15,weight*(1-low)],['Fixing_Kneeling',(finishingSquash?.48:.20)*performanceState.crouch,weight*low]);
    const merged=new Map();for(const [c,p,w] of visualClips){if(w<=.00001)continue;const old=merged.get(c);merged.set(c,old?[c,(old[1]*old[2]+p*w)/(old[2]+w),old[2]+w]:[c,p,w]);}
    visualClips=[...merged.values()];
   }
@@ -314,13 +317,13 @@ function applyPose(){
 let rhythmPose=null;
 let world=createRound({seed:Math.floor(Math.random()*2**32),rhythmDefense:true});
 const models=world.npcs.map(makeHuman);
-const slipperVisual=createSlipperVisual(THREE,scene,slipperAsset),parryVFX=createParryVFX(THREE,scene);
+const slipperVisual=createSlipperVisual(THREE,scene,slipperAsset),parryVFX=createParryVFX(THREE,scene),squashVFX=createSquashVFX(THREE,scene);
 const audioSystem=createScreamAudio($('mute')), goal=$('goal'), nestWay=$('nestWay'), nestLabel=$('nestLabel'), hideState=$('hideState');
 const rhythmOverlay=createRhythmOverlay({panel:$('rhythmDefense'),track:$('rhythmTrack'),note:$('rhythmNote'),button:$('rhythmTarget'),result:$('rhythmResult'),prompt:$('rhythmPrompt')});
 let rhythmSession=null,rhythmClock=null,rhythmFeedbackUntil=0,parryHitstopUntil=0,rhythmFocusWeight=0;
-let rhythmFocusActor=null,rhythmPending=null,rhythmResult=null;
+let rhythmFocusActor=null,rhythmPending=null,rhythmResult=null,squashSnapshot=null;
 function clearRhythm(){
- rhythmSession=null;rhythmClock=null;rhythmPose=null;rhythmPending=null;rhythmResult=null;rhythmFeedbackUntil=0;parryVFX.reset();rhythmOverlay.hide();document.body.dataset.rhythm='idle';
+ rhythmSession=null;rhythmClock=null;rhythmPose=null;rhythmPending=null;rhythmResult=null;rhythmFeedbackUntil=0;parryVFX.reset();squashVFX.reset();rhythmOverlay.hide();document.body.dataset.rhythm='idle';
 }
 function startRhythm(){
  if(!world.rhythmDefense||rhythmSession||paused)return;
@@ -353,6 +356,12 @@ function tickRhythm(now){
   const hit=rhythmSession.advance(t);
   // For each contact, sample the held prop before applying feedback.
   if(hit)rhythmPending={hit,id:world.rhythmDefense.id};
+ }else if(rhythmResult?.squash){
+  const t=Math.max(0,(now-rhythmResult.start)/1000);rhythmResult.age=t;
+  const floor=rhythmResult.squash.floor,impactTarget={...rhythmResult.pose.target,y:Math.max(floor-.02,rhythmResult.pose.target.y-.02)};
+  rhythmPose={...rhythmResult.pose,target:impactTarget,performance:squashAttackPose(rhythmResult.pose.performance,t)};
+  if(t>.27)rhythmOverlay.hide();
+  if(t>=SQUASH_DURATION){world.endingState.stage='complete';clearRhythm();setPaused(true);showEnding('squash');}
  }else if(rhythmResult){
   const elapsed=Math.max(0,(now-rhythmResult.start)/1000-RHYTHM_DEFENSE.hitstop);
   rhythmPose={...rhythmResult.pose,performance:{...recoilPerformance(rhythmResult.grade,elapsed),power:rhythmResult.pose.performance.power}};
@@ -373,9 +382,10 @@ function finishRhythm(now){
  const event=world.events.find(e=>e.type==='SlipperParriedEvent');
  if(event){const contact=slipperVisual.contact(new THREE.Vector3());parryVFX.trigger({...event,x:contact.x,y:contact.y,z:contact.z},now/1000);rhythmClock.cue(rhythmClock.now(),true);}
  parryHitstopUntil=now+RHYTHM_DEFENSE.hitstop*1000;
- if(grade==='miss')rhythmClock.stopTrack();
- rhythmResult={grade,pose,start:now};
- rhythmSession=null;rhythmClock=null;rhythmFeedbackUntil=now+(PERFORMANCE_RECOVERY+RHYTHM_DEFENSE.hitstop)*1000;
+ if(grade==='miss'){rhythmClock.stopTrack();rhythmClock.cue(rhythmClock.now()+SQUASH_IMPACT,true);}
+ const actor=world.npcs.find(n=>n.profile.id===pose.source);
+ rhythmResult={grade,pose,start:now,age:0,squash:grade==='miss'?createSquashShot(pose.target,actor,heading):null};
+ rhythmSession=null;rhythmClock=null;rhythmFeedbackUntil=now+(grade==='miss'?SQUASH_CUT:PERFORMANCE_RECOVERY+RHYTHM_DEFENSE.hitstop)*1000;
  document.body.dataset.rhythm='result';rhythmOverlay.feedback(grade);
  console.info('RhythmDefense: '+grade);
 }
@@ -490,10 +500,10 @@ function refreshCollection(){
 }
 function showEnding(id,review=false){
  const ending=id&&Object.hasOwn(ENDINGS,id)?ENDINGS[id]:null,overlay=$('roundEnd');
- reviewingEnding=review;overlay.classList.toggle('fire-result',!!ending);overlay.classList.toggle('pot-result',id==='pot');
+ reviewingEnding=review;overlay.classList.toggle('fire-result',!!ending);overlay.classList.toggle('pot-result',id==='pot');overlay.classList.toggle('squash-result',id==='squash');
  $('roundTitle').textContent=ending?.title||'被抓到了！';
  $('roundImage').hidden=!ending;
- if(ending){$('roundImage').src=ending.image;$('roundImage').alt=ending.title;}else $('roundImage').removeAttribute('src');
+ if(ending){$('roundImage').src=id==='squash'?(squashSnapshot||ending.image):ending.image;$('roundImage').alt=ending.title;}else $('roundImage').removeAttribute('src');
  $('roundText').hidden=!!ending;$('roundText').textContent=ending?'':'挑戰失敗';
  $('retry').textContent=review?'返回':'再玩一次';$('home').hidden=review;
  $('potCredits').hidden=true;overlay.hidden=false;
@@ -502,7 +512,7 @@ function showEnding(id,review=false){
 refreshCollection();
 $('collection').addEventListener('click',()=>{refreshCollection();$('endingCollection').hidden=false;});
 $('collectionBack').addEventListener('click',()=>{$('endingCollection').hidden=true;});
-function currentDirection(){const age=potElapsed(world);return age>=0?potDirector(age):endingDirection(fireElapsed(world));}
+function currentDirection(){if(rhythmResult?.squash)return squashDirector(rhythmResult.age||0);if(world.ending==='squash'&&world.endingState.stage==='complete')return squashDirector(SQUASH_DURATION);const age=potElapsed(world);return age>=0?potDirector(age):endingDirection(fireElapsed(world));}
 
 function updateMode(){document.body.dataset.flight=flying?(gliding?'glide':'powered'):'ground';}
 function flap(){
@@ -541,7 +551,7 @@ function land(n=null){
 let potClimbing=false;
 function playerState(){return {x:roach.position.x,z:roach.position.z,y:altitude,flying,flightID,flightAge,perchedOn,potClimbing};}
 function toggleView(){if(currentDirection().directing||world.rhythmDefense||rhythmResult)return;overview=!overview;cinematic.reset();flightCinema.reset();$('view').textContent=overview?'蟑螂視角':'俯視視角';if(!paused)root.focus();}
-function reset(){potClimbing=false;clearRhythm();parryVFX.reset();parryHitstopUntil=0;rhythmFocusWeight=0;rhythmFocusActor=null;freeLook.reset();mobilePilot.reset();potEntryCamera=null;$('potSplashLens').setAttribute('hidden','');camera.userData.potPOV=false;$('potCredits').hidden=true;$('endingCollection').hidden=true;body.rotation.set(0,0,0);authoredRoach?.reset();audioSystem.stop();cinematic.reset();flightCinema.reset();groundMotor.reset();groundSense.reset();wingBoost.reset();headPerformance.reset();roach.position.set(0,.006,.80);flying=gliding=false;altitude=verticalVelocity=velocityX=velocityZ=bank=heading=yaw=camYaw=airHeading=airSpeed=blockedFor=groundFallVelocity=0;pitch=camPitch=groundPitch=.42;flightID=0;flightAge=99;perchedOn=null;perchOffset=null;resetNPC();$('fireCurtain').style.setProperty('--cut-fade','0');$('fireCurtain').style.setProperty('--cut-bars','0');document.body.dataset.fireCinema='false';document.body.style.setProperty('--cinema-ui-opacity','1');updateMode();}
+function reset(){squashSnapshot=null;roach.scale.setScalar(.034);potClimbing=false;clearRhythm();parryVFX.reset();parryHitstopUntil=0;rhythmFocusWeight=0;rhythmFocusActor=null;freeLook.reset();mobilePilot.reset();potEntryCamera=null;$('potSplashLens').setAttribute('hidden','');camera.userData.potPOV=false;$('potCredits').hidden=true;$('endingCollection').hidden=true;body.rotation.set(0,0,0);authoredRoach?.reset();audioSystem.stop();cinematic.reset();flightCinema.reset();groundMotor.reset();groundSense.reset();wingBoost.reset();headPerformance.reset();roach.position.set(0,.006,.80);flying=gliding=false;altitude=verticalVelocity=velocityX=velocityZ=bank=heading=yaw=camYaw=airHeading=airSpeed=blockedFor=groundFallVelocity=0;pitch=camPitch=groundPitch=.42;flightID=0;flightAge=99;perchedOn=null;perchOffset=null;resetNPC();$('fireCurtain').style.setProperty('--cut-fade','0');$('fireCurtain').style.setProperty('--cut-bars','0');document.body.dataset.fireCinema='false';document.body.style.setProperty('--cinema-ui-opacity','1');updateMode();}
 function setPaused(value){paused=value;if(value){clearRhythm();audioSystem.stop();wingBoost.reset();groundMotor.reset();}document.body.dataset.paused=String(value);$('pauseScreen').hidden=!value||!started||world.status!=='playing';input.clear();if(!paused)root.focus();}
 function begin(){reviewingEnding=false;started=true;$('startScreen').hidden=true;reset();setPaused(false);}
 $('start').addEventListener('click',begin);
@@ -691,8 +701,8 @@ let prev=performance.now();function frame(now){
  for(const {wing,s} of wings){wing.rotation.y=THREE.MathUtils.lerp(wing.rotation.y,s*(flying?.80:prep*.65),1-Math.exp(-dt*10));wing.rotation.z=s*(flying?.33:prep*.28);}
  for(const {f,s} of flyWings){f.visible=flying||altitude>landingHeight+.035;f.rotation.y=s*.78;f.rotation.z=s*Math.sin(clock*54)*(gliding&&!flapping?.12:.52);}
  const headPose=headPerformance.tick(active?dt:0,{vx:velocityX,vz:velocityZ,yaw:camYaw,heading,vertical:verticalVelocity,flying,grounded:!flying&&Math.abs(altitude-landingHeight)<.003,phase:insect.phase,launchPrep:prep,enabled:cinematicEnabled});
- const deathAge=potElapsed(world),dying=deathAge>=0&&deathAge<POT_STRUGGLE_END;
- const footContacts=authoredRoach?.tick(active||(deathAge>=0&&deathAge<POT_DEATH_END)?dt:0,{flying:deathAge>=0?dying:flying,gliding:deathAge>=0?false:gliding,flapping:dying||flapping,moving:active&&moving,speed:Math.hypot(velocityX,velocityZ),clock,cinematic:cinematicEnabled,launchPrep:prep,sense:insect,viewPitch:camPitch,groundDistance,bodyBob:insect.bodyBob,headPose,supportHeight:landingHeight,grounded:!flying&&Math.abs(altitude-landingHeight)<.003,heading});
+ const deathAge=potElapsed(world),dying=deathAge>=0&&deathAge<POT_STRUGGLE_END,squashing=!!rhythmResult?.squash;
+ const footContacts=authoredRoach?.tick(active||squashing||(deathAge>=0&&deathAge<POT_DEATH_END)?dt:0,{flying:squashing?false:deathAge>=0?dying:flying,gliding:squashing||deathAge>=0?false:gliding,flapping:!squashing&&(dying||flapping),moving:active&&moving,speed:Math.hypot(velocityX,velocityZ),clock,cinematic:cinematicEnabled,launchPrep:prep,sense:insect,viewPitch:camPitch,groundDistance,bodyBob:insect.bodyBob,headPose,supportHeight:landingHeight,grounded:!flying&&Math.abs(altitude-landingHeight)<.003,heading});
  if(active&&footContacts?.length)audioSystem.crawlStep(footContacts[0]);
  audioSystem.wing({flying:active&&flying,gliding,flapping,speed:Math.hypot(velocityX,velocityZ)});
  const p={...playerState(),previous:previousPlayer};if(!paused&&world.status==='playing'&&!world.rhythmDefense){
@@ -713,9 +723,12 @@ let prev=performance.now();function frame(now){
  finishRhythm(now);
  bedroom.kitchenAction(world);
  const fireShot=fireVFX.tick(world,inputMode==='touch'||software),potAge=potElapsed(world),potActive=potAge>=0,direction=currentDirection();
+ const squash= rhythmResult?.squash?rhythmResult:null,squashWide=!!squash&&squash.age>=SQUASH_CUT;
+ squashVFX.tick(squash?.age??-1,squash?.squash);
  const potPOV=potActive&&!!potEntryCamera&&potAge<POT_CUT_AT,wide=(overview&&!world.rhythmDefense&&!rhythmResult)||direction.wide||(potActive&&!potPOV);
  const wet=potSplashLens(potAge),wetLens=$('potSplashLens');wetLens.toggleAttribute('hidden',wet.opacity<=0);wetLens.style.opacity=String(wet.opacity);wetLens.style.transform='translateY('+(wet.slide*100)+'%)';
  camera.userData.potPOV=potPOV;
+ if(squash){const p=squashPose(squash.age,squash.squash);roach.position.set(p.x,p.y,p.z);roach.scale.set(.034*p.scaleX,.034*p.scaleY,.034*p.scaleZ);roach.rotation.y=p.yaw;body.position.y=0;body.rotation.set(0,0,0);}else if(world.ending!=='squash')roach.scale.setScalar(.034);
  if(potActive){const pose=potPose(potAge,world.endingState.potEntry);roach.position.set(pose.x,pose.y,pose.z);roach.rotation.y=heading+pose.yaw;body.position.y=0;body.rotation.set(pose.pitch,0,pose.roll);$('potCredits').hidden=direction.credits<=0||world.status!=='playing';$('potCredits').style.opacity=String(direction.credits);if(direction.creditCard){putText($('potCreditRole'),direction.creditCard.role);putText($('potCreditName'),direction.creditCard.name);}}
  if(direction.directing&&document.body.dataset.fireCinema!=='true')input.clear();
  document.body.dataset.fireCinema=direction.directing?'true':'false';
@@ -728,11 +741,12 @@ let prev=performance.now();function frame(now){
  style.key=heat>0?new THREE.Color(0xffd2a0).lerp(new THREE.Color(0xff8b43),heat*.75).getHex():0xffd2a0;
  sun.color.set(style.key);style.keyPower=3.5+heat*1.3;sun.intensity=style.keyPower;
  updateHUD(p);shadow.position.x=ring.position.x=roach.position.x;shadow.position.z=ring.position.z=roach.position.z;shadow.material.opacity=.12;shadow.scale.setScalar(.038);ring.scale.setScalar(.048);
- ceilingMesh.visible=!wide;bedroom.walls.front.visible=!wide;bedroom.walls.right.visible=!wide;bedroom.partition.visible=!wide;bedroom.cutaway.visible=wide;camera.near=gameplayNearPlane(wide);camera.userData.overview=wide;camera.userData.hotPotShot=potActive&&!potPOV;scene.fog.near=wide?17:6;scene.fog.far=wide?32:18;roach.visible=!potPOV&&(wide||!!authoredRoach);if(authoredRoach)authoredRoach.worldModel.visible=true;shadow.visible=wide&&!potActive;ring.visible=wide&&!potActive;viewmodel.visible=!wide;
+ ceilingMesh.visible=!wide;bedroom.walls.front.visible=!wide;bedroom.walls.right.visible=!wide;bedroom.partition.visible=!wide;bedroom.cutaway.visible=wide;camera.near=gameplayNearPlane(wide);camera.userData.overview=wide;camera.userData.hotPotShot=potActive&&!potPOV;scene.fog.near=wide?17:6;scene.fog.far=wide?32:18;roach.visible=!potPOV&&(wide||!!authoredRoach);if(authoredRoach)authoredRoach.worldModel.visible=true;shadow.visible=wide&&!potActive&&!squash;ring.visible=wide&&!potActive&&!squash;viewmodel.visible=!wide;
  flightShot=flightCinema.tick(dt,{enabled:cinematicEnabled,flying,overview:false,mobile:inputMode==='touch',yaw:camYaw,vx:velocityX,vz:velocityZ,vy:verticalVelocity});
  // Apply visual attitude to the actual roach model in the overview as well.
- if(!potActive){body.rotation.z=cinematicEnabled?(flying?flightShot.roll:insect.headRoll):0;if(flying&&cinematicEnabled)body.rotation.x+=flightShot.pitch*.75;}
- if(potPOV){
+ if(!potActive&&!squash){body.rotation.z=cinematicEnabled?(flying?flightShot.roll:insect.headRoll):0;if(flying&&cinematicEnabled)body.rotation.x+=flightShot.pitch*.75;}
+ if(squashWide){const shot=squashCameraPose(squash.age,squash.squash,camera.aspect);camera.fov=shot.fov;camera.position.set(shot.x,shot.y,shot.z);camera.lookAt(shot.focus.x,shot.focus.y,shot.focus.z);camera.near=.004;camera.userData.macroLens={blur:0,focus:.22};}
+ else if(potPOV){
   const shot=potCameraTransition(potAge,potEntryCamera,potCameraPose(camera.aspect));
   camera.fov=shot.fov;camera.position.set(shot.x,shot.y,shot.z);camera.quaternion.copy(potEntryCamera.rotation);
   camera.userData.macroLens={blur:0,focus:.18};
@@ -789,6 +803,7 @@ let prev=performance.now();function frame(now){
  parryVFX.tick(now/1000,camera);
  audioSystem.spatialFrame(camera.position,audioForward,audioUp,models.map((m,i)=>[world.npcs[i].profile.id,m.voicePosition()]),!paused&&world.status==='playing');
  camera.updateProjectionMatrix();renderView(now);
+ if(squashWide&&!squashSnapshot&&squash.age>=SQUASH_CARD_AT&&squash.age<2.5){try{squashSnapshot=renderer.domElement.toDataURL('image/webp',.86);}catch{}}
  flightStreaks.draw(direction.directing||wide?0:(camera.userData.macroLens?.flow||0),clock,flightShot.roll,inputMode==='touch');
  if(world.endingState.stage==='pursue'){
  const inside=inKitchen(roach.position);

@@ -2,11 +2,11 @@
 import {inKitchen} from './bedroom.js';
 import {fireTimeline,fireElapsed} from './fire-timeline.js';
 import {potEntry,potElapsed,potIsHot,POT_DURATION,POT_MUSIC_START} from './hot-pot.js';
-export const ENDINGS=Object.freeze({fire:{id:'fire',title:'燒毀！',image:'./assets/fire-ending-photo.png'},pot:{id:'pot',title:'今晚加菜！呷飯囉！',image:'./assets/pot-ending-photo.png'}});
+export const ENDINGS=Object.freeze({squash:{id:'squash',title:'\u62cd\u6241\uff01',image:'./assets/squash-ending-photo.webp'},fire:{id:'fire',title:'燒毀！',image:'./assets/fire-ending-photo.png'},pot:{id:'pot',title:'今晚加菜！呷飯囉！',image:'./assets/pot-ending-photo.png'}});
 const CHAIN_WINDOW=8;
 export function createEndingState(){
  return {stage:'scare',screamAt:new Map(),relayAt:-Infinity,goalAt:-Infinity,
-  kitchenEntered:false,kitchenAt:null,accidentAt:null,potAt:null,potEntry:null,potMusic:false,ending:null};
+  kitchenEntered:false,kitchenAt:null,accidentAt:null,potAt:null,potEntry:null,potMusic:false,squashHit:null,ending:null};
 }
 // Return true for the entire pot cinematic so NPC AI cannot interrupt it.
 export function advancePotEnding(world,p,emit){
