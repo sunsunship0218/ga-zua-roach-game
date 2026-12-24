@@ -40,3 +40,12 @@ export function portraitViewmodelOffset(aspect){
  const narrow=clamp((.90-aspect)/.45,0,1);
  return {y:-.015*narrow,z:-.019*narrow};
 }
+
+// The HUD compass follows the rendered view, including wall free-look and
+// overview/cinematic transitions. Body heading alone can mislead the player.
+export function cameraRelativeBearing(dx,dz,view,fallbackYaw=0){
+ if(Math.hypot(dx,dz)<1e-6)return 0;
+ const yaw=Math.hypot(view.x,view.z)>.001?Math.atan2(-view.x,-view.z):fallbackYaw;
+ const a=yaw-Math.atan2(-dx,-dz);
+ return Math.atan2(Math.sin(a),Math.cos(a));
+}

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {balancedViewPitch,balancedCameraEffects,ceilingAwarePitch,gameplayNearPlane,portraitViewmodelOffset} from '../dist/camera-balance.js';
+import {balancedViewPitch,balancedCameraEffects,ceilingAwarePitch,gameplayNearPlane,portraitViewmodelOffset,cameraRelativeBearing} from '../dist/camera-balance.js';
 const shot={roll:.36,pitch:.24,surge:1,flow:1},lens={fov:13,shakeY:.002,shakePitch:.03,shakeRoll:.02,blur:4.7};
 const desktop=balancedCameraEffects(shot,lens,{mobile:false,enabled:true}),phone=balancedCameraEffects(shot,{...lens,fov:8.5},{mobile:true,enabled:true});
 assert.ok(phone.roll>0&&phone.roll<=.131&&desktop.roll>phone.roll&&desktop.roll<=.175);
@@ -27,3 +27,13 @@ const portrait=portraitViewmodelOffset(390/844),middle=portraitViewmodelOffset(.
 assert.ok(portrait.z<-.018&&portrait.y<-.014);
 assert.ok(middle.z>portrait.z&&middle.z<0&&middle.y>portrait.y);
 assert.deepEqual(portraitViewmodelOffset(.3),{y:-.015,z:-.019});
+
+// North/front, right, left and behind, regardless of view tilt.
+const front={x:0,y:.5,z:-.86},left={x:-.86,y:.5,z:0};
+assert.ok(Math.abs(cameraRelativeBearing(0,-1,front))<1e-8);
+assert.ok(Math.abs(cameraRelativeBearing(1,0,front)-Math.PI/2)<1e-8);
+assert.ok(Math.abs(cameraRelativeBearing(-1,0,front)+Math.PI/2)<1e-8);
+assert.ok(Math.abs(Math.abs(cameraRelativeBearing(0,1,front))-Math.PI)<1e-8);
+assert.ok(Math.abs(cameraRelativeBearing(0,-1,left)-Math.PI/2)<1e-8);
+assert.ok(Math.abs(cameraRelativeBearing(1,0,{x:0,y:1,z:0},0)-Math.PI/2)<1e-8);
+assert.equal(cameraRelativeBearing(0,0,front),0);

@@ -1,7 +1,7 @@
 import * as THREE from './vendor/three.module.min.js';
 import {createCinematicCamera,baseFov,chooseFocus} from './cinematic-camera.js';
 import {NPC_POSE_GROUP_SCALE} from './valid-npc-map.js';
-import {balancedViewPitch,balancedCameraEffects,ceilingAwarePitch,gameplayNearPlane,portraitViewmodelOffset} from './camera-balance.js';
+import {balancedViewPitch,balancedCameraEffects,ceilingAwarePitch,gameplayNearPlane,portraitViewmodelOffset,cameraRelativeBearing} from './camera-balance.js';
 import {createMacroDOF} from './macro-dof.js';
 import {createMobileRenderBudget,createIdleFrameGate} from './mobile-render-budget.js';
 import {createAO,loadHDR,loadSurfaces,qualityProfile} from './render-quality.js';
@@ -862,7 +862,7 @@ let prev=performance.now();const idleFrameGate=createIdleFrameGate();function fr
  else if(inside&&roach.position.x<6.4&&roach.position.z>-.05)target={x:6.64,z:.82};
  else if(inside&&roach.position.x<6.4)target={x:6.64,z:roach.position.z< -1.65?-2.1:.82};
  label(nestLabel,new THREE.Vector3(target.x,.20,target.z));
- const dx=target.x-roach.position.x,dz=target.z-roach.position.z;const relative=Math.atan2(-dx,-dz)-eyeYaw;const arrow=THREE.MathUtils.euclideanModulo(relative+Math.PI,Math.PI*2)-Math.PI;$('nestPointer').style.transform='rotate('+(-arrow)+'rad)';putText($('nestDist'),Math.hypot(dx,dz).toFixed(1)+' m');
+ const dx=target.x-roach.position.x,dz=target.z-roach.position.z;const arrow=cameraRelativeBearing(dx,dz,audioForward,eyeYaw);$('nestPointer').style.transform='rotate('+arrow+'rad)';putText($('nestDist'),Math.hypot(dx,dz).toFixed(1)+' m');
  }
  requestAnimationFrame(frame);
 }
