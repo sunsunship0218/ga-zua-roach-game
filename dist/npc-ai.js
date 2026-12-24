@@ -31,41 +31,48 @@ function segmentBlocked(a,b){
 }
 function canSee(n,p){if(isHidden(p))return false;const d=dist(n,p);if(d<.22)return true;if(d>n.profile.vision+(p.flying?.20:0))return false;const facing=Math.cos(angle(n,p)-n.yaw);return facing>-.15&&!segmentBlocked(n,p);}
 function free(world,n,x,z){return npcSpaceFree(x,z)&&dist({x,z},NEST)>.34&&world.npcs.every(o=>o===n||o.evacuated||dist(o,{x,z})>.32);}
-function navigate(world,n,target,speed,dt,away=false){
+function navigate(world,n,target,speed,dt,away=false,planned=false){
  // Route through the doorway rather than steering directly through a wall.
- if(!away&&Math.abs(n.x-target.x)>.18&&((n.x<DOORWAY.x-.12&&target.x>DOORWAY.x+.12)||(n.x>DOORWAY.x+.12&&target.x<DOORWAY.x-.12))){
+ if(!away&&!planned&&Math.abs(n.x-target.x)>.18&&((n.x<DOORWAY.x-.12&&target.x>DOORWAY.x+.12)||(n.x>DOORWAY.x+.12&&target.x<DOORWAY.x-.12))){
   if(Math.abs(n.z-DOORWAY.z)>.26)target={x:DOORWAY.x+(n.x<DOORWAY.x?-.52:.52),z:DOORWAY.z};
   else target={x:DOORWAY.x+(n.x<DOORWAY.x?.56:-.56),z:DOORWAY.z};
  }
  const base=angle(n,target)+(away?Math.PI:0);
  // Accelerate and brake within the same BT action, so locomotion isn't a
  // constant speed as soon as an NPC decides to flee or investigate.
- const desired=away?speed:Math.min(speed,Math.sqrt(2*3.8*Math.max(0,dist(n,target)-.10)));
+ const desired=away?speed:Math.min(speed,Math.sqrt(2*3.8*Math.max(0,dist(n,target)-(planned?.015:.10))));
  const previous=n.previousSpeed||0,actual=previous+clamp(desired-previous,-4.8*dt,3.3*dt);
  const step=away?actual*dt:Math.min(actual*dt,dist(n,target));let choice=0,best=-1e9,found=false;
- for(const offset of [0,.35,-.35,.75,-.75,1.25,-1.25,1.75,-1.75,2.5,-2.5,Math.PI]){
+ for(const offset of (planned?[0,.35,-.35,.75,-.75,1.25,-1.25]:[0,.35,-.35,.75,-.75,1.25,-1.25,1.75,-1.75,2.5,-2.5,Math.PI])){
   const a=base+offset,dx=Math.sin(a),dz=Math.cos(a),x=n.x+step*dx,z=n.z+step*dz;if(!free(world,n,x,z))continue;
-  const horizon=free(world,n,n.x+dx*.34,n.z+dz*.34);const score=Math.cos(offset)*2+Math.cos(a-n.yaw)*.8+(horizon?1:-2);
+  const lookAhead=planned?Math.min(.34,dist(n,target)):.34;
+  const horizon=free(world,n,n.x+dx*lookAhead,n.z+dz*lookAhead);const score=Math.cos(offset)*2+Math.cos(a-n.yaw)*.8+(horizon?1:-2);
   if(score>best){best=score;choice=a;found=true;}
  }
  if(found){n.x+=Math.sin(choice)*step;n.z+=Math.cos(choice)*step;turn(n,choice,dt);n.speed=dt>0?step/dt:0;}else turn(n,base,dt);
 }
 function navigatePlanned(world,n,target,speed,dt){
  const bb=n.bb;
- // Keep the route stable and update only if goal changes, a route is blocked,
- // or the actor fails to make progress. Tiny 20cm grid, no per-frame A*.
+ // A moving target updates at a bounded cadence. A stored path already
+ // includes the doorway and obstacle corners, so do not steer it again.
  let nav=bb.navRoute;
- const changed=!nav||dist(nav.target,target)>.12;
- if(changed||world.time>=nav.retryAt&&nav.stalled){
-  nav=bb.navRoute={target:copy(target),path:planNpcPath(n,target),index:0,
-    checkAt:world.time+.6,last:copy(n),retryAt:world.time+.35,stalled:false};
+ const change=nav?dist(nav.target,target):Infinity;
+ if(!nav||change>.80||change>.22&&world.time>=nav.retryAt||nav.stalled&&world.time>=nav.retryAt){
+  const path=planNpcPath(n,target);
+  nav=bb.navRoute={target:copy(target),path,index:0,checkAt:world.time+.65,
+   retryAt:world.time+.32,stalled:false,lastDistance:Infinity,lastIndex:-1};
  }
- if(!nav.path.length){navigate(world,n,target,speed,dt);nav.stalled=true;return;}
- while(nav.index<nav.path.length-1&&dist(n,nav.path[nav.index])<.15)nav.index++;
- const point=nav.path[nav.index];
- if(world.time>=nav.checkAt){nav.stalled=dist(n,nav.last)<.12&&dist(n,target)>.30;
-   nav.last=copy(n);nav.checkAt=world.time+.6;}
- navigate(world,n,point,speed,dt);
+ if(!nav.path.length){nav.stalled=true;turn(n,angle(n,target),dt);return true;}
+ while(nav.index<nav.path.length-1&&dist(n,nav.path[nav.index])<.14&&npcSegmentClear(n,nav.path[nav.index+1]))nav.index++;
+ const point=nav.path[nav.index],remaining=dist(n,point);
+ if(nav.index===nav.path.length-1&&remaining<.14){
+  nav.stalled=false;turn(n,angle(n,target),dt);return true;
+ }
+ if(world.time>=nav.checkAt){
+  nav.stalled=nav.lastIndex===nav.index&&nav.lastDistance-remaining<.055;
+  nav.lastIndex=nav.index;nav.lastDistance=remaining;nav.checkAt=world.time+.65;
+ }
+ navigate(world,n,point,speed,dt,false,true);return false;
 }
 function emit(world,type,payload){const e={type,id:++world.seq,time:world.time,...payload};world.events.push(e);world.history.unshift(e);world.history=world.history.slice(0,10);return e;}
 function change(n,state,action){n.state=state;n.action=action;}
@@ -134,13 +141,16 @@ function kitchenResponse(world,n,p,dt){
   emit(world,'KitchenWarningEvent',{source:n.profile.id,x:n.x,z:n.z,radius:3.6});
   emit(world,'VoiceEvent',{source:n.profile.id,x:n.x,z:n.z,clip:n.profile.id==='A'?'a_run':'b_run',level:'panic',intensity:.8});
  }
- const seenClose=(bb.seen||bb.buzz)&&dist(n,p)<1.0;
+ const seenClose=(bb.seen||bb.buzz)&&dist(n,p)<1.15;
  if(bb.escapeTarget&&dist(n,bb.escapeTarget)<.25){
-  if(seenClose){chooseKitchenSpot(world,n,p);}
+  if(seenClose&&world.time-bb.escapeChosenAt>.65){chooseKitchenSpot(world,n,p);}
   else{
-   if(!bb.escapeWaitUntil)bb.escapeWaitUntil=world.time+(n.profile.id==='A'?.48:.60);
-   if(world.time<bb.escapeWaitUntil){n.action='panicWait';turn(n,bb.seen?angle(n,p):n.yaw+dt*.7,dt);return;}
-   chooseKitchenSpot(world,n,p);
+   // Refuge is a destination, not a permanent patrol. Wait until a
+   // genuine nearby threat makes the spot unsafe.
+   n.action='panicWait';
+   const concern=perceivedConcern(bb,world.time);
+   if(concern)turn(n,angle(n,concern),dt*.6);
+   return;
   }
  }
  if(!bb.escapeTarget){chooseKitchenSpot(world,n,p);}
@@ -230,19 +240,27 @@ function react(world,n,p,dt){const bb=n.bb,d=dist(n,p),armed=holdsSlipper(world,
   change(n,'React to Cockroach','attack');emit(world,'AttackEvent',{source:n.profile.id,kind:bb.attackKind,x:n.x,z:n.z});return;
  }
  if(!world.goalLatched&&!armed&&slipperBehavior(world,n,dt))return;
- if(!bb.seen){cancelPickup(world,n);return;}
- change(n,'React to Cockroach','chase');navigate(world,n,p,p.flying?.88:1.02,dt);
+ if(!bb.seen){
+  cancelPickup(world,n);
+  if(armed&&bb.lastSeen&&world.time-bb.lastSeenAt<2){
+   change(n,'Search','search');
+   if(navigatePlanned(world,n,bb.lastSeen,.72,dt))n.action='lookAround';
+  }
+  return;
+ }
+ change(n,'React to Cockroach','chase');
+ if(navigatePlanned(world,n,p,p.flying?.88:1.02,dt))n.action='lookAround';
 }
 function assist(world,n,p,dt){
  const bb=n.bb,ally=world.npcs.find(o=>o.profile.id===bb.helpFrom);
  if(!ally){bb.helpFrom=null;return;}
  change(n,'Assist','investigate');
  if(!bb.assistReported){bb.assistReported=true;emit(world,'AssistEvent',{source:n.profile.id,target:ally.profile.id,x:n.x,z:n.z});}
- if(dist(n,ally)>.65)navigate(world,n,ally,.85,dt);
+ if(dist(n,ally)>.65){if(navigatePlanned(world,n,ally,.85,dt))n.action='lookAround';}
  else {n.action='lookAround';const concern=perceivedConcern(bb,world.time);if(concern)turn(n,angle(n,concern),dt*.4);else n.yaw+=dt*.8;}
 }
-function investigate(world,n,p,dt){const bb=n.bb;change(n,'Investigate','investigate');if(dist(n,bb.heard)>.22)navigate(world,n,bb.heard,.68,dt);else {n.action='lookAround';n.yaw+=dt*1.3;}}
-function search(world,n,p,dt){const bb=n.bb;change(n,'Search','search');if(dist(n,bb.lastSeen)>.25)navigate(world,n,bb.lastSeen,.6,dt);else {n.action='lookAround';n.yaw+=dt*1.5;}}
+function investigate(world,n,p,dt){const bb=n.bb;change(n,'Investigate','investigate');if(dist(n,bb.heard)>.22){if(navigatePlanned(world,n,bb.heard,.68,dt))n.action='lookAround';}else {n.action='lookAround';n.yaw+=dt*1.3;}}
+function search(world,n,p,dt){const bb=n.bb;change(n,'Search','search');if(dist(n,bb.lastSeen)>.25){if(navigatePlanned(world,n,bb.lastSeen,.6,dt))n.action='lookAround';}else {n.action='lookAround';n.yaw+=dt*1.5;}}
 function ambient(world,n,dt){
  tickRoutine(world,n,dt,{
   navigate:(target,speed,step)=>navigatePlanned(world,n,target,speed,step),
@@ -277,7 +295,7 @@ function cookAction(world,n,p,dt){
  // C has an assigned workstation. Hearing a scream interrupts cooking briefly,
  // but is not sufficient to cause the scripted accident.
  change(n,'Daily Routine','cook');
- if(dist(n,COOK_STATION)>.14){n.action='walk';navigate(world,n,COOK_STATION,.6,dt);return;}
+ if(dist(n,COOK_STATION)>.14){n.action='walk';if(navigatePlanned(world,n,COOK_STATION,.6,dt))n.action='cookAlert';return;}
  const startled=bb.seen||world.time<bb.heardUntil;
  if(startled){interruptRoutine(world,n);n.action='cookAlert';turn(n,bb.seen?angle(n,p):angle(n,bb.heard||p),dt);
   if(bb.seen&&world.time>=bb.nextVoiceAt){bb.nextVoiceAt=world.time+2.5;emit(world,'VoiceEvent',{source:'C',x:n.x,z:n.z,clip:'a_gasp',level:'face'});}
@@ -294,7 +312,8 @@ export const PRIORITY_SELECTOR=[
  {name:'Evacuate',condition:(w,n)=>w.endingState.stage==='burn',tick:(w,n,p,dt)=>evacuate(w,n,dt)},
  {name:'Deflected',condition:(w,n)=>w.time<n.bb.parryUntil,tick:(w,n)=>{n.speed=0;change(n,'Deflected','startle');}},
  {name:'Kitchen Defense',condition:(w,n,p)=>w.goalLatched&&w.endingState.stage==='pursue'&&n.profile.courage>=.5&&inKitchen(n)&&
-  (!!n.bb.attackAt||(n.bb.seen&&n.bb.fear<50&&attackReach(n,p))),tick:react},
+  (!!n.bb.attackAt||(n.bb.seen&&n.bb.fear<50&&attackReach(n,p))||
+   (holdsSlipper(w,n)&&n.bb.fear<65&&(n.bb.seen||(n.bb.lastSeen&&w.time-n.bb.lastSeenAt<2)))),tick:react},
  {name:'Kitchen Response',condition:(w,n)=>w.goalLatched&&w.endingState.stage==='pursue'&&inKitchen(n)&&n.x>4.43,tick:kitchenResponse},
  {name:'Panic',condition:(w,n)=>w.time<n.bb.panicUntil||n.bb.fear>=n.profile.threshold,tick:panic},
  {name:'React to Cockroach',condition:(w,n)=>n.bb.seen||!!n.bb.attackAt||(w.rhythmDefenseEnabled&&w.time<n.bb.slipperFetchUntil),tick:react},

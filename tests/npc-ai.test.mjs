@@ -13,7 +13,7 @@ const chef=w.npcs.find(n=>n.profile.id==='C');
 assert.ok(['cook','cookAlert'].includes(chef.action),'cook stays at the workstation after bedroom panic');
 const distances=[0,0],fleeing=w.npcs.slice(0,2).map(n=>({x:n.x,z:n.z}));
 for(let i=0;i<120;i++){updateRound(w,p,1/60);w.npcs.slice(0,2).forEach((n,i)=>{distances[i]+=Math.hypot(n.x-fleeing[i].x,n.z-fleeing[i].z);fleeing[i]={x:n.x,z:n.z};});}
-assert.ok(distances.every(d=>d>.65),'retreating characters keep moving instead of freezing');
+assert.ok(w.npcs.slice(0,2).every((n,i)=>distances[i]>.65||n.action==='panicWait'&&n.bb.escapeTarget&&Math.hypot(n.x-n.bb.escapeTarget.x,n.z-n.bb.escapeTarget.z)<.25),'retreaters travel to refuge or wait at their arrived safe position');
 assert.equal(w.endingState.accidentAt,null,'no accident without a cook encounter');
 p={...p,x:chef.x,z:chef.z+.38,y:1.3,flying:true,flightID:2,flightAge:0};simulate(w,p,.35,()=>p.flightAge+=1/60);
 assert.equal(chef.action,'stumble');assert.equal(w.endingState.stage,'pursue');

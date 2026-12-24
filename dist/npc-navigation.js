@@ -26,7 +26,7 @@ function neighbours(i){
  for(const [dx,dz] of moves){
   if(x+dx<0||x+dx>=W||z+dz<0||z+dz>=H)continue;
   const j=i+dx+dz*W;
-  if(!pass[j]||(dx&&dz&&(!pass[i+dx]||!pass[i+dz*W])))continue;
+  if(!pass[j]||(dx&&dz&&(!pass[i+dx]||!pass[i+dz*W]))||!npcSegmentClear(points[i],points[j]))continue;
   out.push([j,dx&&dz?STEP*Math.SQRT2:STEP]);
  }
  return out;
@@ -42,12 +42,12 @@ export function planNpcPath(from,target){
   let i=-1,best=Infinity;
   for(const j of open){const f=costs[j]+dist(points[j],points[end]);if(f<best){best=f;i=j;}}
   if(i===end){
-   const path=[];for(let k=i;k!==start&&k>=0;k=parent[k])path.unshift(points[k]);
+   const path=[];for(let k=i;k>=0;k=parent[k]){path.unshift(points[k]);if(k===start)break;}
    if(npcSegmentClear(points[end],target)&&safe(target))path.push(target);
    // Visibility shortcut: retain only corners actually required by colliders.
    const result=[];let current=from,cursor=0;
-   while(cursor<path.length){let next=cursor;for(let k=path.length-1;k>=cursor;k--)if(npcSegmentClear(current,path[k])){next=k;break;}
-    result.push({x:path[next].x,z:path[next].z});current=path[next];cursor=next+1;}
+   while(cursor<path.length){let next=-1;for(let k=path.length-1;k>=cursor;k--)if(npcSegmentClear(current,path[k])){next=k;break;}
+    if(next<0)return [];result.push({x:path[next].x,z:path[next].z});current=path[next];cursor=next+1;}
    return result.length?result:[{...points[end]}];
   }
   open.delete(i);closed[i]=1;
