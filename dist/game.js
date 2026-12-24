@@ -468,10 +468,10 @@ loadRoachVisual(body,viewmodel,{software}).then(visual=>{
 }).catch(error=>console.warn('Authored roach could not load; existing model retained',error));
 
 let lastShadowRender=-Infinity;
-function renderView(now){
+function renderView(now,wide){
  const touch=inputMode==='touch'||initialTouch,q=qualityProfile(touch,mobileRenderBudget.tier);
  const lens=camera.userData.macroLens;
- const blur=(!overview?(lens?.blur||0):0)*q.lensScale,flow=(!overview?(lens?.flow||0):0)*q.lensScale;
+ const blur=(!wide?(lens?.blur||0):0)*q.lensScale,flow=(!wide?(lens?.flow||0):0)*q.lensScale;
  // Shadows retain full authored lighting but refresh at 30 Hz on touch.
  if(!software){
   renderer.shadowMap.autoUpdate=!touch;
@@ -480,7 +480,7 @@ function renderView(now){
  const ao=fireElapsed(world)<0&&q.ao?ambientOcclusion:null;
  if(macroDOF&&(ao||blur>0||flow>0)){
   try{macroDOF.draw(scene,camera,lens?.focus||1,blur,flow,ao,{
-    touch,wide:overview,tier:mobileRenderBudget.tier
+    touch,wide,tier:mobileRenderBudget.tier
   });}
   catch(e){
    console.warn('AO/DOF fallback',e);renderer.setRenderTarget(null);
@@ -489,7 +489,7 @@ function renderView(now){
    catch(error){console.warn('Macro DOF fallback',error);macroDOF.dispose();macroDOF=null;renderer.setRenderTarget(null);renderer.render(scene,camera);}
   }
  }else renderer.render(scene,camera);
- if(software||overview||(currentDirection().directing&&!camera.userData.potPOV))return;
+ if(software||wide||(currentDirection().directing&&!camera.userData.potPOV))return;
  const background=scene.background,autoClear=renderer.autoClear,shadowUpdate=renderer.shadowMap.autoUpdate;
  try{renderer.autoClear=false;renderer.shadowMap.autoUpdate=false;scene.background=null;camera.layers.set(1);renderer.clearDepth();renderer.render(scene,camera);}
  finally{camera.layers.set(0);scene.background=background;renderer.autoClear=autoClear;renderer.shadowMap.autoUpdate=shadowUpdate;}
@@ -851,7 +851,7 @@ let prev=performance.now();const idleFrameGate=createIdleFrameGate();function fr
  camera.getWorldDirection(audioForward);audioUp.set(0,1,0).applyQuaternion(camera.quaternion);
  parryVFX.tick(now/1000,camera);
  audioSystem.spatialFrame(camera.position,audioForward,audioUp,models.map((m,i)=>[world.npcs[i].profile.id,m.voicePosition()]),!paused&&world.status==='playing');
- camera.updateProjectionMatrix();renderView(now);
+ camera.updateProjectionMatrix();renderView(now,wide);
  if(squashWide&&!squashSnapshot&&squash.age>=SQUASH_CARD_AT&&squash.age<2.5){try{squashSnapshot=renderer.domElement.toDataURL('image/webp',.86);}catch{}}
  flightStreaks.draw(direction.directing||wide?0:(camera.userData.macroLens?.flow||0),clock,flightShot.roll,inputMode==='touch');
  if(world.endingState.stage==='pursue'){
