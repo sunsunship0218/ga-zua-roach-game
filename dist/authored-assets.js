@@ -1,6 +1,9 @@
 import {solveArmReach} from './npc-pickup-pose.js';
 import * as THREE from './vendor/three.module.min.js';
 import {GLTFLoader} from './vendor/loaders/GLTFLoader.js';
+import {MeshoptDecoder} from './vendor/meshopt_decoder.module.js';
+import {VALID_BONE_MAP,VALID_NPCS} from './valid-npc-map.js';
+import {createNpcFace} from './npc-face.js';
 const DIR='./assets/authored/';
 const furniture={
  bed:'house/bed.glb',chair:'house/chair.glb',nightstand:'house/nightstand.glb',
@@ -68,6 +71,12 @@ export function placeFurniture(models,name,parent,{x,z,w,h,d,y=0,yaw=0,floor=fal
 }
 export async function loadNpcMannequins(){
  try{
+  const loader=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+  const actors=await Promise.all(VALID_NPCS.map(name=>loader.loadAsync(DIR+'valid/'+name+'.glb')));
+  if(actors.some(a=>a.animations.length!==9))throw Error('Missing retargeted clips');
+  actors.forEach((a,i)=>a.validNpc=VALID_NPCS[i]);console.info('VALID Asian NPCs + retargeted UAL clips loaded');return actors;
+ }catch(e){console.warn('VALID NPC fallback',e);}
+ try{
   const loader=new GLTFLoader(),buffer=await fetch(DIR+'npc-mannequin.glb').then(r=>{if(!r.ok)throw Error('NPC model missing');return r.arrayBuffer();});
   const actors=await Promise.all([0,1,2].map(()=>loader.parseAsync(buffer.slice(0),DIR)));
   console.info('Authored Quaternius mannequin + nine original clips loaded');return actors;
@@ -75,12 +84,14 @@ export async function loadNpcMannequins(){
 }
 export function makeNpcVisual(asset,parent,bodyMat,jointMat){
  if(!asset)return null;
- const root=asset.scene;root.scale.setScalar(1.9);parent.add(root);
+ const root=asset.scene;root.scale.setScalar(asset.validNpc?1:1.9);parent.add(root);
  const bones={};
  root.traverse(o=>{if(o.isBone)bones[o.name]=o;if(o.isSkinnedMesh){
   o.frustumCulled=false;o.castShadow=true;o.receiveShadow=true;
-  o.material=(o.material.name==='M_Joints'?jointMat:bodyMat);o.material.side=THREE.FrontSide;
+  if(!asset.validNpc){o.material=(o.material.name==='M_Joints'?jointMat:bodyMat);o.material.side=THREE.FrontSide;}
  }});
+ if(asset.validNpc)for(const [name,target] of Object.entries(VALID_BONE_MAP))if(bones[target])bones[name]=bones[target];
+ const facial=asset.validNpc?createNpcFace(root,VALID_NPCS.indexOf(asset.validNpc)):null;
  const mixer=new THREE.AnimationMixer(root),actions=Object.fromEntries(asset.animations.map(c=>{
   const a=mixer.clipAction(c);a.play();a.paused=true;a.setEffectiveWeight(0);return [c.name,{a,duration:c.duration}];
  }));
@@ -112,6 +123,28 @@ export function makeNpcVisual(asset,parent,bodyMat,jointMat){
   if(pickupOverlay?.target&&bones.upperarm_r&&bones.lowerarm_r&&bones.hand_r){
    // Resolve against the actual skinned shoulder after torso retargeting.
    // This keeps the wrist on the prop rather than the approximate pose rig.
+   // The original animation rig and VALID have different limb lengths.
+   // At impact, lean the torso toward the wrist only as much as needed.
+   // Keep the feet, pelvis, bone lengths and physical prop grip intact.
+   if(asset.validNpc&&pickupOverlay.contactWeight>.80){
+    const spine=bones.spine_01,goal=pickupOverlay.target;
+    const strength=Math.min(1,(pickupOverlay.contactWeight-.80)/.20);
+    for(let i=0;i<5&&spine;i++){
+     parent.updateMatrixWorld(true);
+     const shoulder=bones.upperarm_r.getWorldPosition(new THREE.Vector3()),
+       elbow=bones.lowerarm_r.getWorldPosition(new THREE.Vector3()),
+       wrist=bones.hand_r.getWorldPosition(new THREE.Vector3());
+     const offset=goal.clone().sub(shoulder),reach=shoulder.distanceTo(elbow)+elbow.distanceTo(wrist)-.003,excess=offset.length()-reach;
+     if(excess<.001)break;
+     const pivot=spine.getWorldPosition(new THREE.Vector3()),arm=shoulder.clone().sub(pivot);
+     const wanted=arm.clone().addScaledVector(offset.normalize(),Math.min(.15,excess*1.85));
+     const d=new THREE.Quaternion().setFromUnitVectors(arm.normalize(),wanted.normalize());
+     const angle=2*Math.acos(Math.min(1,Math.abs(d.w))),local=spine.parent.getWorldQuaternion(new THREE.Quaternion());
+     const correction=new THREE.Quaternion().slerp(d,Math.min(1,.10/Math.max(.001,angle))*strength);
+     spine.quaternion.premultiply(local.clone().invert().multiply(correction).multiply(local));
+     spine.updateMatrixWorld(true);
+    }
+   }
    const sh=bones.upperarm_r.getWorldPosition(new THREE.Vector3()),el=bones.lowerarm_r.getWorldPosition(new THREE.Vector3()),
      ha=bones.hand_r.getWorldPosition(new THREE.Vector3());
    solveArmReach(sh,el,ha,pickupOverlay.target,pickupOverlay.weight);
@@ -145,5 +178,5 @@ export function makeNpcVisual(asset,parent,bodyMat,jointMat){
    b.quaternion.slerp(local,Math.min(weight*.75,angle>0?.55/angle:1));b.updateMatrixWorld(true);
   }
  }
- return {root,tick,orientSlipperGrip,handPosition(out){const hand=bones.hand_r;hand?.getWorldPosition(out);return !!hand;}};
+ return {root,tick,orientSlipperGrip,face(n,dt,time){facial?.tick(dt,{state:n.state,action:n.action,fear:n.bb.fear,startle:time<n.bb.startleUntil,voiceAge:time-n.bb.lastVoiceAt});},headPosition(out){bones.Head?.getWorldPosition(out);return !!bones.Head;},handPosition(out){const hand=bones.hand_r;hand?.getWorldPosition(out);return !!hand;}};
 }

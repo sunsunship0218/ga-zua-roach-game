@@ -303,7 +303,7 @@ function applyPose(){
    }
   }
   applyPose();
-  if(visual&&human.visible)visual.tick(visualClips,pose,joints,n.action,n.bb.attackKind,strikeOverlay||pickupOverlay||contactOverlay?1:gw,strikeOverlay||(pickupOverlay?{target:pickupWorldTarget,weight:pickupLean(pickupProgress)}:contactOverlay));
+  if(visual&&human.visible){visual.tick(visualClips,pose,joints,n.action,n.bb.attackKind,strikeOverlay||pickupOverlay||contactOverlay?1:gw,strikeOverlay||(pickupOverlay?{target:pickupWorldTarget,weight:pickupLean(pickupProgress)}:contactOverlay));visual.face(n,dt,world.time);}
   spoon.visible=!!(contact?.utensil&&contactOverlay&&contactOverlay.weight>.75&&human.visible);
   if(spoon.visible){const wrist=new THREE.Vector3();if(!visual?.handPosition(wrist))limbs[1].hand.getWorldPosition(wrist);
    const tip=new THREE.Vector3(contact.utensil.x,contact.utensil.y,contact.utensil.z),delta=wrist.clone().sub(tip);
@@ -312,7 +312,7 @@ function applyPose(){
   return motion;
  }
  const mouth=new THREE.Vector3(),leftFoot=new THREE.Vector3(),rightFoot=new THREE.Vector3();
- return {human,tick,orientSlipperGrip(rotation,weight){visual?.orientSlipperGrip(rotation,weight);},handPosition(out){if(!visual?.handPosition(out))limbs[1].hand.getWorldPosition(out);return out;},voicePosition(){head.getWorldPosition(mouth);mouth.y-=.07;return mouth;},contactPosition(side){
+ return {human,tick,orientSlipperGrip(rotation,weight){visual?.orientSlipperGrip(rotation,weight);},handPosition(out){if(!visual?.handPosition(out))limbs[1].hand.getWorldPosition(out);return out;},voicePosition(){if(!visual?.headPosition(mouth)){head.getWorldPosition(mouth);mouth.y-=.07;}else mouth.y+=.04;return mouth;},contactPosition(side){
   limbs[0].foot.getWorldPosition(leftFoot);limbs[1].foot.getWorldPosition(rightFoot);
   const foot=side==='l'?leftFoot:rightFoot;return {x:foot.x,y:.025,z:foot.z};
  }};

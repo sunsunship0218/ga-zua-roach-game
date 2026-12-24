@@ -45,7 +45,7 @@ export function applyStrikePose(THREE,pose,joints,actor,target,p){
  solveArmReach(sh,el,ha,desired,w);
  const ls=J('upperarm_l'),le=J('lowerarm_l'),lh=J('hand_l');
  solveArmReach(ls,le,lh,ls.clone().add(new THREE.Vector3(.30+.14*p.recoil,-.62+.23*p.recoil,-.04+.29*p.strike)),w*.72);
- return {target:actor.localToWorld(desired.clone()),weight:w,torso:true};
+ return {target:actor.localToWorld(desired.clone()),weight:w,torso:true,contactWeight:p.strike,finishingSquash:!!p.finishingSquash};
 }
 
 // First strike uses the initial live wind-up; later strikes recoil and
