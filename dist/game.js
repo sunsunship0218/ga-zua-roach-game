@@ -1,6 +1,6 @@
 import * as THREE from './vendor/three.module.min.js';
 import {createCinematicCamera,baseFov,chooseFocus} from './cinematic-camera.js';
-import {balancedViewPitch,balancedCameraEffects} from './camera-balance.js';
+import {balancedViewPitch,balancedCameraEffects,ceilingAwarePitch,gameplayNearPlane} from './camera-balance.js';
 import {createMacroDOF} from './macro-dof.js';
 import {createMobileRenderBudget} from './mobile-render-budget.js';
 import {createAO,loadHDR,loadSurfaces,qualityProfile} from './render-quality.js';
@@ -14,7 +14,7 @@ import {createWingBoost,applyWingBoost} from './wing-boost.js';
 import {createGroundMotor,createGroundSense} from './insect-motion.js';
 import {createHeadPerformance} from './head-performance.js';
 import {TAKEOFF_SPEED,TAKEOFF_VERTICAL,steerInput,airCommand,advanceAirMotion,flightViewPitch,wingState} from './air-flight.js';
-import {moveHorizontal,verticalBounds,ROOM_FLIGHT_TOP,settleSupport,supportSurface} from './collision.js';
+import {moveHorizontal,verticalBounds,ROOM_FLIGHT_TOP,settleSupport,supportSurface,clampGameplayEye} from './collision.js';
 import {renderBedroom} from './bedroom-render.js';
 import {ENDINGS} from './ending-system.js';
 import {HOT_POT,potElapsed,potDirector,potPose,potCameraPose,potCameraTransition,potSplashLens,POT_DEATH_END,POT_CUT_AT,POT_STRUGGLE_END} from './hot-pot.js';
@@ -34,7 +34,7 @@ import {loadFurniture,loadNpcMannequins,makeNpcVisual} from './authored-assets.j
 const $=id=>document.getElementById(id), root=$('game'), hint=$('hint');
 const scene=new THREE.Scene();scene.background=new THREE.Color(0x65757e);scene.fog=new THREE.Fog(0x65757e,6,18);
 const style={name:'微距恐怖喜劇',sky:0x354958,floor:0x8a6e55,wall:0x9a9b92,key:0xffd2a0,fill:0x77bdda,hemi:0xadc8de,ground:0x454650,keyPower:3.5,fillPower:.85,ambient:1.2,exposure:1.08,dir:[-3,4,-2],shadow:.40};
-const camera=new THREE.PerspectiveCamera(73,1,.0006,35);scene.add(camera);
+const camera=new THREE.PerspectiveCamera(73,1,gameplayNearPlane(false),35);scene.add(camera);
 // CPU 3D renderer for environments without GPU/WebGL support.
 function softwareRenderer(){
  const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d',{alpha:false}),blurCanvas=document.createElement('canvas'),blurCtx=blurCanvas.getContext('2d',{alpha:false});let w=1,h=1,pixelRatio=1;
@@ -534,7 +534,7 @@ let prev=performance.now();function frame(now){
  if(nextGlide!==gliding){gliding=nextGlide;updateMode();}
  const viewYaw=flying?airHeading:yaw;
  camYaw+=Math.atan2(Math.sin(viewYaw-camYaw),Math.cos(viewYaw-camYaw))*(1-Math.exp(-dt*(mobileFlight?28:18)));
- const targetPitch=flying?balancedViewPitch(pitch,flightViewPitch(pitch,verticalVelocity,airSpeed,altitude),cinematicEnabled):pitch;
+ const targetPitch=flying?ceilingAwarePitch(balancedViewPitch(pitch,flightViewPitch(pitch,verticalVelocity,airSpeed,altitude),cinematicEnabled),altitude,verticalBounds(roach.position.x,roach.position.z,altitude).ceiling,mobileFlight):pitch;
  camPitch=THREE.MathUtils.lerp(camPitch,targetPitch,1-Math.exp(-dt*(mobileFlight?23:12)));
  const eyeYaw=camYaw+(mobileFlight?renderLook.yaw:0),eyePitch=THREE.MathUtils.clamp(camPitch+(mobileFlight?renderLook.pitch:0),-1.43,1.43);
  bank=THREE.MathUtils.lerp(bank,flying?-rawMove.x*.075:0,1-Math.exp(-dt*7));
@@ -603,7 +603,7 @@ let prev=performance.now();function frame(now){
  style.key=heat>0?new THREE.Color(0xffd2a0).lerp(new THREE.Color(0xff8b43),heat*.75).getHex():0xffd2a0;
  sun.color.set(style.key);style.keyPower=3.5+heat*1.3;sun.intensity=style.keyPower;
  updateHUD(p);shadow.position.x=ring.position.x=roach.position.x;shadow.position.z=ring.position.z=roach.position.z;shadow.material.opacity=.12;shadow.scale.setScalar(.038);ring.scale.setScalar(.048);
- ceilingMesh.visible=!wide;bedroom.walls.front.visible=!wide;bedroom.walls.right.visible=!wide;bedroom.partition.visible=!wide;bedroom.cutaway.visible=wide;camera.userData.overview=wide;camera.userData.hotPotShot=potActive&&!potPOV;scene.fog.near=wide?17:6;scene.fog.far=wide?32:18;roach.visible=!potPOV&&(wide||!!authoredRoach);if(authoredRoach)authoredRoach.worldModel.visible=true;shadow.visible=wide&&!potActive;ring.visible=wide&&!potActive;viewmodel.visible=!wide;
+ ceilingMesh.visible=!wide;bedroom.walls.front.visible=!wide;bedroom.walls.right.visible=!wide;bedroom.partition.visible=!wide;bedroom.cutaway.visible=wide;camera.near=gameplayNearPlane(wide);camera.userData.overview=wide;camera.userData.hotPotShot=potActive&&!potPOV;scene.fog.near=wide?17:6;scene.fog.far=wide?32:18;roach.visible=!potPOV&&(wide||!!authoredRoach);if(authoredRoach)authoredRoach.worldModel.visible=true;shadow.visible=wide&&!potActive;ring.visible=wide&&!potActive;viewmodel.visible=!wide;
  flightShot=flightCinema.tick(dt,{enabled:cinematicEnabled,flying,overview:false,mobile:inputMode==='touch',yaw:camYaw,vx:velocityX,vz:velocityZ,vy:verticalVelocity});
  // Apply visual attitude to the actual roach model in the overview as well.
  if(!potActive){body.rotation.z=cinematicEnabled?(flying?flightShot.roll:insect.headRoll):0;if(flying&&cinematicEnabled)body.rotation.x+=flightShot.pitch*.75;}
@@ -640,7 +640,8 @@ let prev=performance.now();function frame(now){
  const effect=balancedCameraEffects(flightShot,lens,{mobile:inputMode==='touch',enabled:cinematicEnabled});
  camera.userData.macroLens={...effect,focus:lens.focus};camera.fov=baseFov(camera.aspect)+effect.fov;
  // A clipped vertical impulse never pushes the physical camera through the floor.
- camera.position.y=Math.max(.007,camera.position.y+effect.shakeY);
+ const safeEye=clampGameplayEye({x:camera.position.x,y:camera.position.y+effect.shakeY,z:camera.position.z},{x:roach.position.x,y:altitude,z:roach.position.z});
+ camera.position.set(safeEye.x,safeEye.y,safeEye.z);
  camera.lookAt(camera.position.clone().add(look));
  camera.rotateX(effect.pitch);camera.rotateZ(effect.roll);
  }

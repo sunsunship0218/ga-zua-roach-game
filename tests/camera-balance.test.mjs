@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {balancedViewPitch,balancedCameraEffects} from '../dist/camera-balance.js';
+import {balancedViewPitch,balancedCameraEffects,ceilingAwarePitch,gameplayNearPlane} from '../dist/camera-balance.js';
 const shot={roll:.36,pitch:.24,surge:1,flow:1},lens={fov:13,shakeY:.002,shakePitch:.03,shakeRoll:.02,blur:4.7};
 const desktop=balancedCameraEffects(shot,lens,{mobile:false,enabled:true}),phone=balancedCameraEffects(shot,{...lens,fov:8.5},{mobile:true,enabled:true});
 assert.ok(phone.roll>0&&phone.roll<=.131&&desktop.roll>phone.roll&&desktop.roll<=.175);
@@ -11,3 +11,12 @@ assert.equal(balancedCameraEffects(shot,lens,{mobile:true,enabled:false}).flow,0
 assert.ok(balancedViewPitch(0,.5)>0&&balancedViewPitch(0,.5)<.25);
 assert.equal(balancedViewPitch(.5,1,false),.5);
 console.log('PASS: cinema retained at bounded camera roll/pitch/FOV/blur; camera effects can be disabled');
+
+assert.equal(ceilingAwarePitch(.9,2.64,2.66,true),.12);
+assert.ok(Math.abs(ceilingAwarePitch(.9,.5,2.66,true)-.58)<1e-9);
+assert.ok(ceilingAwarePitch(.9,2.2,2.66,true)>.12);
+assert.equal(ceilingAwarePitch(-.9,2.64,2.66,true),-.9);
+assert.equal(ceilingAwarePitch(.9,2.64,2.66,false),.9);
+console.log('PASS: mobile climb camera retains landmarks near ceiling without changing input pitch');
+
+assert.equal(gameplayNearPlane(false),.0015);assert.equal(gameplayNearPlane(true),.06);

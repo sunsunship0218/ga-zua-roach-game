@@ -17,3 +17,19 @@ export function balancedCameraEffects(shot,lens,{mobile,enabled}){
   head:.70
  };
 }
+
+// Mobile left-stick pitch controls flight, not the player's eyes. When
+// approaching a ceiling, keep landmarks in frame instead of staring into
+// plaster. Explicit right-hand free look is added after this base cue.
+export function ceilingAwarePitch(pitch,height,ceiling,mobile){
+ if(!mobile||pitch<=0)return pitch;
+ const t=clamp((ceiling-height-.10)/.60,0,1),blend=t*t*(3-2*t);
+ const max=.12+.46*blend;
+ return Math.min(pitch,max);
+}
+
+
+// A macro near plane is needed only in first-person. In the overhead view,
+// the old 0.6 mm near plane wasted depth-buffer precision at 12 m and
+// produced changing triangles on the carpet and furniture seams.
+export const gameplayNearPlane=wide=>wide?.06:.0015;
