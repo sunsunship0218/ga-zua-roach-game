@@ -39,3 +39,15 @@ updateRound(world,hidden,1/30);
 assert.equal(actor.routine.task,null);assert.notEqual(world.activityClaims[key],actor.profile.id);
 assert(world.events.some(e=>e.type==='ActivityInterruptedEvent'&&e.source===actor.profile.id));
 console.log('PASS: independent needs/tasks, location claims, deterministic variation and interruption',JSON.stringify(first.history),JSON.stringify(first.completed));
+
+// Opening should show purposeful activity without a fixed synchronized pause.
+for(const seed of [19,29,197,2026,4294967295])for(const fps of [30,60,120]){
+ const opening=createRound({seed,rhythmDefense:true});
+ updateRound(opening,hidden,1/fps);
+ for(const n of opening.npcs){
+  assert(n.routine.task,`actor ${n.profile.id} selects an opening task immediately`);
+  assert.notEqual(n.routine.phase,'idle');
+ }
+ for(let i=1;i<fps;i++)updateRound(opening,hidden,1/fps);
+ for(const n of opening.npcs.slice(0,2))assert(n.speed>.035||n.routine.phase==='perform'||n.routine.phase==='face',`actor ${n.profile.id} moves or performs within one second`);
+}

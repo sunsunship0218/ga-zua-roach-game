@@ -77,8 +77,7 @@ export function tickRoutine(w,n,dt,{navigate,turn,emit=()=>{}}){
  const r=n.routine;
  for(const key of Object.keys(r.needs))r.needs[key]=clamp(r.needs[key]+dt*(key==='rest'?.035:key==='cook'?.045:.025),0,1);
  n.action='wait';r.performance='idle';
- // Keep the original opening/explicit wait behavior; important for the
- // first impression and existing deterministic reaction scenarios.
+ // Explicit scripted waits are opt-in; on entry, ambient actors choose a task immediately.
  if(w.time<n.bb.waitUntil&&n.profile.role!=='cook')return;
  if(!r.task){const a=choose(w,n);if(!a)return;begin(w,n,a,emit);}
  const t=r.task,a=t.activity,d=dist(n,a.anchor);

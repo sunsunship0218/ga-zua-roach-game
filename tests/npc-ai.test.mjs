@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import {createRound,updateRound,isHidden,NEST} from '../dist/npc-ai.js';
 function simulate(w,p,seconds,change=()=>{}){for(let i=0;i<Math.round(seconds*60);i++){change(i);updateRound(w,p,1/60);}}
 let w=createRound(),p={x:0,z:.8,y:0,flying:false,flightAge:99,flightID:0};
+// Fixed-position encounter fixture: keep actors in the approach layout until the first scare.
+for(const n of w.npcs)n.bb.waitUntil=3.5;
 simulate(w,p,1.25,()=>p.z-=.5/60);
 p.flying=true;p.flightID=1;p.flightAge=0;p.y=.6;simulate(w,p,.7,()=>{p.flightAge+=1/60;});
 assert.ok(w.goalLatched);assert.equal(w.history.filter(e=>e.type==='ScreamEvent').length,2);assert.ok(w.history.some(e=>e.type==='HeardScreamEvent'&&e.source==='A'&&e.target==='B'));
