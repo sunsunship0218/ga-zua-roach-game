@@ -1,0 +1,34 @@
+# NPC behavior foundation
+
+## Design intent
+
+The three NPCs should appear to have a life before the player arrives. The cockroach disrupts their activity rather than acting as a remote control that changes the next waypoint. Keep A (timid), B (brave), C (cook); no additional map or characters for this milestone.
+
+## Architecture
+
+- **Perception / memory**: record what each NPC sees or hears, last observation, and time. Do not read the player's hidden position as if the NPC knows it.
+- **Decision**: existing priority BT handles urgent interruptions; a utility selector handles ambiguous ordinary tasks using personality, needs, distance, freshness and availability.
+- **Activity / smart object**: authored actions have a goal, valid approach/facing anchor, duration, animation, availability/ownership, completion and interruption cleanup.
+- **Locomotion**: path/avoidance owns navigation, acceleration and braking; actual traveled distance drives gait and footsteps.
+- **Animation**: animator consumes semantic activity/action and gait, owns one-shot phase and crossfade. It must not choose AI targets or teleport actors.
+- **Social scenes**: later coordinate participant roles, invitations, reservations and cancellation in a separate service; local events feed the BT instead of globally forcing all characters into the same state.
+- **Emotion / reactions**: later fear, irritation, courage, startled, suspicion, help, fleeing, defensive slipper, arguing; use duration/hysteresis and context instead of every-frame rerolls. Bind sounds to real actions/events separately.
+
+## Milestones
+
+1. Reliable authored animation controller and locomotion/idle/sit transitions; one-shot startle/attack and data contract.
+2. Data-driven daily activities, object anchors, task lifecycle, reservations, and a cooking behavior with multiple performances. Verify NPCs continue living when the player hides and return naturally after interruption.
+3. Shared ambient social tasks and roles; stable, cancellable interactions independent of player.
+4. Add dynamic emotional reactions, escape/seek help, slipper defense, social blame, and event-driven endings after the living baseline works. Evaluate with repeatable player scenarios and actual gameplay, not just passing unit tests.
+
+## References
+
+- Ubisoft GDC 2017, Helping It All Emerge: Managing Crowd AI in Watch Dogs 2: https://www.gdcvault.com/play/1024152/Helping-It-All-Emerge-Managing
+- Ubisoft GDC 2021, Watch Dogs Legion group behavior architecture: https://gdcvault.com/play/1027239
+- IO Interactive GDC 2013, Creating the AI for the Living, Breathing World of Hitman: Absolution: https://www.gdcvault.com/play/1019019/Creating-the-AI-for-the
+- Game AI Pro, Bill Merrill, Building Utility Decisions into Your Existing Behavior Tree: https://www.gameaipro.com/GameAIPro/GameAIPro_Chapter10_Building_Utility_Decisions_into_Your_Existing_Behavior_Tree.pdf
+- Game AI Pro 2, Smart Zones to Create the Ambience of Life: https://www.gameaipro.com/GameAIPro2/GameAIPro2_Chapter11_Smart_Zones_to_Create_the_Ambience_of_Life.pdf
+- GDC 2021, Square Enix, Driving Emotionally Expressive NPC Animations and Behaviors: https://www.gdcvault.com/play/1027102/AI-Summit-Driving-Emotionally-Expressive
+- Existing licensed authored rig/animation source, Quaternius Universal Animation Library (CC0): https://quaternius.itch.io/universal-animation-library
+
+This is an architecture inspired by published talks and chapters, not a reproduction of Rockstar's internal implementation. Start with three characters and measure their behavior with the validation in AGENTS.md.

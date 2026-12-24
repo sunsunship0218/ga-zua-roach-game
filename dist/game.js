@@ -22,6 +22,7 @@ import {fireElapsed,endingDirection} from './fire-timeline.js';
 import {createFireVFX} from './fire-vfx.js';
 import {DOORWAY,COOK_STATION,inKitchen} from './bedroom.js';
 import {createRound,updateRound,isHidden,isNest,NEST} from './npc-ai.js';
+import {createNpcAnimator} from './npc-animation.js';
 import {createScreamAudio} from './scream-audio.js';
 import {createGait,advanceGait,gaitClipPhase} from './footsteps.js';
 import {loadRoachVisual} from './roach-model.js';
@@ -170,14 +171,14 @@ const nestRing=new THREE.Mesh(new THREE.RingGeometry(.19,.24,48),nestGlow);nestR
 const animationData=await fetch('./assets/ual-poses.json').then(r=>{if(!r.ok)throw Error('Animation not available');return r.json();});
 
 const joints=Object.fromEntries(animationData.joints.map((j,i)=>[j,i]));
-function clipPose(name,time,out){const clip=animationData.clips[name],sample=(time%clip.duration)/clip.duration*(clip.frames.length-1),i=Math.floor(sample),j=Math.min(i+1,clip.frames.length-1),t=sample-i;
+function clipPose(name,phase,out){const clip=animationData.clips[name],sample=THREE.MathUtils.clamp(phase,0,1)*(clip.frames.length-1),i=Math.floor(sample),j=Math.min(i+1,clip.frames.length-1),t=sample-i;
  for(let n=0;n<out.length;n++){const a=clip.frames[i][n],b=clip.frames[j][n];out[n].set(THREE.MathUtils.lerp(a[0],b[0],t),THREE.MathUtils.lerp(a[1],b[1],t),THREE.MathUtils.lerp(a[2],b[2],t)).multiplyScalar(1.9);}
 }
 
 function makeHuman(npc,index){
  const human=new THREE.Group();human.position.set(npc.x,0,npc.z);human.scale.setScalar(.53);scene.add(human);
  const bodyMat=npc.profile.id==='C'?mat(0x8bb8a4):npc.profile.id==='A'?mat(0xb5b9c0):mat(0xb6b3ad),jointMat=mat(npc.profile.id==='C'?0x537d68:npc.profile.id==='A'?0x798b9b:0x9b8879);
- const pose=animationData.joints.map(()=>new THREE.Vector3()),sample=pose.map(()=>new THREE.Vector3()),runSample=pose.map(()=>new THREE.Vector3());
+ const pose=animationData.joints.map(()=>new THREE.Vector3()),sample=pose.map(()=>new THREE.Vector3());
 const head=ball(human,bodyMat,0,0,0,.245,.30,.235);
 const neckPart=ball(human,jointMat,0,0,0,.13,.14,.13);
 const chest=ball(human,bodyMat,0,0,0,.37,.45,.22);
@@ -206,28 +207,20 @@ function applyPose(){
  human.traverse(o=>{if(o.isMesh)o.userData.npcShadow=true;});
  const visual=makeNpcVisual(npcAssets[index],human,bodyMat,jointMat);
  if(visual)for(const o of human.children)if(o!==visual.root)o.visible=false;
- let initialized=false,owner=null,gait=createGait(),lastPosition=null;
+ let owner=null,gait=createGait(),lastPosition=null,animator=createNpcAnimator(animationData.clips,{offset:index*.63});
  function tick(n,dt){
-  if(owner!==n){owner=n;gait=createGait();lastPosition={x:n.x,z:n.z};initialized=false;}
+  if(owner!==n){owner=n;gait=createGait();lastPosition={x:n.x,z:n.z};animator=createNpcAnimator(animationData.clips,{offset:index*.63});}
   const distance=Math.hypot(n.x-lastPosition.x,n.z-lastPosition.z);lastPosition={x:n.x,z:n.z};
   human.position.set(n.x,0,n.z);human.rotation.y=n.yaw;human.visible=!n.evacuated;
-  const motion=advanceGait(gait,distance,dt);let visualClips;
-  if(motion.speed>.035){
-   const walkPhase=gaitClipPhase(motion.phase,'Walk_Loop'),runPhase=gaitClipPhase(motion.phase,'Sprint_Loop');
-   clipPose('Walk_Loop',walkPhase*animationData.clips.Walk_Loop.duration,sample);
-   clipPose('Sprint_Loop',runPhase*animationData.clips.Sprint_Loop.duration,runSample);
-   for(let i=0;i<sample.length;i++)sample[i].lerp(runSample[i],motion.weight);
-   visualClips=[['Walk_Loop',walkPhase,1-motion.weight],['Sprint_Loop',runPhase,motion.weight]];
-  }else{
-   let clip='Idle_Loop',speed=1;
-   if(n.action==='sit')clip='Sitting_Idle_Loop';
-   else if(n.action==='attack'){clip=n.bb.attackKind==='stomp'?'Idle_Loop':'Punch_Jab';speed=1.65;}
-   else if(['alert','panicWait','cookAlert','stumble'].includes(n.action))clip='Hit_Chest';
-   n.animTime+=dt*speed;clipPose(clip,n.animTime,sample);
-   visualClips=[[clip,(n.animTime%animationData.clips[clip].duration)/animationData.clips[clip].duration,1]];
+  const motion=advanceGait(gait,distance,dt);
+  const visualClips=animator.tick({action:n.action,attackKind:n.bb.attackKind,attackTime:n.bb.attackAt,motion},dt);
+  // Both skinned model and software pose fallback consume exactly the same
+  // normalized clip blend. No repeated reaction loop or instant pose swap.
+  for(const point of pose)point.set(0,0,0);
+  for(const [clip,phase,weight] of visualClips){
+   clipPose(clip,phase,sample);
+   for(let i=0;i<pose.length;i++)pose[i].addScaledVector(sample[i],weight);
   }
-  const blend=initialized?1-Math.exp(-dt*13):1;initialized=true;
-  for(let i=0;i<pose.length;i++)pose[i].lerp(sample[i],blend);
   // Attack windup: raise one leg for a stomp if the insect is on the floor.
   if(n.action==='attack'&&n.bb.attackKind==='stomp'){
    const phase=THREE.MathUtils.clamp(1-(n.bb.attackAt-world.time)/.48,0,1),lift=.62*Math.sin(Math.PI*Math.pow(phase,.65));
