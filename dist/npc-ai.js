@@ -1,5 +1,6 @@
 import {nextNpcVoice} from './npc-voices.js';
 import {createRoutine,tickRoutine,interruptRoutine} from './npc-routine.js';
+import {createSlipper,holdsSlipper,tickSlipper,cancelPickup} from './npc-slipper.js';
 import {rememberThreat,knownThreat,perceivedConcern} from './npc-perception.js';
 import {createSocial,prepareSocial,tickSocial} from './npc-social.js';
 import {NEST,CHAIR,DOORWAY,KITCHEN_REFUGE,COOK_STATION,inKitchen} from './bedroom.js';
@@ -18,7 +19,7 @@ export const NPC_PROFILES=[
  {id:'B',name:'勇敢',start:{x:1.00,z:-.80},threshold:86,hearing:3.6,vision:1.48,courage:.8,run:1.68,patrol:[{x:1.05,z:-.8},{x:.8,z:-1.55},{x:1.15,z:-.3}]},
  {id:'C',name:'廚房',role:'cook',start:COOK_STATION,threshold:72,hearing:3.6,vision:1.52,courage:.45,run:1.60,patrol:[COOK_STATION]}
 ];
-export function createRound({seed=19}={}){return {status:'playing',time:0,activityClaims:{},social:createSocial(),goalLatched:false,ending:null,endingState:createEndingState(),npcs:NPC_PROFILES.map(profile=>({
+export function createRound({seed=19}={}){return {status:'playing',time:0,activityClaims:{},social:createSocial(),slipper:createSlipper(),goalLatched:false,ending:null,endingState:createEndingState(),npcs:NPC_PROFILES.map(profile=>({
  profile,x:profile.start.x,z:profile.start.z,yaw:profile.role==='cook'?Math.PI:0,state:'Daily Routine',action:profile.role==='cook'?'cook':'wait',evacuated:false,speed:0,previousSpeed:0,
  bb:{fear:0,seen:false,lastSeen:null,lastSeenAt:-100,lastBuzz:null,lastBuzzAt:-100,startleUntil:0,heard:null,heardUntil:0,lastFlight:-1,panicUntil:0,attackAt:0,attackReady:0,attackTarget:null,attackKind:null,kitchenReported:false,accidentStart:null,accidentDone:false,escapeTarget:null,escapeChosenAt:-100,escapeCheckAt:0,escapeCheckPos:null,escapeWaitUntil:0,escapeVisits:{},kitchenWarned:false,buzz:false,navRoute:null,helpFrom:null,assistReported:false,patrolIndex:0,waitUntil:3.5,searchArrivedAt:0,nextVoiceAt:0,recentVoices:[],voiceGroup:null,lastVoiceAt:-100,voiceProtectUntil:0},routine:createRoutine(profile,seed),animTime:0
  })),events:[],history:[],seq:0};}
@@ -151,8 +152,8 @@ function kitchenResponse(world,n,p,dt){
  if(bb.escapeTarget)navigatePlanned(world,n,bb.escapeTarget,n.profile.run,dt);
  else {n.action='panicWait';const concern=perceivedConcern(bb,world.time);if(concern)turn(n,angle(n,concern),dt);else n.yaw+=dt*.7;bb.escapeChosenAt=world.time;}
 }
-function attackReach(n,p){return p.perchedOn===n.profile.id||(p.y<=.30?dist(n,p)<.32:p.y<1.90&&dist(n,p)<.49);}
-function react(world,n,p,dt){const bb=n.bb,d=dist(n,p);
+function attackReach(n,p,armed=false){return p.perchedOn===n.profile.id||(p.y<=.30?dist(n,p)<(armed?.45:.32):p.y<1.90&&dist(n,p)<(armed?.63:.49));}
+function react(world,n,p,dt){const bb=n.bb,d=dist(n,p),armed=holdsSlipper(world,n);
  if(n.profile.courage<.5){change(n,'React to Cockroach','alert');turn(n,angle(n,p),dt);if(d<.6)navigate(world,n,p,.65,dt,true);return;}
  if(bb.attackAt){
   change(n,'React to Cockroach','attack');
@@ -160,18 +161,21 @@ function react(world,n,p,dt){const bb=n.bb,d=dist(n,p);
   if(aim)turn(n,angle(n,aim),dt);
   if(world.time>=bb.attackAt){
    bb.attackAt=0;bb.attackReady=world.time+1.15;
-   const hit=aim&&canSee(n,p)&&attackReach(n,p)&&Math.hypot(p.x-aim.x,p.z-aim.z,p.y-aim.y)<(bb.attackKind==='stomp'?.20:.28);
+   const hit=aim&&canSee(n,p)&&attackReach(n,p,armed)&&Math.hypot(p.x-aim.x,p.z-aim.z,p.y-aim.y)<(bb.attackKind==='stomp'?.20:.28);
    emit(world,'AttackResolvedEvent',{source:n.profile.id,hit:!!hit,kind:bb.attackKind,x:aim?.x??n.x,z:aim?.z??n.z});
    bb.attackTarget=null;
    if(hit){world.status='lost';emit(world,'HitEvent',{source:n.profile.id,kind:bb.attackKind});}
   }
   return;
  }
- if(attackReach(n,p)&&world.time>=bb.attackReady){
-  bb.attackKind=p.y<=.30&&!p.perchedOn?'stomp':'swat';
-  bb.attackTarget={x:p.x,y:p.y,z:p.z};bb.attackAt=world.time+(bb.attackKind==='stomp'?.48:.42);n.animTime=0;
+ if(bb.seen&&attackReach(n,p,armed)&&world.time>=bb.attackReady){
+  cancelPickup(world,n);
+  bb.attackKind=armed?'slipper':p.y<=.30&&!p.perchedOn?'stomp':'swat';
+  bb.attackTarget={x:p.x,y:p.y,z:p.z};bb.attackAt=world.time+(bb.attackKind==='stomp'?.48:bb.attackKind==='slipper'?.56:.42);n.animTime=0;
   change(n,'React to Cockroach','attack');emit(world,'AttackEvent',{source:n.profile.id,kind:bb.attackKind,x:n.x,z:n.z});return;
  }
+ if(!world.goalLatched&&!armed&&tickSlipper(world,n,{navigate:(target,speed,step)=>navigatePlanned(world,n,target,speed,step),turn:(yaw,step)=>turn(n,yaw,step),emit:(type,payload)=>emit(world,type,payload)},dt)){n.state='React to Cockroach';return;}
+ if(!bb.seen){cancelPickup(world,n);return;}
  change(n,'React to Cockroach','chase');navigate(world,n,p,p.flying?.88:1.02,dt);
 }
 function assist(world,n,p,dt){
@@ -261,6 +265,7 @@ export function updateRound(world,p,dt){
   const selected=choices[i];
   if(!selected){interruptRoutine(world,n);continue;}
   if(n.profile.role!=='cook'&&selected.name!=='Daily Routine')interruptRoutine(world,n,(type,payload)=>emit(world,type,payload));
+  if(selected.name!=='React to Cockroach'&&selected.name!=='Kitchen Defense')cancelPickup(world,n);
   selected.tick(world,n,p,dt);
  }
  // A sustained reaction may emit additional voice lines. These do not feed fear back into the BT.

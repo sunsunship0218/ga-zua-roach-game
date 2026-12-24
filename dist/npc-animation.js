@@ -24,7 +24,7 @@ export function createNpcAnimator(definitions,{offset=0}={}){
   const target=Object.fromEntries(clips.map(k=>[k,0]));
   if(motion.moving&&motion.speed>.035){
    target.Walk_Loop=1-motion.weight;target.Sprint_Loop=motion.weight;
-  }else if(action==='sit')target.Sitting_Idle_Loop=1;
+  }else if(action==='sit'||action==='pickupSlipper')target.Sitting_Idle_Loop=1;
   else if(action==='attack'&&attackKind!=='stomp')target.Punch_Jab=1;
   else if(reactions.has(action)&&elapsed<definitions.Hit_Chest.duration)target.Hit_Chest=1;
   else target.Idle_Loop=1;

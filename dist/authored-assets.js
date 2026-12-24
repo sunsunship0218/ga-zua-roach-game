@@ -93,5 +93,5 @@ export function makeNpcVisual(asset,parent,bodyMat,jointMat){
    aim('thigh_r','calf_r',dir('thigh_r','calf_r'));aim('calf_r','foot_r',dir('calf_r','foot_r'));
   }
  }
- return {root,tick};
+ return {root,tick,handPosition(out){const hand=bones.hand_r;hand?.getWorldPosition(out);return !!hand;}};
 }

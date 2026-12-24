@@ -47,3 +47,11 @@ spot scoring use these observations; hidden players are not tracked by their
 live transform. A panic entry emits the scream immediately, but the character
 plays a short startle before moving (timid 0.32s, brave 0.20s). The existing
 fire-ending event contract is unchanged.
+
+### Defensive prop
+
+The brave actor can fetch the room slipper when it sees a roach outside
+immediate attack range. Pickup is interruptible, ownership is exclusive, and
+the prop follows the rendered right hand. A missed strike is recoverable; no
+collision is inferred from the visual mesh. Close encounters can still use the
+original stomp and swat, and the kitchen scenario retains its existing rules.

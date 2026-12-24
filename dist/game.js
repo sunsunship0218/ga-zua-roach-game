@@ -22,6 +22,7 @@ import {fireElapsed,endingDirection} from './fire-timeline.js';
 import {createFireVFX} from './fire-vfx.js';
 import {DOORWAY,COOK_STATION,inKitchen} from './bedroom.js';
 import {createRound,updateRound,isHidden,isNest,NEST} from './npc-ai.js';
+import {createSlipperVisual} from './slipper-visual.js';
 import {createNpcAnimator} from './npc-animation.js';
 import {createNpcPerformance} from './npc-performance.js';
 import {createScreamAudio} from './scream-audio.js';
@@ -228,7 +229,7 @@ function applyPose(){
    for(const j of ['foot_r','ball_r','calf_r']){pose[joints[j]].y+=lift;pose[joints[j]].z+=.30*Math.sin(Math.PI*phase);}
   }
   // The task's pose is data-driven and blends in/out independently of motion.
-  const taskPose=n.state==='Daily Routine'&&motion.speed<.035&&n.action!=='cookAlert'
+  const taskPose=n.action==='pickupSlipper'?'pickupSlipper':world.slipper.holder===n.profile.id&&n.action!=='attack'&&n.state==='React to Cockroach'?'holdSlipper':n.state==='Daily Routine'&&motion.speed<.035&&n.action!=='cookAlert'
    ?(n.action==='cook'?(n.routine?.performance==='idle'?'stir':n.routine?.performance):n.routine?.performance):'idle';
   const gesture=performance.tick(taskPose,dt),g=gesture.pose,gw=gesture.weight;
   if(gw>0&&n.action!=='stumble'&&n.action!=='attack'){
@@ -238,6 +239,17 @@ function applyPose(){
     ha.lerp(el.clone().add(new THREE.Vector3(...g.slice(index+3,index+6))),gw);
    }
    pose[joints.Head].addScaledVector(new THREE.Vector3(...g.slice(12,15)),gw);
+  }
+  // A held slipper winds up above the shoulder and sweeps down/forward.
+  // Keep the same collision window as the BT, instead of a separate timer.
+  const slipperStrike=n.action==='attack'&&n.bb.attackKind==='slipper';
+  if(slipperStrike){
+   const t=THREE.MathUtils.clamp(1-(n.bb.attackAt-world.time)/.56,0,1);
+   const low=(n.bb.attackTarget?.y??0)<.3,load=Math.sin(Math.PI*Math.min(1,t/.54)*.5);
+   const hit=THREE.MathUtils.smoothstep(t,.46,1),sh=pose[joints.upperarm_r],el=pose[joints.lowerarm_r],ha=pose[joints.hand_r];
+   el.lerp(sh.clone().add(new THREE.Vector3(.27,.23*load,-.16)),1-hit);
+   el.lerp(sh.clone().add(new THREE.Vector3(.11,low?-.47:-.17,.36)),hit);
+   ha.copy(el).add(new THREE.Vector3(.05,THREE.MathUtils.lerp(.40,low?-.37:-.09,hit),THREE.MathUtils.lerp(-.14,.40,hit)));
   }
   // The existing accident animation remains a separate high-priority action.
   if(n.action==='stumble'){
@@ -249,17 +261,18 @@ function applyPose(){
    }
   }
   applyPose();
-  if(visual&&human.visible)visual.tick(visualClips,pose,joints,n.action,n.bb.attackKind,gw);
+  if(visual&&human.visible)visual.tick(visualClips,pose,joints,n.action,n.bb.attackKind,slipperStrike?1:gw);
   return motion;
  }
  const mouth=new THREE.Vector3(),leftFoot=new THREE.Vector3(),rightFoot=new THREE.Vector3();
- return {human,tick,voicePosition(){head.getWorldPosition(mouth);mouth.y-=.07;return mouth;},contactPosition(side){
+ return {human,tick,handPosition(out){if(!visual?.handPosition(out))limbs[1].hand.getWorldPosition(out);return out;},voicePosition(){head.getWorldPosition(mouth);mouth.y-=.07;return mouth;},contactPosition(side){
   limbs[0].foot.getWorldPosition(leftFoot);limbs[1].foot.getWorldPosition(rightFoot);
   const foot=side==='l'?leftFoot:rightFoot;return {x:foot.x,y:.025,z:foot.z};
  }};
 }
 let world=createRound({seed:Math.floor(Math.random()*2**32)});
 const models=world.npcs.map(makeHuman);
+const slipperVisual=createSlipperVisual(THREE,scene);
 const audioSystem=createScreamAudio($('mute')), goal=$('goal'), nestWay=$('nestWay'), nestLabel=$('nestLabel'), hideState=$('hideState');
 const fearCards=[$('fearCardA'),$('fearCardB'),$('fearCardC')],fearBars=[$('fearA'),$('fearB'),$('fearC')];
 const putText=(el,t)=>{if(el.textContent!==t)el.textContent=t;};
@@ -626,6 +639,7 @@ let prev=performance.now();function frame(now){
  authoredRoach?.frameHead(flying?.42:camPitch,wide);
  authoredRoach?.frameWingClearance(camera,wide,dt);
  camera.getWorldDirection(audioForward);audioUp.set(0,1,0).applyQuaternion(camera.quaternion);
+ slipperVisual.tick(world,models);
  audioSystem.spatialFrame(camera.position,audioForward,audioUp,models.map((m,i)=>[world.npcs[i].profile.id,m.voicePosition()]),!paused&&world.status==='playing');
  camera.updateProjectionMatrix();renderView(now);
  flightStreaks.draw(direction.directing||wide?0:(camera.userData.macroLens?.flow||0),clock,flightShot.roll,inputMode==='touch');
