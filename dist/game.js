@@ -14,10 +14,10 @@ import {createWingBoost,applyWingBoost} from './wing-boost.js';
 import {createGroundMotor,createGroundSense} from './insect-motion.js';
 import {createHeadPerformance} from './head-performance.js';
 import {TAKEOFF_SPEED,TAKEOFF_VERTICAL,steerInput,airCommand,advanceAirMotion,flightViewPitch,wingState} from './air-flight.js';
-import {moveHorizontal,verticalBounds,ROOM_FLIGHT_TOP,settleSupport,supportSurface,clampGameplayEye} from './collision.js';
+import {moveHorizontal,lowObstacleAhead,verticalBounds,ROOM_FLIGHT_TOP,settleSupport,supportSurface,clampGameplayEye} from './collision.js';
 import {renderBedroom} from './bedroom-render.js';
 import {ENDINGS} from './ending-system.js';
-import {HOT_POT,potElapsed,potDirector,potPose,potCameraPose,potCameraTransition,potSplashLens,POT_DEATH_END,POT_CUT_AT,POT_STRUGGLE_END} from './hot-pot.js';
+import {HOT_POT,potIsHot,potDescentBrake,potCrawlSupport,potElapsed,potDirector,potPose,potCameraPose,potCameraTransition,potSplashLens,POT_DEATH_END,POT_CUT_AT,POT_STRUGGLE_END} from './hot-pot.js';
 import {fireElapsed,endingDirection} from './fire-timeline.js';
 import {createFireVFX} from './fire-vfx.js';
 import {DOORWAY,COOK_STATION,inKitchen} from './bedroom.js';
@@ -520,9 +520,10 @@ function land(n=null){
  freeLook.reset();mobilePilot.reset();flying=false;gliding=false;wingBoost.reset();groundMotor.reset();verticalVelocity=0;velocityX=velocityZ=airSpeed=blockedFor=groundFallVelocity=0;yaw=camYaw=airHeading;pitch=groundPitch;
  if(n)perch(n);else console.info('LandingSurface:',supportSurface(roach.position.x,roach.position.z,altitude),altitude.toFixed(3)+' m');updateMode();
 }
-function playerState(){return {x:roach.position.x,z:roach.position.z,y:altitude,flying,flightID,flightAge,perchedOn};}
+let potClimbing=false;
+function playerState(){return {x:roach.position.x,z:roach.position.z,y:altitude,flying,flightID,flightAge,perchedOn,potClimbing};}
 function toggleView(){if(currentDirection().directing||world.rhythmDefense||rhythmResult)return;overview=!overview;cinematic.reset();flightCinema.reset();$('view').textContent=overview?'蟑螂視角':'俯視視角';if(!paused)root.focus();}
-function reset(){clearRhythm();parryVFX.reset();parryHitstopUntil=0;rhythmFocusWeight=0;rhythmFocusActor=null;freeLook.reset();mobilePilot.reset();potEntryCamera=null;$('potSplashLens').setAttribute('hidden','');camera.userData.potPOV=false;$('potCredits').hidden=true;$('endingCollection').hidden=true;body.rotation.set(0,0,0);authoredRoach?.reset();audioSystem.stop();cinematic.reset();flightCinema.reset();groundMotor.reset();groundSense.reset();wingBoost.reset();headPerformance.reset();roach.position.set(0,.006,.80);flying=gliding=false;altitude=verticalVelocity=velocityX=velocityZ=bank=heading=yaw=camYaw=airHeading=airSpeed=blockedFor=groundFallVelocity=0;pitch=camPitch=groundPitch=.42;flightID=0;flightAge=99;perchedOn=null;perchOffset=null;resetNPC();$('fireCurtain').style.setProperty('--cut-fade','0');$('fireCurtain').style.setProperty('--cut-bars','0');document.body.dataset.fireCinema='false';document.body.style.setProperty('--cinema-ui-opacity','1');updateMode();}
+function reset(){potClimbing=false;clearRhythm();parryVFX.reset();parryHitstopUntil=0;rhythmFocusWeight=0;rhythmFocusActor=null;freeLook.reset();mobilePilot.reset();potEntryCamera=null;$('potSplashLens').setAttribute('hidden','');camera.userData.potPOV=false;$('potCredits').hidden=true;$('endingCollection').hidden=true;body.rotation.set(0,0,0);authoredRoach?.reset();audioSystem.stop();cinematic.reset();flightCinema.reset();groundMotor.reset();groundSense.reset();wingBoost.reset();headPerformance.reset();roach.position.set(0,.006,.80);flying=gliding=false;altitude=verticalVelocity=velocityX=velocityZ=bank=heading=yaw=camYaw=airHeading=airSpeed=blockedFor=groundFallVelocity=0;pitch=camPitch=groundPitch=.42;flightID=0;flightAge=99;perchedOn=null;perchOffset=null;resetNPC();$('fireCurtain').style.setProperty('--cut-fade','0');$('fireCurtain').style.setProperty('--cut-bars','0');document.body.dataset.fireCinema='false';document.body.style.setProperty('--cinema-ui-opacity','1');updateMode();}
 function setPaused(value){paused=value;if(value){clearRhythm();audioSystem.stop();wingBoost.reset();groundMotor.reset();}document.body.dataset.paused=String(value);$('pauseScreen').hidden=!value||!started||world.status!=='playing';input.clear();if(!paused)root.focus();}
 function begin(){reviewingEnding=false;started=true;$('startScreen').hidden=true;reset();setPaused(false);}
 $('start').addEventListener('click',begin);
@@ -593,6 +594,11 @@ let prev=performance.now();function frame(now){
     acceleration:mobileFlight?7.2:6.4,deceleration:mobileFlight?6.2:2.8},dt);
    airHeading=air.heading;airSpeed=air.speed;
    velocityX=air.x;velocityZ=air.z;verticalTarget=air.vertical;
+   if(potIsHot(world)){
+    const intentionalDescent=verticalTarget<-.38&&(mobileFlight?rawMove.y<-.24:pitch<-.36||throttle<-.25);
+    const brake=potDescentBrake({x:roach.position.x,y:altitude,z:roach.position.z},{x:velocityX,z:velocityZ},intentionalDescent);
+    velocityX*=brake;velocityZ*=brake;
+   }
   }else{
    const vel=groundMotor.tick(dt,{vx:velocityX,vz:velocityZ,move:rawMove,yaw:overview?0:camYaw,sprint:input.sprint()});velocityX=vel.x;velocityZ=vel.z;
   }
@@ -605,7 +611,16 @@ let prev=performance.now();function frame(now){
    if(flying){
     velocityX=dx/dt;velocityZ=dz/dt;airSpeed=covered/dt;
     blockedFor=covered<requested*.40?blockedFor+dt:Math.max(0,blockedFor-dt*3);
-    if(blockedFor>.085)verticalTarget=Math.min(verticalTarget,-.46);
+    if(blockedFor>.085){
+     const climbing=flapping&&pitch>-.10&&throttle>-.20&&lowObstacleAhead(x0,z0,altitude,requested>0?-Math.sin(airHeading):0,requested>0?-Math.cos(airHeading):0);
+     verticalTarget=climbing?Math.max(verticalTarget,1.28):Math.min(verticalTarget,-.46);
+     if(climbing&&verticalBounds(next.x,next.z,altitude).ceiling<1.32){
+      // Countertop overhang can pin a tiny flying body beneath its lip.
+      // Retreat only through free space until the vertical path is open.
+      const back=moveHorizontal(next.x,next.z,altitude,Math.sin(airHeading)*1.65*dt,Math.cos(airHeading)*1.65*dt);
+      next.x=back.x;next.z=back.z;
+     }
+    }
    }else{
     groundDistance=covered;velocityX=dx/dt;velocityZ=dz/dt;
    }
@@ -634,6 +649,13 @@ let prev=performance.now();function frame(now){
    if(candidate)landingHeight=.70;
   }
  }
+ if(!flying&&active&&potIsHot(world)&&!perchedOn){
+  const r=Math.hypot(roach.position.x-HOT_POT.x,roach.position.z-HOT_POT.z);
+  const surface=potCrawlSupport({x:roach.position.x,y:altitude,z:roach.position.z},landingHeight);
+  if(surface>landingHeight+.001)potClimbing=true;
+  else if(r>HOT_POT.outer+.09||altitude<landingHeight+.003)potClimbing=false;
+  landingHeight=surface;
+ }else if(flying||!potIsHot(world))potClimbing=false;
  if(flying&&active){
   const next=skyAltitude(altitude,verticalVelocity,verticalTarget,dt,landingHeight,ceiling,mobileFlight);
   altitude=next.height;verticalVelocity=next.velocity;

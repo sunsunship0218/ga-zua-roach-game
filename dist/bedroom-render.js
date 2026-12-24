@@ -1,5 +1,5 @@
 import {ROOM,KITCHEN,HOUSE,DOORWAY,DESK,BED,CHAIR,ISLAND,KITCHEN_RUNS,BEDROOM_PARTS,KITCHEN_PARTS} from './bedroom.js';
-import {HOT_POT,potElapsed,potPose} from './hot-pot.js';
+import {HOT_POT,COOK_PAN,potElapsed,potPose} from './hot-pot.js';
 import {applySurface} from './render-quality.js';
 import {placeFurniture} from "./authored-assets.js";
 export function renderBedroom({THREE,scene,box,ball,mat,floorMat,wall,dark,stripe,software,authored={},surfaces={}}){
@@ -130,6 +130,15 @@ export function renderBedroom({THREE,scene,box,ball,mat,floorMat,wall,dark,strip
  // A visible cooking station and stylized accident animation. The prop
  // animation is scripted and the smoke is a purely fictional particle effect.
  const stoveX=HOT_POT.x,stoveZ=HOT_POT.z;
+ // The existing cook's pan remains on the stove for the fire gag.
+ const workPan=new THREE.Group();scene.add(workPan);workPan.position.set(COOK_PAN.x,COOK_PAN.base,COOK_PAN.z);
+ const wr=COOK_PAN.outer,workHeight=COOK_PAN.rim-COOK_PAN.base,wl=COOK_PAN.liquid-COOK_PAN.base;
+ const wp=[[0,0],[wr*.78,0],[wr*.90,.023],[wr,workHeight-.012],[wr,workHeight],[wr-.012,workHeight],[COOK_PAN.opening,workHeight-.012],[COOK_PAN.opening*.90,.018],[0,.018]].map(([x,y])=>new THREE.Vector2(x,y));
+ const wm=new THREE.Mesh(new THREE.LatheGeometry(wp,software?20:40),mat(0x53565a,.34,.82));wm.castShadow=true;wm.receiveShadow=true;workPan.add(wm);
+ const ws=new THREE.Mesh(new THREE.CircleGeometry(COOK_PAN.opening*.99,32),mat(0x9c6030,.39,.07));ws.rotation.x=-Math.PI/2;ws.position.y=wl;workPan.add(ws);
+ for(const side of [-1,1])box(workPan,trim,side*(wr+.028),workHeight-.04,0,.060,.025,.045);
+ // Thin black induction hob on the island is an authored visual landmark.
+ box(scene,trim,stoveX,.952,stoveZ,.58,.022,.58);
  const pan=new THREE.Group();pan.userData.hotPotProp=true;scene.add(pan);
  const panMat=mat(0x53565a,.34,.82),lidMat=mat(0xadb0ae,.31,.75);
  // Hollow pot, an open rim and a visible soup surface at the exact trigger plane.
@@ -143,22 +152,29 @@ export function renderBedroom({THREE,scene,box,ball,mat,floorMat,wall,dark,strip
   box(pan,trim,side*(r+.038),h-.04,0,.080,.028,.045);
  }
  const lid=new THREE.Group();pan.add(lid);
- ball(lid,lidMat,0,.096,0,.146,.024,.14);ball(lid,trim,0,.13,0,.027,.021,.027);
+ ball(lid,lidMat,0,.096,0,HOT_POT.outer*.88,.024,HOT_POT.outer*.86);ball(lid,trim,0,.13,0,.027,.021,.027);
  // Lid is propped beside the hot pot, leaving the opening genuinely visible.
  const bubbles=Array.from({length:7},(_,i)=>ball(pan,mat(i%2?0xe9b571:0xc08c46,.36),0,liquidY,0,.017,.008,.017));
  const drops=Array.from({length:15},(_,i)=>ball(scene,mat(i%3?0xd39142:0xeec184,.42),0,0,0,.008,.011,.008));for(const d of drops)d.userData.hotPotProp=true;
  const ripples=Array.from({length:2},()=>{const m=new THREE.Mesh(new THREE.RingGeometry(.88,1,40),new THREE.MeshBasicMaterial({color:0xe8ad67,transparent:true,opacity:0,depthWrite:false,side:THREE.DoubleSide}));m.rotation.x=-Math.PI/2;m.position.y=liquidY+.002;m.visible=false;pan.add(m);return m;});
- const warm=new THREE.MeshBasicMaterial({color:0xe9a55a});const indicator=ball(scene,warm,stoveX,.95,stoveZ,.12,.008,.13);
- const steamMat=new THREE.MeshStandardMaterial({color:0xdce4de,transparent:true,opacity:.17,depthWrite:false,roughness:1});
- const steam=Array.from({length:6},()=>ball(scene,steamMat,stoveX,1.14,stoveZ,.035,.06,.035));for(const o of steam)o.userData.hotPotProp=true;
+ const warm=new THREE.MeshBasicMaterial({color:0xe9a55a});const indicator=ball(scene,warm,stoveX,.965,stoveZ,.15,.008,.15);
+ // Soft transparent billboards keep the boiling landmark readable without
+ // the hard bubble silhouettes that obscured the first-person flight path.
+ const steamPixels=new Uint8Array(32*32*4);
+ for(let y=0;y<32;y++)for(let x=0;x<32;x++){const k=(y*32+x)*4,d=Math.hypot((x-15.5)/16,(y-15.5)/16),a=Math.max(0,1-d*d);
+  steamPixels[k]=230;steamPixels[k+1]=238;steamPixels[k+2]=232;steamPixels[k+3]=Math.round(190*a*a*a);}
+ const steamTexture=new THREE.DataTexture(steamPixels,32,32,THREE.RGBAFormat);steamTexture.needsUpdate=true;
+ const steam=Array.from({length:8},()=>{const o=new THREE.Sprite(new THREE.SpriteMaterial({map:steamTexture,transparent:true,opacity:.48,depthWrite:false}));scene.add(o);o.userData.hotPotProp=true;return o;});
  const flashMat=new THREE.MeshBasicMaterial({color:0xffa64a,transparent:true,opacity:.75,depthWrite:false});
- const flash=ball(scene,flashMat,stoveX,1.12,stoveZ,.18,.22,.18);
+ const flash=ball(scene,flashMat,COOK_PAN.x,1.12,COOK_PAN.z,.18,.22,.18);
  function kitchenAction(world){
   const cook=world.npcs.find(n=>n.profile.role==='cook'),t=cook?.bb.accidentStart;
   const age=t===null||t===undefined?-1:world.time-t;
   const f=age<0?0:Math.min(1,Math.max(0,(age-.28)/.77));
-  pan.position.set(stoveX+.10*f,HOT_POT.base+.06*Math.sin(Math.PI*f),stoveZ+.18*f);
-  pan.rotation.set(-1.24*f,0,.30*f);lid.position.set(.205+.11*f,.12+.22*f*(1-f),.04+.11*f);lid.rotation.z=1.32+1.1*f;
+  pan.position.set(stoveX,HOT_POT.base,stoveZ);pan.rotation.set(0,0,0);
+  workPan.position.set(COOK_PAN.x+.10*f,COOK_PAN.base+.06*Math.sin(Math.PI*f),COOK_PAN.z+.18*f);
+  workPan.rotation.set(-1.24*f,0,.30*f);
+  lid.position.set(HOT_POT.outer+.105,.12,.04);lid.rotation.z=1.32;
   const accident=world.endingState.accidentAt,after=accident===null?-1:world.time-accident;
   indicator.visible=after<0;
   const potAge=potElapsed(world);
@@ -179,7 +195,7 @@ export function renderBedroom({THREE,scene,box,ball,mat,floorMat,wall,dark,strip
   }
   for(let i=0;i<steam.length;i++){
    const o=steam[i],q=(world.time*.65+i/steam.length)%1;
-   o.visible=after<0;o.position.set(stoveX+Math.sin(i+q*3)*.045+(potAge>=0?.065:0),1.09+q*.50,stoveZ+Math.cos(i)*.035-(potAge>=0?.085:0));o.scale.setScalar(potAge>=0?.020+q*.025:.032+q*.047);
+   o.visible=after<0;o.position.set(stoveX+Math.sin(i+q*3)*.045+(potAge>=0?.065:0),1.09+q*.70,stoveZ+Math.cos(i)*.035-(potAge>=0?.085:0));const size=potAge>=0?.045+q*.08:.075+q*.15;o.scale.set(size*1.25,size*1.9,1);o.material.opacity=(1-q)*.65;
   }
   flash.visible=after>=0&&after<.45;flash.scale.setScalar(.13+Math.max(0,after)*.5);flash.material.opacity=Math.max(0,.75-after*1.6);
  }

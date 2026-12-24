@@ -1,18 +1,29 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import {HOT_POT,potEntry,potDirector,potCreditCard,potPose,potCameraPose,potCameraTransition,potSplashLens,POT_CUT_AT,potIsHot,potElapsed,POT_DURATION,POT_DEATH_END,POT_MUSIC_START} from '../dist/hot-pot.js';
+import {HOT_POT,potDescentBrake,potCrawlSupport,potEntry,potDirector,potCreditCard,potPose,potCameraPose,potCameraTransition,potSplashLens,POT_CUT_AT,potIsHot,potElapsed,POT_DURATION,POT_DEATH_END,POT_MUSIC_START} from '../dist/hot-pot.js';
 import {createRound,updateRound} from '../dist/npc-ai.js';
 import {ENDINGS} from '../dist/ending-system.js';
 import {skyAltitude} from '../dist/sky-flight.js';
-import {verticalBounds} from '../dist/collision.js';
+import {verticalBounds,settleSupport} from '../dist/collision.js';
 const p=(x=HOT_POT.x,z=HOT_POT.z,y=HOT_POT.liquid+.06,flying=true)=>({x,z,y,flying,flightID:1,flightAge:2});
 const inside=p(),below=p(HOT_POT.x,HOT_POT.z,HOT_POT.liquid-.037);
 assert.ok(potEntry(inside,below));
-assert.equal(potEntry(p(HOT_POT.x+.2),p(HOT_POT.x+.17,HOT_POT.z,HOT_POT.liquid-.037)),null,'edge entry misses radius at plane');
+assert.equal(potEntry(p(HOT_POT.x+HOT_POT.opening+.08),p(HOT_POT.x+HOT_POT.opening+.05,HOT_POT.z,HOT_POT.liquid-.037)),null,'edge entry misses radius at plane');
 assert.equal(potEntry(inside,p(HOT_POT.x,HOT_POT.z,HOT_POT.liquid+.04)),null,'flying above pot safe');
 assert.equal(potEntry({...inside,flying:false},below),null,'ordinary walking safe');
 assert.equal(potEntry(below,inside),null,'upward crossing safe');
-assert.equal(potEntry(p(HOT_POT.x+.14),p(HOT_POT.x+.14,HOT_POT.z,HOT_POT.liquid-.01)),null,'rim safe');
+assert.equal(potEntry(p(HOT_POT.x+HOT_POT.opening),p(HOT_POT.x+HOT_POT.opening,HOT_POT.z,HOT_POT.liquid-.01)),null,'rim safe');
+assert.ok(potEntry(p(HOT_POT.x+.19),p(HOT_POT.x+.19,HOT_POT.z,HOT_POT.liquid-.012)),'visible wider mouth is actually enterable');
+assert.equal(potDescentBrake({x:HOT_POT.x+.08,z:HOT_POT.z,y:HOT_POT.rim+.20},{x:1,z:0},true),.32);
+assert.equal(potDescentBrake({x:HOT_POT.x+.08,z:HOT_POT.z,y:HOT_POT.rim+.20},{x:-1,z:0},true),1,'not magnetic');
+assert.equal(potDescentBrake({x:HOT_POT.x+.08,z:HOT_POT.z,y:HOT_POT.rim+.20},{x:1,z:0},false),1,'ordinary overflight never brakes');
+assert.equal(potDescentBrake({x:HOT_POT.x+.3,z:HOT_POT.z,y:HOT_POT.rim+.20},{x:1,z:0},true),1,'outside visible opening unaffected');
+assert.ok(verticalBounds(HOT_POT.x,HOT_POT.z,1.25).ceiling>2.4,'island hotpot is not blocked above');
+const lip={x:HOT_POT.x+HOT_POT.opening,z:HOT_POT.z,y:.94};
+assert.ok(potCrawlSupport(lip,.94)>HOT_POT.liquid,'a countertop crawl can reach the pot rim');
+assert.equal(potCrawlSupport({...lip,y:0},0),0,'no lifting from floor');
+assert.equal(potCrawlSupport({x:HOT_POT.x,z:HOT_POT.z,y:HOT_POT.rim},.94),.94,'real opening does not support a crawling insect');
+assert.ok(potEntry({...inside,flying:false,potClimbing:true},{...below,flying:false,potClimbing:true}),'crawl over rim and fall into soup');
 const world=createRound();assert.ok(potIsHot(world));
 world.npcs[2].bb.accidentStart=0;assert.equal(potIsHot(world),false);
 updateRound(world,{...below,previous:inside},.025);assert.equal(world.endingState.potAt,null,'tipped pot is disabled');
@@ -84,3 +95,9 @@ assert.ok(potPose(1.75,inside).y>HOT_POT.liquid,'body stays visible before sinki
 const approach=potEntry(p(HOT_POT.x-.03),p(HOT_POT.x+.03,HOT_POT.z,HOT_POT.liquid-.03));
 assert.ok(approach.dx>.99&&approach.dz===0,'entry momentum retained');
 assert.equal(potPose(0,approach).x,approach.x,'no position jump at contact');
+
+for(const fps of [30,60,120]){
+ let pre={x:HOT_POT.x,z:HOT_POT.z+.36,y:.94,flying:false,potClimbing:false},v=0,hit=null;
+ for(let i=0;i<2*fps&&!hit;i++){const pos={...pre,z:pre.z-.56/fps};const floor=potCrawlSupport(pos,.94);if(floor>.941)pos.potClimbing=true;const fall=settleSupport(pre.y,v,floor,1/fps);pos.y=fall.height;v=fall.velocity;hit=potEntry(pre,pos);pre=pos;}
+ assert.ok(hit,"normal crawl over visible rim enters soup at "+fps+" FPS");
+}

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {moveHorizontal,blocked,verticalBounds,BODY_HEIGHT,ROOM_LIMIT_X,ROOM_LIMIT_Z,settleSupport,FURNITURE,npcSpaceFree,underFurniture,supportSurface} from '../dist/collision.js';
+import {lowObstacleAhead,moveHorizontal,blocked,verticalBounds,BODY_HEIGHT,ROOM_LIMIT_X,ROOM_LIMIT_Z,settleSupport,FURNITURE,npcSpaceFree,underFurniture,supportSurface} from '../dist/collision.js';
 import {ROOM,HOUSE,DESK,BED,LEVEL_PARTS,DOORWAY} from '../dist/bedroom.js';
 import {skyAltitude} from '../dist/sky-flight.js';
 import {TAKEOFF_VERTICAL,advanceAirMotion} from '../dist/air-flight.js';
@@ -47,3 +47,7 @@ assert.ok(!npcSpaceFree(4,0));assert.ok(npcSpaceFree(4,DOORWAY.z));
 assert.ok(!underFurniture(5.73,-.65,.02));
 assert.equal(checked(0,3.3,0,0,1).z,ROOM_LIMIT_Z);
 console.log('PASS: bedroom dimensions, furniture collision, under-desk clearance, moving desk landing, crawl on tabletop and gravity off edge');
+
+assert.ok(lowObstacleAhead(5.73,.05,.25,0,-1),"held climb can clear the island face");
+assert.equal(lowObstacleAhead(5.73,.05,1.1,0,-1),false,"clear air needs no assist");
+assert.equal(lowObstacleAhead(3.8,-2,1,1,0),false,"partition wall is never a climb assist");

@@ -1,5 +1,8 @@
 // Gameplay trigger and timed authored cinematic; no actual thermal simulation.
-export const HOT_POT=Object.freeze({x:6.70,z:-3.02,base:.947,outer:.174,opening:.142,liquid:1.058,rim:1.105});
+// Separate the accessible hotpot encounter from the cook's appliance.
+// An induction hotpot on the open island has clear air on all sides.
+export const HOT_POT=Object.freeze({x:5.73,z:-.30,base:.965,outer:.260,opening:.235,liquid:1.076,rim:1.123});
+export const COOK_PAN=Object.freeze({x:6.70,z:-2.95,base:.947,outer:.215,opening:.190,liquid:1.058,rim:1.105});
 export const POT_DEATH_END=2.58, POT_MUSIC_START=3.06, POT_DURATION=9.83;
 export const POT_CUT_AT=.18, POT_STRUGGLE_END=1.65;
 export const POT_CREDITS=Object.freeze([{role:"Directed by",name:"ROBERT B. WEIDE",start:0},{role:"Executive Producer",name:"LARRY DAVID",start:2.45},{role:"Executive Producer",name:"JEFF GARLIN",start:4.25}]);
@@ -9,11 +12,29 @@ const smooth=(a,b,t)=>{const q=clamp((t-a)/(b-a));return q*q*(3-2*q);};
 export const potElapsed=w=>w.endingState.potAt===null||w.endingState.potAt===undefined?-1:w.time-w.endingState.potAt;
 export function potIsHot(w){return w.status==='playing'&&w.endingState.accidentAt===null&&w.endingState.potAt===null&&
  !w.npcs.some(n=>n.profile.role==='cook'&&n.bb.accidentStart!=null);}
+// When deliberately descending over the visible opening, tame forward drift.
+// No attraction, no steering change, and no assistance outside the bowl.
+export function potDescentBrake(position,velocity,descending){
+ if(!descending||position.y<HOT_POT.liquid||position.y>HOT_POT.rim+.75)return 1;
+ const d=Math.hypot(position.x-HOT_POT.x,position.z-HOT_POT.z);
+ if(d>HOT_POT.opening-.025)return 1;
+ const outward=(position.x-HOT_POT.x)*velocity.x+(position.z-HOT_POT.z)*velocity.z;
+ return outward>=0?.32:1;
+}
+// On the countertop a cockroach can climb the steep exterior and rim.
+// This is local surface support, not an automatic entrance or a larger hitbox.
+export function potCrawlSupport(position,support){
+ const d=Math.hypot(position.x-HOT_POT.x,position.z-HOT_POT.z);
+ const outer=HOT_POT.outer+.085,inner=HOT_POT.opening-.018;
+ if(support<.935||position.y<support-.015||d>outer||d<inner)return support;
+ return support+(HOT_POT.rim-support)*smooth(outer,inner,d);
+}
 export function potEntry(previous,current){
- if(!previous?.flying||!current||!(previous.y>HOT_POT.liquid&&current.y<=HOT_POT.liquid))return null;
+ if(!(previous?.flying||previous?.potClimbing)||!current||!(previous.y>HOT_POT.liquid&&current.y<=HOT_POT.liquid))return null;
  const q=(previous.y-HOT_POT.liquid)/(previous.y-current.y);
  const x=previous.x+(current.x-previous.x)*q,z=previous.z+(current.z-previous.z)*q;
- // A centre inset accounts for the roach's physical body; merely brushing
+ // A centre inset accounts for the roach's physical body. The larger visible
+ // opening is the actual trigger, not an invisible enlarged hitbox; brushing
  // the metal rim, flying above it or touching the adjacent stove is safe.
  if(Math.hypot(x-HOT_POT.x,z-HOT_POT.z)>HOT_POT.opening-.018)return null;
  const dx=current.x-previous.x,dz=current.z-previous.z,len=Math.hypot(dx,dz);

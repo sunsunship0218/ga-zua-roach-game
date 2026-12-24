@@ -23,6 +23,13 @@ export function segmentFurnitureBlocked(a,b){
  });
 }
 const overlapsXZ=(x,z,b)=>Math.abs(x-b.x)<b.hw+BODY_RADIUS-EPS&&Math.abs(z-b.z)<b.hd+BODY_RADIUS-EPS;
+// A held upward flight input may climb past the edge of a low, real
+// solid instead of being forced into a dive. Never applies to room walls.
+export function lowObstacleAhead(x,z,height,dx,dz){
+ const len=Math.hypot(dx,dz);if(len<.001)return false;
+ const nx=x+dx/len*.10,nz=z+dz/len*.10;
+ return FURNITURE.some(b=>b.top<=1.32&&b.top>height+.005&&height+BODY_HEIGHT>b.bottom&&overlapsXZ(nx,nz,b));
+}
 export function blocked(x,z,height){
  return FURNITURE.some(b=>overlapsXZ(x,z,b)&&height<b.top-EPS&&height+BODY_HEIGHT>b.bottom+EPS);
 }
