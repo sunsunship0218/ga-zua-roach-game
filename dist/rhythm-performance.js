@@ -34,7 +34,7 @@ export function applyStrikePose(THREE,pose,joints,actor,target,p){
  const power=p.power??1,wind=p.load*(1-p.strike),drive=p.strike*power;
  // Weight transfer starts with a torso counter-rotation and ends with a
  // fast forward rotation of the shoulder. The hand follows an arc.
- const lean=new THREE.Quaternion().setFromEuler(new THREE.Euler((.30+.34*low)*drive-.24*p.recoil-.30*wind,.34*drive-.32*wind-.18*p.recoil,0,'YXZ'));
+ const lean=new THREE.Quaternion().setFromEuler(new THREE.Euler((.30+.34*low+(p.finishingSquash?.22*low:0))*drive-.24*p.recoil-.30*wind,.34*drive-.32*wind-.18*p.recoil,0,'YXZ'));
  const pivot=J('spine_01').clone();
  for(const name of ['spine_02','spine_03','neck_01','Head','upperarm_l','lowerarm_l','hand_l','upperarm_r','lowerarm_r','hand_r'])J(name).sub(pivot).applyQuaternion(lean).add(pivot);
  const contact=slipperContactFrame(THREE,actor.position,target);

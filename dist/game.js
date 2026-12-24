@@ -29,7 +29,7 @@ import {comboPerformance,strikePerformance,recoilPerformance,lowStance,applyStri
 import {RHYTHM_CHART} from './rhythm-chart.js';
 import {createRhythmOverlay} from './rhythm-overlay.js';
 import {createParryVFX} from './parry-vfx.js';
-import {createSquashShot,squashDirector,squashPose,squashCameraPose,squashAttackPose,SQUASH_CUT,SQUASH_IMPACT,SQUASH_CARD_AT,SQUASH_DURATION} from './squash-ending.js';
+import {advanceSquashTime,createSquashShot,squashDirector,squashPose,squashCameraPose,squashAttackPose,squashStrikeTarget,squashTwitch,SQUASH_CUT,SQUASH_IMPACT,SQUASH_CARD_AT,SQUASH_DURATION} from './squash-ending.js';
 import {createSquashVFX} from './squash-vfx.js';
 import {createNpcAnimator} from './npc-animation.js';
 import {createNpcPerformance,selectNpcPerformance} from './npc-performance.js';
@@ -289,7 +289,9 @@ function applyPose(){
   }
   // The same authored stance and bounded arm IK drive ordinary and QTE strikes.
   let strikeOverlay=null;
-  if(performanceState&&strikeTarget){human.updateMatrixWorld(true);strikeOverlay=applyStrikePose(THREE,pose,joints,human,strikeTarget,performanceState);}
+  if(performanceState&&strikeTarget){human.updateMatrixWorld(true);strikeOverlay=applyStrikePose(THREE,pose,joints,human,strikeTarget,performanceState);
+   if(rhythmResult?.squash&&rhythmPose?.source===n.profile.id&&rhythmResult.age>=.82){const neck=pose[joints.neck_01],head=pose[joints.Head],length=head.distanceTo(neck),lookAt=human.worldToLocal(new THREE.Vector3(strikeTarget.x,strikeTarget.y,strikeTarget.z));head.lerp(neck.clone().add(lookAt.sub(neck).normalize().multiplyScalar(length)),THREE.MathUtils.smoothstep(rhythmResult.age,.82,1.4)*.55);}
+  }
   // The existing accident animation remains a separate high-priority action.
   if(n.action==='stumble'){
    const t=Math.max(0,Math.min(1,(world.time-n.bb.accidentStart)/1.05)),sweep=Math.sin(Math.PI*t);
@@ -357,10 +359,12 @@ function tickRhythm(now){
   // For each contact, sample the held prop before applying feedback.
   if(hit)rhythmPending={hit,id:world.rhythmDefense.id};
  }else if(rhythmResult?.squash){
-  const t=Math.max(0,(now-rhythmResult.start)/1000);rhythmResult.age=t;
-  const floor=rhythmResult.squash.floor,impactTarget={...rhythmResult.pose.target,y:Math.max(floor-.02,rhythmResult.pose.target.y-.02)};
+  // Presentation time must not skip the strike on a slow first exterior frame.
+  const t=advanceSquashTime(rhythmResult.age,now-rhythmResult.lastFrame);rhythmResult.lastFrame=now;rhythmResult.age=t;
+  if(t>=SQUASH_IMPACT&&!rhythmResult.impactPlayed){rhythmResult.impactPlayed=true;rhythmResult.cueClock?.cue(rhythmResult.cueClock.now(),true);}
+  const impactTarget=squashStrikeTarget(t,rhythmResult.squash);
   rhythmPose={...rhythmResult.pose,target:impactTarget,performance:squashAttackPose(rhythmResult.pose.performance,t)};
-  if(t>.27)rhythmOverlay.hide();
+  if(t>=SQUASH_CUT)rhythmOverlay.hide();
   if(t>=SQUASH_DURATION){world.endingState.stage='complete';clearRhythm();setPaused(true);showEnding('squash');}
  }else if(rhythmResult){
   const elapsed=Math.max(0,(now-rhythmResult.start)/1000-RHYTHM_DEFENSE.hitstop);
@@ -382,9 +386,9 @@ function finishRhythm(now){
  const event=world.events.find(e=>e.type==='SlipperParriedEvent');
  if(event){const contact=slipperVisual.contact(new THREE.Vector3());parryVFX.trigger({...event,x:contact.x,y:contact.y,z:contact.z},now/1000);rhythmClock.cue(rhythmClock.now(),true);}
  parryHitstopUntil=now+RHYTHM_DEFENSE.hitstop*1000;
- if(grade==='miss'){rhythmClock.stopTrack();rhythmClock.cue(rhythmClock.now()+SQUASH_IMPACT,true);}
+ if(grade==='miss')rhythmClock.stopTrack();
  const actor=world.npcs.find(n=>n.profile.id===pose.source);
- rhythmResult={grade,pose,start:now,age:0,squash:grade==='miss'?createSquashShot(pose.target,actor,heading):null};
+ rhythmResult={grade,pose,start:now,age:0,lastFrame:now,cueClock:grade==='miss'?rhythmClock:null,impactPlayed:false,squash:grade==='miss'?createSquashShot(pose.target,actor,heading):null};
  rhythmSession=null;rhythmClock=null;rhythmFeedbackUntil=now+(grade==='miss'?SQUASH_CUT:PERFORMANCE_RECOVERY+RHYTHM_DEFENSE.hitstop)*1000;
  document.body.dataset.rhythm='result';rhythmOverlay.feedback(grade);
  console.info('RhythmDefense: '+grade);
@@ -702,7 +706,7 @@ let prev=performance.now();function frame(now){
  for(const {f,s} of flyWings){f.visible=flying||altitude>landingHeight+.035;f.rotation.y=s*.78;f.rotation.z=s*Math.sin(clock*54)*(gliding&&!flapping?.12:.52);}
  const headPose=headPerformance.tick(active?dt:0,{vx:velocityX,vz:velocityZ,yaw:camYaw,heading,vertical:verticalVelocity,flying,grounded:!flying&&Math.abs(altitude-landingHeight)<.003,phase:insect.phase,launchPrep:prep,enabled:cinematicEnabled});
  const deathAge=potElapsed(world),dying=deathAge>=0&&deathAge<POT_STRUGGLE_END,squashing=!!rhythmResult?.squash;
- const footContacts=authoredRoach?.tick(active||squashing||(deathAge>=0&&deathAge<POT_DEATH_END)?dt:0,{flying:squashing?false:deathAge>=0?dying:flying,gliding:squashing||deathAge>=0?false:gliding,flapping:!squashing&&(dying||flapping),moving:active&&moving,speed:Math.hypot(velocityX,velocityZ),clock,cinematic:cinematicEnabled,launchPrep:prep,sense:insect,viewPitch:camPitch,groundDistance,bodyBob:insect.bodyBob,headPose,supportHeight:landingHeight,grounded:!flying&&Math.abs(altitude-landingHeight)<.003,heading});
+ const footContacts=authoredRoach?.tick(active||squashing||(deathAge>=0&&deathAge<POT_DEATH_END)?dt:0,{flying:squashing?false:deathAge>=0?dying:flying,gliding:squashing||deathAge>=0?false:gliding,flapping:!squashing&&(dying||flapping),moving:active&&moving,speed:Math.hypot(velocityX,velocityZ),clock,cinematic:cinematicEnabled,launchPrep:prep,sense:insect,viewPitch:camPitch,groundDistance,bodyBob:insect.bodyBob,headPose,supportHeight:landingHeight,grounded:!flying&&Math.abs(altitude-landingHeight)<.003,heading,squashTwitch:squashing?squashTwitch(rhythmResult.age):null});
  if(active&&footContacts?.length)audioSystem.crawlStep(footContacts[0]);
  audioSystem.wing({flying:active&&flying,gliding,flapping,speed:Math.hypot(velocityX,velocityZ)});
  const p={...playerState(),previous:previousPlayer};if(!paused&&world.status==='playing'&&!world.rhythmDefense){
@@ -741,7 +745,7 @@ let prev=performance.now();function frame(now){
  style.key=heat>0?new THREE.Color(0xffd2a0).lerp(new THREE.Color(0xff8b43),heat*.75).getHex():0xffd2a0;
  sun.color.set(style.key);style.keyPower=3.5+heat*1.3;sun.intensity=style.keyPower;
  updateHUD(p);shadow.position.x=ring.position.x=roach.position.x;shadow.position.z=ring.position.z=roach.position.z;shadow.material.opacity=.12;shadow.scale.setScalar(.038);ring.scale.setScalar(.048);
- ceilingMesh.visible=!wide;bedroom.walls.front.visible=!wide;bedroom.walls.right.visible=!wide;bedroom.partition.visible=!wide;bedroom.cutaway.visible=wide;camera.near=gameplayNearPlane(wide);camera.userData.overview=wide;camera.userData.hotPotShot=potActive&&!potPOV;scene.fog.near=wide?17:6;scene.fog.far=wide?32:18;roach.visible=!potPOV&&(wide||!!authoredRoach);if(authoredRoach)authoredRoach.worldModel.visible=true;shadow.visible=wide&&!potActive&&!squash;ring.visible=wide&&!potActive&&!squash;viewmodel.visible=!wide;
+ ceilingMesh.visible=!wide||!!squash;bedroom.walls.front.visible=!wide||!!squash;bedroom.walls.right.visible=!wide||!!squash;bedroom.partition.visible=!wide||!!squash;bedroom.cutaway.visible=wide&&!squash;camera.near=gameplayNearPlane(wide);camera.userData.overview=wide;camera.userData.hotPotShot=potActive&&!potPOV;scene.fog.near=wide?17:6;scene.fog.far=wide?32:18;roach.visible=!potPOV&&(wide||!!authoredRoach);if(authoredRoach)authoredRoach.worldModel.visible=true;shadow.visible=wide&&!potActive&&!squash;ring.visible=wide&&!potActive&&!squash;viewmodel.visible=!wide;
  flightShot=flightCinema.tick(dt,{enabled:cinematicEnabled,flying,overview:false,mobile:inputMode==='touch',yaw:camYaw,vx:velocityX,vz:velocityZ,vy:verticalVelocity});
  // Apply visual attitude to the actual roach model in the overview as well.
  if(!potActive&&!squash){body.rotation.z=cinematicEnabled?(flying?flightShot.roll:insect.headRoll):0;if(flying&&cinematicEnabled)body.rotation.x+=flightShot.pitch*.75;}

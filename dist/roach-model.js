@@ -80,7 +80,7 @@ export async function loadRoachVisual(worldParent,headParent,{software=false}={}
  const named=Object.fromEntries(whole.animations.map(c=>[c.name,clipWithZeroStart(c)]));
  if(!named.Walk||!named.WingOpen||!named.WingFlap)throw new Error('Missing authored roach animation clips');
  prepare(whole.scene,false,software);prepare(head.scene,true,software);
- const feelers=findAntennae(head.scene);
+ const feelers=findAntennae(head.scene),worldFeelers=findAntennae(whole.scene);
  const worldModel=new THREE.Group();worldModel.name='Smokey Brown Cockroach';worldModel.add(whole.scene);
  whole.scene.rotation.y=Math.PI;whole.scene.scale.setScalar(.66);whole.scene.position.set(0,-.176,-.20);
  worldParent.add(worldModel);
@@ -106,11 +106,13 @@ export async function loadRoachVisual(worldParent,headParent,{software=false}={}
   mixer.update(Math.max(0,dt));
   for(const mesh of morph)for(let i=0;i<mesh.morphTargetInfluences.length;i++)mesh.morphTargetInfluences[i]=state.wingExtension;
   updateHead(feelers,input);anatomy.tick(input);
+  if(input.squashTwitch!=null){for(const {side,joints} of worldFeelers)for(let i=0;i<joints.length;i++)bend(joints[i],input.squashTwitch*(1-i*.15),side*input.squashTwitch*.45);}
   const contacts=firstPersonLegs.tick(input,dt);
   macroWings.tick(input,state.wingExtension,dt);
   return contacts;
  }
  function reset(){
+  for(const {joints} of worldFeelers)for(const j of joints)j.bone.quaternion.copy(j.rest);
   Object.assign(state,createRoachAnimationState());firstPersonLegs.reset();macroWings.reset();wingClearance.reset();
   walk.reset().play();spread.reset().play();spread.paused=true;flap.reset().play();
   tick(0,{flying:false,moving:false,clock:0});
