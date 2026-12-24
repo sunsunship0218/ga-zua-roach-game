@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {balancedViewPitch,balancedCameraEffects,ceilingAwarePitch,gameplayNearPlane,portraitViewmodelOffset,cameraRelativeBearing} from '../dist/camera-balance.js';
+import {balancedViewPitch,balancedCameraEffects,ceilingAwarePitch,gameplayNearPlane,portraitViewmodelOffset,cameraRelativeBearing,followViewYaw} from '../dist/camera-balance.js';
 const shot={roll:.36,pitch:.24,surge:1,flow:1},lens={fov:13,shakeY:.002,shakePitch:.03,shakeRoll:.02,blur:4.7};
 const desktop=balancedCameraEffects(shot,lens,{mobile:false,enabled:true}),phone=balancedCameraEffects(shot,{...lens,fov:8.5},{mobile:true,enabled:true});
 assert.ok(phone.roll>0&&phone.roll<=.131&&desktop.roll>phone.roll&&desktop.roll<=.175);
@@ -37,3 +37,13 @@ assert.ok(Math.abs(Math.abs(cameraRelativeBearing(0,1,front))-Math.PI)<1e-8);
 assert.ok(Math.abs(cameraRelativeBearing(0,-1,left)-Math.PI/2)<1e-8);
 assert.ok(Math.abs(cameraRelativeBearing(1,0,{x:0,y:1,z:0},0)-Math.PI/2)<1e-8);
 assert.equal(cameraRelativeBearing(0,0,front),0);
+
+// Camera yaw smoothing must remain a single time-based update, even across
+// the angle wrap and large mobile frame intervals.
+for(const dt of [1/15,1/30,1/60,1/144]){
+ const current=Math.PI-.03,target=-Math.PI+.20;
+ const next=followViewYaw(current,target,dt);
+ assert.ok(next>current&&next<Math.PI+.20);
+ const twice=followViewYaw(followViewYaw(current,target,dt/2),target,dt/2);
+ assert.ok(Math.abs(next-twice)<1e-9);
+}

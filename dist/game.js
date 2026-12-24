@@ -1,7 +1,7 @@
 import * as THREE from './vendor/three.module.min.js';
 import {createCinematicCamera,baseFov,chooseFocus} from './cinematic-camera.js';
 import {NPC_POSE_GROUP_SCALE} from './valid-npc-map.js';
-import {balancedViewPitch,balancedCameraEffects,ceilingAwarePitch,gameplayNearPlane,portraitViewmodelOffset,cameraRelativeBearing} from './camera-balance.js';
+import {balancedViewPitch,balancedCameraEffects,ceilingAwarePitch,gameplayNearPlane,portraitViewmodelOffset,cameraRelativeBearing,followViewYaw} from './camera-balance.js';
 import {createMacroDOF} from './macro-dof.js';
 import {createMobileRenderBudget,createIdleFrameGate} from './mobile-render-budget.js';
 import {createAO,loadHDR,loadSurfaces,qualityProfile} from './render-quality.js';
@@ -643,7 +643,7 @@ let prev=performance.now();const idleFrameGate=createIdleFrameGate();function fr
  // Camera offset is presentation only, with no input path back to flight.
  if(!mobileFlight)freeLook.reset();
  const renderLook=mobileFlight?freeLook.tick(dt,input.lookHeld&&active):{yaw:0,pitch:0};
- let verticalTarget=0,groundDistance=0,surfaceSpeed=0;
+ let verticalTarget=0,groundDistance=0,surfaceSpeed=0,groundYawUpdated=false;
  if(active&&dt>0&&climbSurface){
   const old=climbSurface.box.index+':'+climbSurface.normal.toArray().join(','),s=climbSurface;
   const localMove=screenSurfaceMove(s,rawMove,camera.quaternion,true);
@@ -668,6 +668,9 @@ let prev=performance.now();const idleFrameGate=createIdleFrameGate();function fr
     velocityX*=brake;velocityZ*=brake;
    }
   }else{
+   // Advance the yaw once before interpreting ground input. The movement
+   // frame and the rendered view no longer disagree during a quick swipe.
+   camYaw=followViewYaw(camYaw,yaw,dt);groundYawUpdated=true;
    const vel=groundMotor.tick(dt,{vx:velocityX,vz:velocityZ,move:floorExitMove(surfaceExitMove,rawMove),yaw:surfaceExitMove?yaw:(overview?0:camYaw),sprint:input.sprint()});velocityX=vel.x;velocityZ=vel.z;
   }
   if(Math.hypot(velocityX,velocityZ)>.013){
@@ -703,7 +706,7 @@ let prev=performance.now();const idleFrameGate=createIdleFrameGate();function fr
  const nextGlide=wingState({flying,gliding,altitude,speed:airSpeed,flapping});
  if(nextGlide!==gliding){gliding=nextGlide;updateMode();}
  const viewYaw=flying?airHeading:yaw;
- camYaw+=Math.atan2(Math.sin(viewYaw-camYaw),Math.cos(viewYaw-camYaw))*(1-Math.exp(-dt*(mobileFlight?28:18)));
+ if(!groundYawUpdated)camYaw=followViewYaw(camYaw,viewYaw,dt,mobileFlight?28:18);
  const targetPitch=flying?ceilingAwarePitch(balancedViewPitch(pitch,flightViewPitch(pitch,verticalVelocity,airSpeed,altitude),cinematicEnabled),altitude,verticalBounds(roach.position.x,roach.position.z,altitude).ceiling,mobileFlight):pitch;
  camPitch=THREE.MathUtils.lerp(camPitch,targetPitch,1-Math.exp(-dt*(mobileFlight?23:12)));
  const eyeYaw=camYaw+(mobileFlight?renderLook.yaw:0),eyePitch=THREE.MathUtils.clamp(camPitch+(mobileFlight?renderLook.pitch:0),-1.43,1.43);

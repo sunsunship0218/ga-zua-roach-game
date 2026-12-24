@@ -49,3 +49,9 @@ export function cameraRelativeBearing(dx,dz,view,fallbackYaw=0){
  const a=yaw-Math.atan2(-dx,-dz);
  return Math.atan2(Math.sin(a),Math.cos(a));
 }
+
+// Use the same smoothed yaw for movement and the camera presented this frame.
+export function followViewYaw(current,target,dt,rate=18){
+ const delta=Math.atan2(Math.sin(target-current),Math.cos(target-current));
+ return current+delta*(1-Math.exp(-Math.max(0,dt)*rate));
+}
