@@ -184,7 +184,7 @@ export function makeNpcVisual(asset,parent,bodyMat,jointMat){
   for(const finger of ['index','middle','ring','pinky'])for(let j=1;j<=3;j++){
    const b=bones[finger+'_0'+j+'_r'],c=bones[finger+'_0'+(j+1)+(j===3?'_leaf_r':'_r')];if(!b||!c)continue;
    const from=c.getWorldPosition(new THREE.Vector3()).sub(b.getWorldPosition(new THREE.Vector3())).normalize();
-   const to=forward.clone().multiplyScalar(1-.16*j).addScaledVector(down,.18*j).normalize();
+   const to=forward.clone().multiplyScalar(1-.22*j).addScaledVector(down,.26*j).normalize();
    if(from.lengthSq()<.5)continue;
    const dq=new THREE.Quaternion().setFromUnitVectors(from,to),pq=b.parent.getWorldQuaternion(new THREE.Quaternion());
    const local=pq.clone().invert().multiply(dq).multiply(pq).multiply(b.quaternion);

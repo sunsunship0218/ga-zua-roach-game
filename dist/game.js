@@ -24,6 +24,7 @@ import {createFireVFX} from './fire-vfx.js';
 import {DOORWAY,COOK_STATION,inKitchen} from './bedroom.js';
 import {createRound,updateRound,resolveRhythmDefense,isHidden,isNest,NEST} from './npc-ai.js';
 import {createSlipperVisual,loadSlipperAsset} from './slipper-visual.js';
+import {slipperGripOffset} from './slipper-contact.js';
 import {RHYTHM_DEFENSE,DEFENSE_ENCOUNTER,attackWindup} from './rhythm-defense.js';
 import {createRhythmCombo,COMBO_BEATS} from './rhythm-combo.js';
 import {comboPerformance,strikePerformance,recoilPerformance,lowStance,applyStrikePose,PERFORMANCE_RECOVERY} from './rhythm-performance.js';
@@ -277,12 +278,12 @@ function applyPose(){
    pose[joints.Head].addScaledVector(new THREE.Vector3(...g.slice(12,15)),gw);
   }
   // The prop starts on the floor; the real kneeling clip is augmented by
-  // a bounded two-bone reach toward the strap. It is never used as collision.
+  // a bounded two-bone reach toward the heel. It is never used as collision.
   let pickupOverlay=false,pickupWorldTarget=null;
   if(picking){
    const p=world.slipper.position;
    human.updateMatrixWorld(true);
-   pickupWorldTarget=new THREE.Vector3(p.x,.076,p.z-.035);
+   pickupWorldTarget=new THREE.Vector3(p.x,.009,p.z).add(slipperGripOffset(THREE,new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,1,0),.28)));
    const target=human.worldToLocal(pickupWorldTarget.clone());
    pickupOverlay=applyPickupPose(THREE,pose,joints,target,pickupProgress);
   }

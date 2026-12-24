@@ -1,11 +1,11 @@
 // Original CC0 Taiwanese blue-white slipper; the old lightweight mesh is a fallback.
-import {slipperContactFrame,slipperGripOffset} from './slipper-contact.js';
+import {slipperContactFrame,slipperGripOffset,SLIPPER_HIT} from './slipper-contact.js';
 import {strikePerformance} from './rhythm-performance.js';
 import {GLTFLoader} from './vendor/loaders/GLTFLoader.js';
 export async function loadSlipperAsset(){try{const {scene}=await new GLTFLoader().loadAsync('./assets/authored/blue-white-slipper.glb');console.info('Authored blue-white slipper loaded');return scene;}catch(e){console.warn('Slipper asset fallback',e);return null;}}
 export function createSlipperVisual(THREE,scene,asset=null){
  const group=new THREE.Group();
- if(asset)group.add(asset);else{const rubber=new THREE.MeshStandardMaterial({color:0x283d48,roughness:.91}),
+ if(asset){asset.rotation.y=Math.PI;group.add(asset);}else{const rubber=new THREE.MeshStandardMaterial({color:0x283d48,roughness:.91}),
   soleMaterial=new THREE.MeshStandardMaterial({color:0x14272d,roughness:.86});
  const shape=new THREE.Shape();
  shape.moveTo(-.048,-.14);shape.bezierCurveTo(-.071,-.08,-.069,.095,-.042,.145);
@@ -13,12 +13,12 @@ export function createSlipperVisual(THREE,scene,asset=null){
  shape.bezierCurveTo(.059,.015,.053,-.08,.042,-.14);shape.quadraticCurveTo(0,-.16,-.048,-.14);
  const sole=new THREE.Mesh(new THREE.ExtrudeGeometry(shape,{depth:.016,bevelEnabled:true,bevelSegments:2,steps:1,bevelSize:.004,bevelThickness:.004,curveSegments:10}),soleMaterial);
  sole.rotation.x=-Math.PI/2;group.add(sole);
- const curve=new THREE.QuadraticBezierCurve3(new THREE.Vector3(-.051,.018,-.035),new THREE.Vector3(0,.102,-.035),new THREE.Vector3(.054,.018,-.035));
+ const curve=new THREE.QuadraticBezierCurve3(new THREE.Vector3(-.051,.018,.035),new THREE.Vector3(0,.102,.035),new THREE.Vector3(.054,.018,.035));
  const strap=new THREE.Mesh(new THREE.TubeGeometry(curve,12,.019,7,false),rubber);strap.scale.z=2.2;group.add(strap);
  }
  group.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;}});
  scene.add(group);const hand=new THREE.Vector3(),from=new THREE.Vector3(),fromQ=new THREE.Quaternion(),spin=new THREE.Quaternion(),axis=new THREE.Vector3(1,.8,.4).normalize(),gripOffset=new THREE.Vector3();let lastDeflect=null;
- return {position(out){return out.copy(group.position);},contact(out){return group.localToWorld(out.set(0,-.005,0));},tick(world,models,performance=null){
+ return {position(out){return out.copy(group.position);},contact(out){return group.localToWorld(out.set(...SLIPPER_HIT));},tick(world,models,performance=null){
   const s=world.slipper,idx=world.npcs.findIndex(n=>n.profile.id===s.holder);
   if(idx<0){
    group.visible=true;
@@ -42,7 +42,7 @@ export function createSlipperVisual(THREE,scene,asset=null){
   // Carry loosely, then cock the wrist so the sole faces the threat before the swing.
   group.rotation.set((.48-1.38*wind)*blend,yaw,(.64-.83*wind)*blend,'YXZ');
   if(attack){const frame=slipperContactFrame(THREE,models[idx].human.position,target);group.quaternion.slerp(frame.rotation,pose.strike);}
-  // The strap remains on the same hand during carry, wind-up and impact.
+  // The heel remains in the same hand during carry, wind-up and impact.
   group.position.addScaledVector(slipperGripOffset(THREE,group.quaternion,gripOffset),-blend);
   models[idx].orientSlipperGrip?.(group.quaternion,blend);
  }};

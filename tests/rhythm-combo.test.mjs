@@ -65,4 +65,4 @@ for(const y of [.03,.5,1.2,1.8]){
  if(y<.35)assert.ok(normal.y>.999,'floor strike must use flat sole');
  else assert.ok(normal.dot(new THREE.Vector3(actor.x-target.x,0,actor.z-target.z).normalize())>0,'air strike presents sole to target');
 }
-console.log('PASS: actual sole contact normal and hand-strap alignment.');
+console.log('PASS: actual sole contact normal and hand-heel alignment.');
