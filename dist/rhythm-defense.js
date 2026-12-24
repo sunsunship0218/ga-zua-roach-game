@@ -1,6 +1,12 @@
 // Single-lane defensive QTE. Seconds, not frame counts; the caller supplies
 // the same presentation/audio clock used to schedule the existing cues.
 export const RHYTHM_DEFENSE=Object.freeze({lead:1.5,perfect:.055,good:.12,earlyGuard:.35,hitstop:.085});
+// Game-facing encounter tuning. Keep legacy single-note timing separate.
+export const DEFENSE_ENCOUNTER=Object.freeze({spawnGrace:5,ready:1.1,playbackRate:.67,noteTravel:1.05,perfect:.095,good:.20,earlyGuard:.20});
+export function attackWindup(kind,enabled=true){
+ if(!enabled)return kind==='stomp'?.48:kind==='slipper'?.56:.42;
+ return kind==='slipper'?1.15:kind==='stomp'?.88:.84;
+}
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 const EPS=1e-7;
 export function judgeRhythmPress(error,config=RHYTHM_DEFENSE){

@@ -1,5 +1,7 @@
 // Presentation driven by the existing measured chart, not a new audio clock.
 import {RHYTHM_CHART} from './rhythm-chart.js';
+import {DEFENSE_ENCOUNTER} from './rhythm-defense.js';
+import {COMBO_BEATS} from './rhythm-combo.js';
 import {solveArmReach} from './npc-pickup-pose.js';
 import {slipperContactFrame} from './slipper-contact.js';
 const clamp=(x,a=0,b=1)=>Math.max(a,Math.min(b,x));
@@ -51,8 +53,9 @@ export function applyStrikePose(THREE,pose,joints,actor,target,p){
 export function comboPerformance(initial,v){
  const elapsed=v.elapsed,remaining=v.remaining;
  if(v.index===0){
-  const cue=beat[0],first=beat[1];
-  const apex=Math.max(initial,.70),phase=elapsed<cue?lerp(initial,apex,smooth(elapsed/cue)):lerp(apex,1,clamp((elapsed-cue)/(first-cue))**1.45);
+  const cue=COMBO_BEATS[0],first=COMBO_BEATS[1];
+  const prepared=Math.max(initial,.60),apex=Math.max(prepared,.70);
+  const phase=v.untilStart>0?lerp(initial,prepared,smooth(1-v.untilStart/DEFENSE_ENCOUNTER.ready)):elapsed<cue?lerp(prepared,apex,smooth(elapsed/cue)):lerp(apex,1,clamp((elapsed-cue)/(first-cue))**1.45);
   return {...strikePerformance(phase),power:.92};
  }
  const since=Math.max(0,elapsed-v.last.elapsed);

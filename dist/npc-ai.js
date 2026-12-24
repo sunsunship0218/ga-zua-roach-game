@@ -6,6 +6,7 @@ import {createSocial,prepareSocial,tickSocial,rememberSocialScare} from './npc-s
 import {NEST,CHAIR,DOORWAY,HOUSE,KITCHEN_REFUGE,COOK_STATION,inKitchen} from './bedroom.js';
 import {createEndingState,consumeEndingEvents,kitchenPanic,advancePotEnding} from './ending-system.js';
 import {underFurniture,npcSpaceFree,segmentFurnitureBlocked} from './collision.js';
+import {DEFENSE_ENCOUNTER,attackWindup} from './rhythm-defense.js';
 import {npcSegmentClear,planNpcPath,KITCHEN_SPOTS} from './npc-navigation.js';
 export {NEST};
 // Shared Behavior Tree + per-NPC Blackboard. Units: meters, seconds, fear 0..100.
@@ -21,7 +22,7 @@ export const NPC_PROFILES=[
 ];
 export function createRound({seed=19,rhythmDefense=false}={}){return {rhythmDefenseEnabled:rhythmDefense,rhythmDefense:null,status:'playing',time:0,activityClaims:{},social:createSocial(),slipper:createSlipper(),goalLatched:false,ending:null,endingState:createEndingState(),npcs:NPC_PROFILES.map(profile=>({
  profile,x:profile.start.x,z:profile.start.z,yaw:profile.role==='cook'?Math.PI:0,state:'Daily Routine',action:profile.role==='cook'?'cook':'wait',evacuated:false,speed:0,previousSpeed:0,
- bb:{fear:0,seen:false,lastSeen:null,lastSeenAt:-100,lastBuzz:null,lastBuzzAt:-100,startleUntil:0,heard:null,heardUntil:0,lastFlight:-1,panicUntil:0,attackAt:0,attackReady:0,attackTarget:null,attackKind:null,parryUntil:0,kitchenReported:false,accidentStart:null,accidentDone:false,escapeTarget:null,escapeChosenAt:-100,escapeCheckAt:0,escapeCheckPos:null,escapeWaitUntil:0,escapeVisits:{},kitchenWarned:false,buzz:false,navRoute:null,helpFrom:null,assistReported:false,patrolIndex:0,waitUntil:3.5,searchArrivedAt:0,nextVoiceAt:0,recentVoices:[],voiceGroup:null,lastVoiceAt:-100,voiceProtectUntil:0},routine:createRoutine(profile,seed),animTime:0
+ bb:{fear:0,seen:false,lastSeen:null,lastSeenAt:-100,lastBuzz:null,lastBuzzAt:-100,startleUntil:0,heard:null,heardUntil:0,lastFlight:-1,panicUntil:0,attackAt:0,attackReady:rhythmDefense?DEFENSE_ENCOUNTER.spawnGrace:0,attackTarget:null,attackKind:null,parryUntil:0,kitchenReported:false,accidentStart:null,accidentDone:false,escapeTarget:null,escapeChosenAt:-100,escapeCheckAt:0,escapeCheckPos:null,escapeWaitUntil:0,escapeVisits:{},kitchenWarned:false,buzz:false,navRoute:null,helpFrom:null,assistReported:false,patrolIndex:0,waitUntil:3.5,searchArrivedAt:0,nextVoiceAt:0,recentVoices:[],voiceGroup:null,lastVoiceAt:-100,voiceProtectUntil:0},routine:createRoutine(profile,seed),animTime:0
  })),events:[],history:[],seq:0};}
 export function isNest(p){return dist(p,NEST)<NEST.r&&p.y<.07;}
 export function isHidden(p){return !p.flying&&(isNest(p)||underFurniture(p.x,p.z,p.y));}
@@ -164,7 +165,7 @@ function slipperBehavior(world,n,dt){
 // The simulation owns attack resolution; the UI may submit exactly one
 // outcome for the pending attack. The world is held until that outcome.
 function beginRhythmDefense(world,n,p){
- const bb=n.bb,phase=clamp(1-(bb.attackAt-world.time)/.56,0,.94);
+ const bb=n.bb,phase=clamp(1-(bb.attackAt-world.time)/attackWindup('slipper',world.rhythmDefenseEnabled),0,.94);
  const e=emit(world,'RhythmDefenseStartedEvent',{source:n.profile.id,kind:'slipper',target:{x:p.x,y:p.y,z:p.z},phase});
  world.rhythmDefense={id:e.id,source:e.source,target:e.target,phase,startedAt:world.time};
  return true;
@@ -204,7 +205,7 @@ function react(world,n,p,dt){const bb=n.bb,d=dist(n,p),armed=holdsSlipper(world,
   const hit=aim&&canSee(n,p)&&attackReach(n,p,armed)&&Math.hypot(p.x-aim.x,p.z-aim.z,p.y-aim.y)<(bb.attackKind==='stomp'?.20:.28);
   // Early dodges remain valid. Intercept only a genuine impending slipper
   // collision; bare-handed swats and stomps keep their original behavior.
-  if(world.rhythmDefenseEnabled&&armed&&bb.attackKind==='slipper'&&hit&&world.time>=bb.attackAt-.32){beginRhythmDefense(world,n,p);return;}
+  if(world.rhythmDefenseEnabled&&armed&&bb.attackKind==='slipper'&&hit&&world.time>=bb.attackAt-.45){beginRhythmDefense(world,n,p);return;}
   if(world.time>=bb.attackAt){
    bb.attackAt=0;bb.attackReady=world.time+1.15;
    emit(world,'AttackResolvedEvent',{source:n.profile.id,hit:!!hit,kind:bb.attackKind,x:aim?.x??n.x,z:aim?.z??n.z});
@@ -217,7 +218,7 @@ function react(world,n,p,dt){const bb=n.bb,d=dist(n,p),armed=holdsSlipper(world,
  if(bb.seen&&attackReach(n,p,armed)&&world.time>=bb.attackReady){
   cancelPickup(world,n);
   bb.attackKind=armed?'slipper':p.y<=.30&&!p.perchedOn?'stomp':'swat';
-  bb.attackTarget={x:p.x,y:p.y,z:p.z};bb.attackAt=world.time+(bb.attackKind==='stomp'?.48:bb.attackKind==='slipper'?.56:.42);n.animTime=0;
+  bb.attackTarget={x:p.x,y:p.y,z:p.z};bb.attackAt=world.time+attackWindup(bb.attackKind,world.rhythmDefenseEnabled);n.animTime=0;
   change(n,'React to Cockroach','attack');emit(world,'AttackEvent',{source:n.profile.id,kind:bb.attackKind,x:n.x,z:n.z});return;
  }
  if(!world.goalLatched&&!armed&&slipperBehavior(world,n,dt))return;

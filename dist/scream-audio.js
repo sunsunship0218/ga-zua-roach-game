@@ -147,22 +147,25 @@ export function createScreamAudio(button){
    }catch{}
   }
   // Use only the existing downloaded instrumental. Its playback starts
-  // at the same audio-clock origin as the chart. Never stretch or invent
-  // a missing beat. Trim playback naturally at the selected cue boundary.
-  function playTrack(at,duration){
+  // at the same audio-clock origin as the chart. Playback rate retimes
+  // existing recording only; its measured beat offsets are scaled identically.
+  let track=null;
+  function stopTrack(){if(track){try{track.stop(audio.currentTime+.02);}catch{}track=null;}}
+  function playTrack(at,duration,rate=1){
    const buffer=audio&&buffers.get('rhythmMusic');
    if(!buffer||muted||audio.state!=='running')return false;
    try{const src=audio.createBufferSource(),gain=audio.createGain();src.buffer=buffer;
-    const start=Math.max(audio.currentTime,at),length=Math.min(duration,buffer.duration);
-    gain.gain.setValueAtTime(.62,start);gain.gain.setValueAtTime(.62,start+Math.max(0,length-.08));
-    gain.gain.linearRampToValueAtTime(0,start+length);
+    const start=Math.max(audio.currentTime,at),length=Math.min(duration,buffer.duration),realLength=length/rate;
+    src.playbackRate.value=rate;track=src;
+    gain.gain.setValueAtTime(.62,start);gain.gain.setValueAtTime(.62,start+Math.max(0,realLength-.08));
+    gain.gain.linearRampToValueAtTime(0,start+realLength);
     src.connect(gain);gain.connect(audio.destination);cueSources.add(src);
     src.onended=()=>{cueSources.delete(src);src.disconnect();gain.disconnect();};
     src.start(start,0,length);return true;
    }catch{return false;}
   }
   const preroll=audio?Math.max(.12,audio.currentTime-now()+.06):0;
-  return {now,cue,playTrack,preroll,audio:!!audio};
+  return {now,cue,playTrack,stopTrack,preroll,audio:!!audio};
  }
  return {stop,footstep,crawlStep,clatter,potCue,rhythmClock,
   spatialFrame(position,direction,up,sourcePositions,enabled){

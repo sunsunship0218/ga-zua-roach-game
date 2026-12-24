@@ -1,9 +1,17 @@
 import assert from 'node:assert/strict';
-import {createRhythmCombo,COMBO_HITS} from '../dist/rhythm-combo.js';
+import {createRhythmCombo,COMBO_HITS,COMBO_BEATS,COMBO_JUDGMENT,NOTE_TRAVEL} from '../dist/rhythm-combo.js';
 import {comboPerformance} from '../dist/rhythm-performance.js';
 import {RHYTHM_CHART} from '../dist/rhythm-chart.js';
 assert.equal(COMBO_HITS.length,3);
-assert.deepEqual(COMBO_HITS,RHYTHM_CHART.beats.slice(1));
+import {DEFENSE_ENCOUNTER} from '../dist/rhythm-defense.js';
+assert.deepEqual(COMBO_BEATS,RHYTHM_CHART.beats.map(b=>b/DEFENSE_ENCOUNTER.playbackRate));
+assert.deepEqual(COMBO_HITS,COMBO_BEATS.slice(1));
+assert.ok(DEFENSE_ENCOUNTER.ready+COMBO_HITS[0]>2.1);
+assert.ok(COMBO_HITS[1]-COMBO_HITS[0]>.74);
+assert.ok(NOTE_TRAVEL>=1);
+let readiness=createRhythmCombo(DEFENSE_ENCOUNTER.ready);
+assert.ok(readiness.view(0).untilStart>1);assert.equal(readiness.view(0).showNote,false);assert.equal(readiness.press(0),false);assert.equal(readiness.advance(1),null);
+assert.ok(readiness.view(DEFENSE_ENCOUNTER.ready+COMBO_HITS[0]-.8).showNote);
 for(const dt of [1/30,1/60,1/144,.18]){
  const q=createRhythmCombo(10);let results=[];
  for(let i=0;i<3;i++){
@@ -15,14 +23,14 @@ for(const dt of [1/30,1/60,1/144,.18]){
 }
 let q=createRhythmCombo(0);
 assert.equal(q.press(.1),false);
-assert.equal(q.press(COMBO_HITS[0]+.09),true);
-let ev=q.advance(COMBO_HITS[0]+.10);assert.equal(ev.grade,'good');assert.equal(ev.final,false);
+assert.equal(q.press(COMBO_HITS[0]+.14),true);
+let ev=q.advance(COMBO_HITS[0]+.15);assert.equal(ev.grade,'good');assert.equal(ev.final,false);
 assert.equal(q.press(COMBO_HITS[1]),true);assert.equal(q.advance(COMBO_HITS[1]).final,false);
 assert.equal(q.press(COMBO_HITS[2]),true);assert.equal(q.advance(COMBO_HITS[2]).result,'good');
 for(let missed=0;missed<3;missed++){
  q=createRhythmCombo(0);
  for(let i=0;i<missed;i++){q.press(COMBO_HITS[i]);assert.equal(q.advance(COMBO_HITS[i]).final,false);}
- assert.equal(q.advance(COMBO_HITS[missed]+.121).result,'miss');
+ assert.equal(q.advance(COMBO_HITS[missed]+COMBO_JUDGMENT.good+.001).result,'miss');
  assert.equal(q.advance(20),null);
 }
 q=createRhythmCombo(0);assert.equal(q.view(0).notes.length,2);
@@ -30,7 +38,7 @@ for(let i=0;i<3;i++){
  const t=COMBO_HITS[i],v=q.view(t);
  assert.equal(comboPerformance(.43,v).strike,1);
  q.press(t);ev=q.advance(t);
- if(i<2){assert.equal(comboPerformance(.43,q.view(t)).strike,1);assert.ok(comboPerformance(.43,q.view(t+.20)).strike<.3);}
+ if(i<2){assert.equal(comboPerformance(.43,q.view(t)).strike,1);assert.ok(comboPerformance(.43,q.view(t+.35)).strike<.3);}
 }
 console.log('PASS: three independent timing windows, exact beat contacts, no spam upgrades, partial failure, aggregate grade and rebound between hits.');
 
@@ -39,7 +47,7 @@ assert.ok(comboPerformance(.93,createRhythmCombo(0).view(.2)).phase>=.93,'late i
 import {createRound,updateRound,resolveRhythmDefense} from '../dist/npc-ai.js';
 const w=createRound({rhythmDefense:true});w.npcs[0].x=-2;w.npcs[0].z=.8;
 const player={x:1.1,z:.4,y:.03,flying:false,flightAge:99,flightID:0};
-for(let i=0;i<300&&!w.rhythmDefense&&w.status==='playing';i++)updateRound(w,player,1/60);
+for(let i=0;i<720&&!w.rhythmDefense&&w.status==='playing';i++)updateRound(w,player,1/60);
 assert.ok(w.rhythmDefense);const id=w.rhythmDefense.id,at=w.time;const c=createRhythmCombo(0);
 for(let i=0;i<3;i++){
  c.press(COMBO_HITS[i]);const event=c.advance(COMBO_HITS[i]);

@@ -23,8 +23,8 @@ import {createFireVFX} from './fire-vfx.js';
 import {DOORWAY,COOK_STATION,inKitchen} from './bedroom.js';
 import {createRound,updateRound,resolveRhythmDefense,isHidden,isNest,NEST} from './npc-ai.js';
 import {createSlipperVisual,loadSlipperAsset} from './slipper-visual.js';
-import {RHYTHM_DEFENSE} from './rhythm-defense.js';
-import {createRhythmCombo} from './rhythm-combo.js';
+import {RHYTHM_DEFENSE,DEFENSE_ENCOUNTER,attackWindup} from './rhythm-defense.js';
+import {createRhythmCombo,COMBO_BEATS} from './rhythm-combo.js';
 import {comboPerformance,strikePerformance,recoilPerformance,lowStance,applyStrikePose,PERFORMANCE_RECOVERY} from './rhythm-performance.js';
 import {RHYTHM_CHART} from './rhythm-chart.js';
 import {createRhythmOverlay} from './rhythm-overlay.js';
@@ -227,7 +227,7 @@ function applyPose(){
   const pickupProgress=picking?(world.slipper.pickingBy===n.profile.id?Math.max(0,Math.min(1,(world.time-world.slipper.pickStartedAt)/PICKUP_TIME)):1):0;
   let visualClips=animator.tick({action:n.action,state:n.state,pickupProgress,attackKind:n.bb.attackKind,attackTime:n.bb.attackAt,motion},dt);
   const strikeActive=n.action==='attack'&&n.bb.attackKind==='slipper'&&!!n.bb.attackTarget;
-  const performanceState=rhythmPose?.source===n.profile.id?rhythmPose.performance: strikeActive?strikePerformance(THREE.MathUtils.clamp(1-(n.bb.attackAt-world.time)/.56,0,1)):null;
+  const performanceState=rhythmPose?.source===n.profile.id?rhythmPose.performance: strikeActive?strikePerformance(THREE.MathUtils.clamp(1-(n.bb.attackAt-world.time)/attackWindup('slipper',world.rhythmDefenseEnabled),0,1)):null;
   const strikeTarget=rhythmPose?.source===n.profile.id?rhythmPose.target:n.bb.attackTarget;
   if(performanceState&&strikeTarget){
    const low=lowStance(strikeTarget.y,{crouch:1});
@@ -247,7 +247,7 @@ function applyPose(){
   }
   // Attack windup: raise one leg for a stomp if the insect is on the floor.
   if(n.action==='attack'&&n.bb.attackKind==='stomp'){
-   const phase=THREE.MathUtils.clamp(1-(n.bb.attackAt-world.time)/.48,0,1),lift=.62*Math.sin(Math.PI*Math.pow(phase,.65));
+   const phase=THREE.MathUtils.clamp(1-(n.bb.attackAt-world.time)/attackWindup('stomp',world.rhythmDefenseEnabled),0,1),lift=.62*Math.sin(Math.PI*Math.pow(phase,.65));
    for(const j of ['foot_r','ball_r','calf_r']){pose[joints[j]].y+=lift;pose[joints[j]].z+=.30*Math.sin(Math.PI*phase);}
   }
   // The task's pose is data-driven and blends in/out independently of motion.
@@ -308,11 +308,11 @@ function startRhythm(){
  if(!world.rhythmDefense||rhythmSession||paused)return;
  audioSystem.stop();input.clear();wingBoost.reset();groundMotor.reset();freeLook.reset();
  velocityX=velocityZ=0;rhythmClock=audioSystem.rhythmClock();
- rhythmSession=createRhythmCombo(rhythmClock.now()+rhythmClock.preroll);
- const music=RHYTHM_CHART.musicAvailable&&rhythmClock.playTrack(rhythmSession.start,RHYTHM_CHART.playDuration);
+ rhythmSession=createRhythmCombo(rhythmClock.now()+rhythmClock.preroll+DEFENSE_ENCOUNTER.ready);
+ const music=RHYTHM_CHART.musicAvailable&&rhythmClock.playTrack(rhythmSession.start,RHYTHM_CHART.playDuration,DEFENSE_ENCOUNTER.playbackRate);
  // Visual or existing non-musical cue fallback if the user mutes audio,
  // or the licensed/generated recording has not yet loaded.
- if(!music)for(const at of RHYTHM_CHART.beats)rhythmClock.cue(rhythmSession.start+at);
+ if(!music)for(const at of COMBO_BEATS)rhythmClock.cue(rhythmSession.start+at);
  document.body.dataset.rhythm='active';rhythmFocusActor=world.rhythmDefense.source;
  rhythmPose={...world.rhythmDefense,performance:comboPerformance(world.rhythmDefense.phase,rhythmSession.view(rhythmClock.now()))};
  rhythmOverlay.show(rhythmSession.view(rhythmClock.now()),inputMode);
@@ -355,6 +355,7 @@ function finishRhythm(now){
  const event=world.events.find(e=>e.type==='SlipperParriedEvent');
  if(event){const contact=slipperVisual.contact(new THREE.Vector3());parryVFX.trigger({...event,x:contact.x,y:contact.y,z:contact.z},now/1000);rhythmClock.cue(rhythmClock.now(),true);}
  parryHitstopUntil=now+RHYTHM_DEFENSE.hitstop*1000;
+ if(grade==='miss')rhythmClock.stopTrack();
  rhythmResult={grade,pose,start:now};
  rhythmSession=null;rhythmClock=null;rhythmFeedbackUntil=now+(PERFORMANCE_RECOVERY+RHYTHM_DEFENSE.hitstop)*1000;
  document.body.dataset.rhythm='result';rhythmOverlay.feedback(grade);
@@ -363,6 +364,9 @@ function finishRhythm(now){
 const fearCards=[$('fearCardA'),$('fearCardB'),$('fearCardC')],fearBars=[$('fearA'),$('fearB'),$('fearC')];
 const putText=(el,t)=>{if(el.textContent!==t)el.textContent=t;};
 function updateHUD(p){
+ const telegraph=world.npcs.find(n=>n.bb.attackAt>world.time&&n.bb.attackTarget);
+ const warn=$('attackWarning');warn.hidden=!(started&&!paused&&world.status==='playing'&&!world.rhythmDefense&&!rhythmResult&&telegraph);
+ if(telegraph)putText(warn,telegraph.bb.attackKind==='slipper'?'\u26a0 \u5c0f\u5fc3\u62d6\u978b':'\u26a0 \u5c0f\u5fc3\u653b\u64ca');
  for(const [i,n] of world.npcs.entries()){
   fearCards[i].classList.toggle('panic',n.state==='Panic');
   fearCards[i].classList.toggle('done',i===2?world.endingState.accidentAt!==null:world.goalLatched);

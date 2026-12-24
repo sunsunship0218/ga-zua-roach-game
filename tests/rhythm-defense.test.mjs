@@ -17,7 +17,7 @@ q=createRhythmSession(0);assert.equal(q.advance(1.621),'miss');
 assert.ok(rhythmStrikePhase(.68,0)===.68&&rhythmStrikePhase(.68,1)===.94);
 function setup(){const w=createRound({rhythmDefense:true});w.npcs[0].x=-2;w.npcs[0].z=.8;return w;}
 function player(){return {x:1.1,z:.4,y:.03,flying:false,flightAge:99,flightID:0};}
-function approach(w,p){let events=[];for(let i=0;i<300&&!w.rhythmDefense&&w.status==='playing';i++){updateRound(w,p,1/60);events.push(...w.events);}return events;}
+function approach(w,p){let events=[];for(let i=0;i<720&&!w.rhythmDefense&&w.status==='playing';i++){updateRound(w,p,1/60);events.push(...w.events);}return events;}
 for(const grade of ['perfect','good','miss']){
  const w=setup(),p=player(),ev=approach(w,p);
  assert.equal(w.status,'playing');assert.equal(w.slipper.holder,'B');assert.ok(w.rhythmDefense);
@@ -31,9 +31,22 @@ for(const grade of ['perfect','good','miss']){
  else{assert.equal(w.status,'playing');assert.equal(w.slipper.holder,null);assert.ok(w.slipper.deflected);assert.equal(w.events.filter(e=>e.type==='SlipperParriedEvent').length,1);assert.ok(w.npcs[1].bb.parryUntil>w.time);updateRound(w,p,.025);assert.equal(w.npcs[1].state,'Deflected');}
 }
 let w=setup(),p=player();
-for(let i=0;i<300;i++){updateRound(w,p,1/60);if(w.events.some(e=>e.type==='AttackEvent'&&e.kind==='slipper')){p.x=NEST.x;p.z=NEST.z;p.y=0;break;}}
+for(let i=0;i<720;i++){updateRound(w,p,1/60);if(w.events.some(e=>e.type==='AttackEvent'&&e.kind==='slipper')){p.x=NEST.x;p.z=NEST.z;p.y=0;break;}}
 for(let i=0;i<60;i++)updateRound(w,p,1/60);
 assert.equal(w.rhythmDefense,null,'successful normal dodge does not trigger the minigame');assert.equal(w.status,'playing');
+// An initially nearby player gets a 5-second grace period, then a
+// readable wind-up before any attack or rhythm interception.
+w=setup();p=player();const warnings=[];
+for(let i=0;i<300;i++){updateRound(w,p,1/60);warnings.push(...w.events);}
+assert.equal(w.status,'playing');assert.equal(w.rhythmDefense,null);
+assert.equal(warnings.filter(e=>e.type==='AttackEvent').length,0);
+let attackStarted=null;
+for(let i=0;i<420&&!w.rhythmDefense&&w.status==='playing';i++){
+ updateRound(w,p,1/60);
+ if(w.events.some(e=>e.type==='AttackEvent'&&e.kind==='slipper'))attackStarted=w.time;
+}
+assert.ok(w.rhythmDefense&&attackStarted!==null);
+assert.ok(w.rhythmDefense.startedAt-attackStarted>=.65);
 console.log('PASS: one input, seconds-based perfect/good/miss, no repeat upgrade, late grace, genuine slipper threat, frozen world, disarm, stagger, one-shot outcome and ordinary dodge.');
 import {RHYTHM_CHART} from '../dist/rhythm-chart.js';
 assert.equal(RHYTHM_CHART.hitAt,RHYTHM_CHART.beats.at(-1));

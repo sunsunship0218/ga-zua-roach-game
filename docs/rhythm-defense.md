@@ -36,3 +36,9 @@ Validation v72: 38 automated suites passed; original source GLB preserved under 
 The official optimized GLB's sole albedo already contained broken blue/white islands. The author's original .blend uses separate material slots. A fresh unique UV bake preserves the original procedural albedo, normal detail and per-material roughness. The model remains 6190 triangles at 28 cm; the raw original .blend and GLB are retained. The rendered strap now follows the wrist throughout carry / wind-up / impact, and wind-up rotation is continuous instead of a hard state flip. No gameplay timing or hit logic changed.
 
 Validation v73: 38 automated suites; keyboard Good/Perfect/Perfect survived, first Miss and partial Miss lost, landscape and portrait touch emulation both triple Perfect. Laptop Intel Iris Xe actual gameplay frames confirm clean blue sole through contact and white/blue strap and sole boundaries. Physical phone remains unverified; no audio changes.
+
+## v74: readable encounter and forgiving controls
+
+Five seconds of initial attack grace; visible wind-up warning and a 1.1-second Ready phase before the existing Suno recording starts at 0.67 playback rate. Its measured beat timestamps scale by the same rate, for ~0.75s between contacts and >2.2s from encounter start to first contact. One timed input per beat, Perfect +/-95ms, Good +/-200ms; earlier input cannot consume a note. No source music edits; existing recording only. Early dodge remains available in the wind-up; no changes to NPC routines or flight controls.
+
+Validation v74: 38 automated test suites, including spawn grace, dodge, warning lead, ready and timing boundaries. Actual laptop WebGL Intel Iris Xe: three Perfect via keyboard and emulated landscape and portrait touch; first Miss and partial Miss both lost. Real keyboard and touch bedroom/kitchen movement, launch, turn and glide/landing regression captured. Physical phone and audible perception unverified; audio was muted.

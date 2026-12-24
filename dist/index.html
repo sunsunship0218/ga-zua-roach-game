@@ -96,9 +96,13 @@ body[data-fire-cinema="true"] #touchControls,body[data-fire-cinema="true"] #flig
 body[data-fire-cinema="true"] #touchControls{touch-action:none}
 @media(orientation:portrait){#fireCurtain .matte{height:clamp(22px,5dvh,48px)}}
 
+#attackWarning{position:absolute;z-index:7;left:50%;top:20%;transform:translateX(-50%);padding:6px 14px;border:1px solid #ffa86d;background:#311b12ce;border-radius:99px;color:#ffe1ae;font-weight:750;font-size:clamp(15px,3vw,22px);pointer-events:none;text-shadow:0 1px 5px #000}
+#attackWarning[hidden]{display:none}
 #rhythmDefense{position:absolute;z-index:7;left:50%;bottom:clamp(70px,16dvh,150px);width:min(74vw,540px);transform:translateX(-50%);pointer-events:none}
 #rhythmDefense[hidden]{display:none!important}
 #rhythmTrack{position:relative;height:clamp(30px,7dvh,44px);border:1px solid #ffdd9c8c;border-radius:999px;background:#101417ba;box-shadow:0 0 16px #000a,inset 0 0 12px #ffc9821f;--approach:0}
+#rhythmDefense[data-phase=active]::after{content:attr(data-combo);position:absolute;right:5%;top:calc(100% + 10px);font-size:13px;font-weight:700;color:#fff4ce;text-shadow:0 1px 4px #000}
+#rhythmDefense[data-phase=ready] #rhythmResult{font-style:normal;font-size:clamp(22px,5vw,34px)}
 #rhythmTrack::before{content:"";position:absolute;left:14%;right:5%;top:50%;height:1px;background:linear-gradient(90deg,#ffc981b0,#ffffff20)}
 #rhythmTarget{position:absolute;left:14%;top:50%;width:clamp(44px,10dvh,58px);height:clamp(44px,10dvh,58px);transform:translate(-50%,-50%) scale(calc(1 + var(--approach)*.12));border-radius:50%;border:2px solid #ffce82;background:#222a2eea;color:#fff;pointer-events:auto;touch-action:none;box-shadow:0 0 calc(8px + var(--approach)*18px) #ffc768aa;display:grid;place-items:center}
 #rhythmTarget svg{width:52%;height:52%;fill:none;stroke:#ffe1ad;stroke-width:2.2}
@@ -146,6 +150,7 @@ body[data-paused=true] #rhythmDefense{display:none!important}
  <div id="joystick" role="application" aria-label="移動搖桿"><div class="stick-grid"></div><div id="joystickKnob"></div></div>
  <button id="flight" aria-label="點按拍翅起飛，長按推進，放開滑翔" title="振翅"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19C7 18 3 12 2 4c5 1 9 4 10 10C13 8 17 5 22 4c-1 8-5 14-10 15Zm0-5v7M5 9l4 5m10-5-4 5"/></svg></button>
 </div>
+<div id="attackWarning" role="status" hidden></div>
 <div id="rhythmDefense" aria-label="節奏彈反" hidden>
  <div id="rhythmTrack">
   <button id="rhythmTarget" aria-label="彈反，空白鍵或點按" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 21 7v5c0 5-4 8-9 10-5-2-9-5-9-10V7zM8 12l3 3 5-6"/></svg></button>
