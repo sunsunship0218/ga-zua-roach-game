@@ -60,3 +60,20 @@ for(const fps of [30,60,120]){
 const animator=createNpcAnimator(data.clips);
 assert.equal(animator.tick({action:'search',state:'Search',motion:{moving:true,speed:.4,phase:.6,weight:0}},1/60)[0][0],'Crouch_Fwd_Loop');
 console.log('PASS: distinct presentation, original crouch / kneel clips, bounded IK and grip-event synchronization');
+
+const gripAsset=await new GLTFLoader().parseAsync(bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength),'');
+const gripParent=new THREE.Group();gripParent.scale.setScalar(.53);
+const gripMat=new THREE.MeshStandardMaterial(),gripVisual=makeNpcVisual(gripAsset,gripParent,gripMat,gripMat);
+const idle=[['Idle_Loop',.15,1]];
+for(const angle of [0,.75,1.75]){
+ gripVisual.tick(idle,blendPose(idle),joints,'attack','slipper');
+ const before=new THREE.Vector3();gripVisual.handPosition(before);
+ const q=new THREE.Quaternion().setFromEuler(new THREE.Euler(angle,.55,-.3));
+ gripVisual.orientSlipperGrip(q,1);
+ const after=new THREE.Vector3();gripVisual.handPosition(after);
+ assert.ok(after.distanceTo(before)<1e-7,'hand rotation must not translate IK wrist');
+ const h=gripAsset.scene.getObjectByName('hand_r'),mid=gripAsset.scene.getObjectByName('middle_01_r');
+ const palm=mid.getWorldPosition(new THREE.Vector3()).sub(h.getWorldPosition(new THREE.Vector3())).normalize(),forward=new THREE.Vector3(0,0,1).applyQuaternion(q);
+ assert.ok(palm.dot(forward)>.99,'palm follows the held shoe axis');
+}
+console.log('PASS: actual skinned palm alignment preserves wrist position.');

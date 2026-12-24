@@ -1,5 +1,6 @@
 // Original CC0 Taiwanese blue-white slipper; the old lightweight mesh is a fallback.
-import {slipperContactFrame} from './slipper-contact.js';
+import {slipperContactFrame,slipperGripOffset} from './slipper-contact.js';
+import {strikePerformance} from './rhythm-performance.js';
 import {GLTFLoader} from './vendor/loaders/GLTFLoader.js';
 export async function loadSlipperAsset(){try{const {scene}=await new GLTFLoader().loadAsync('./assets/authored/blue-white-slipper.glb');console.info('Authored blue-white slipper loaded');return scene;}catch(e){console.warn('Slipper asset fallback',e);return null;}}
 export function createSlipperVisual(THREE,scene,asset=null){
@@ -33,9 +34,15 @@ export function createSlipperVisual(THREE,scene,asset=null){
   models[idx].handPosition(hand);
   // Grip blends over a few frames from floor contact to the real right hand.
   const blend=THREE.MathUtils.smoothstep(world.time-(s.grippedAt??-100),0,.12);
-  group.position.set(s.position.x,.009,s.position.z).lerp(hand,blend);const yaw=.28+Math.atan2(Math.sin(actor.yaw+.6-.28),Math.cos(actor.yaw+.6-.28))*blend;
-  group.rotation.set(.50*blend,yaw,(actor.action==='attack'?-1.1:.9)*blend);
+  group.position.set(s.position.x,.009,s.position.z).lerp(hand,blend);
   const target=performance?.source===actor.profile.id?performance.target:actor.bb.attackTarget;
-  if(actor.action==='attack'&&target){const frame=slipperContactFrame(THREE,models[idx].human.position,target);const amount=performance?.performance?.strike??THREE.MathUtils.smoothstep(1-(actor.bb.attackAt-world.time)/.56,.55,1);group.quaternion.slerp(frame.rotation,amount);group.position.addScaledVector(gripOffset.set(0,.055,-.035).applyQuaternion(group.quaternion),-amount);}
+  const attack=actor.action==='attack'&&target,pose=attack?(performance?.source===actor.profile.id?performance.performance:strikePerformance(1-(actor.bb.attackAt-world.time)/.56)):null;
+  const wind=pose?pose.load*(1-pose.strike):0,desiredYaw=actor.yaw+.6-.32*wind;
+  const yaw=.28+Math.atan2(Math.sin(desiredYaw-.28),Math.cos(desiredYaw-.28))*blend;
+  group.rotation.set((.50+.14*wind)*blend,yaw,(.90-1.75*wind)*blend);
+  if(attack){const frame=slipperContactFrame(THREE,models[idx].human.position,target);group.quaternion.slerp(frame.rotation,pose.strike);}
+  // The strap remains on the same hand during carry, wind-up and impact.
+  group.position.addScaledVector(slipperGripOffset(THREE,group.quaternion,gripOffset),-blend);
+  models[idx].orientSlipperGrip?.(group.quaternion,blend);
  }};
 }

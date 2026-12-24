@@ -267,7 +267,7 @@ function applyPose(){
   if(picking){
    const p=world.slipper.position;
    human.updateMatrixWorld(true);
-   pickupWorldTarget=new THREE.Vector3(p.x,.058,p.z);
+   pickupWorldTarget=new THREE.Vector3(p.x,.076,p.z-.035);
    const target=human.worldToLocal(pickupWorldTarget.clone());
    pickupOverlay=applyPickupPose(THREE,pose,joints,target,pickupProgress);
   }
@@ -288,7 +288,7 @@ function applyPose(){
   return motion;
  }
  const mouth=new THREE.Vector3(),leftFoot=new THREE.Vector3(),rightFoot=new THREE.Vector3();
- return {human,tick,handPosition(out){if(!visual?.handPosition(out))limbs[1].hand.getWorldPosition(out);return out;},voicePosition(){head.getWorldPosition(mouth);mouth.y-=.07;return mouth;},contactPosition(side){
+ return {human,tick,orientSlipperGrip(rotation,weight){visual?.orientSlipperGrip(rotation,weight);},handPosition(out){if(!visual?.handPosition(out))limbs[1].hand.getWorldPosition(out);return out;},voicePosition(){head.getWorldPosition(mouth);mouth.y-=.07;return mouth;},contactPosition(side){
   limbs[0].foot.getWorldPosition(leftFoot);limbs[1].foot.getWorldPosition(rightFoot);
   const foot=side==='l'?leftFoot:rightFoot;return {x:foot.x,y:.025,z:foot.z};
  }};

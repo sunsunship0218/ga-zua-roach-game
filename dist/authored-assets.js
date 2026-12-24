@@ -122,5 +122,28 @@ export function makeNpcVisual(asset,parent,bodyMat,jointMat){
    aim('thigh_r','calf_r',dir('thigh_r','calf_r'));aim('calf_r','foot_r',dir('calf_r','foot_r'));
   }
  }
- return {root,tick,handPosition(out){const hand=bones.hand_r;hand?.getWorldPosition(out);return !!hand;}};
+ // Align the actual palm basis to the held prop; wrist IK remains authoritative.
+ function orientSlipperGrip(rotation,weight){
+  const h=bones.hand_r,mid=bones.middle_01_r,index=bones.index_01_r,pinky=bones.pinky_01_r;
+  if(!h||!mid||!index||!pinky||weight<=0)return;
+  parent.updateMatrixWorld(true);
+  const z=mid.getWorldPosition(new THREE.Vector3()).sub(h.getWorldPosition(new THREE.Vector3())).normalize();
+  const x=index.getWorldPosition(new THREE.Vector3()).sub(pinky.getWorldPosition(new THREE.Vector3()));
+  x.addScaledVector(z,-x.dot(z)).normalize();if(x.lengthSq()<.5||z.lengthSq()<.5)return;
+  const y=new THREE.Vector3().crossVectors(z,x).normalize(),basis=new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x,y,z));
+  const desired=h.parent.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(rotation).multiply(basis.invert()).multiply(h.getWorldQuaternion(new THREE.Quaternion()));
+  h.quaternion.slerp(desired,weight);h.updateMatrixWorld(true);
+  const forward=new THREE.Vector3(0,0,1).applyQuaternion(rotation),down=new THREE.Vector3(0,-1,0).applyQuaternion(rotation);
+  for(const finger of ['index','middle','ring','pinky'])for(let j=1;j<=3;j++){
+   const b=bones[finger+'_0'+j+'_r'],c=bones[finger+'_0'+(j+1)+(j===3?'_leaf_r':'_r')];if(!b||!c)continue;
+   const from=c.getWorldPosition(new THREE.Vector3()).sub(b.getWorldPosition(new THREE.Vector3())).normalize();
+   const to=forward.clone().multiplyScalar(1-.16*j).addScaledVector(down,.18*j).normalize();
+   if(from.lengthSq()<.5)continue;
+   const dq=new THREE.Quaternion().setFromUnitVectors(from,to),pq=b.parent.getWorldQuaternion(new THREE.Quaternion());
+   const local=pq.clone().invert().multiply(dq).multiply(pq).multiply(b.quaternion);
+   const angle=b.quaternion.angleTo(local);
+   b.quaternion.slerp(local,Math.min(weight*.75,angle>0?.55/angle:1));b.updateMatrixWorld(true);
+  }
+ }
+ return {root,tick,orientSlipperGrip,handPosition(out){const hand=bones.hand_r;hand?.getWorldPosition(out);return !!hand;}};
 }

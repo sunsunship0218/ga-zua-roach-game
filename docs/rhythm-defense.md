@@ -30,3 +30,9 @@ Validation v71: 37 automated suites, including three fixed note judgments, frame
 Replace only the presentation asset with Kin Chen's CC0 Blue and White Slippers. Sole, grip, owner state, hit detection, timing and rebound path use the existing v71 transform and logic. The original low-cost mesh remains a load-failure fallback.
 
 Validation v72: 38 automated suites passed; original source GLB preserved under asset-sources. Actual laptop WebGL Intel Iris Xe / ANGLE: authored slipper load confirmed in all five natural-input encounters; desktop triple Perfect, first and second Miss, landscape 844x390 and portrait 390x844 touch triple Perfect. Inspected original blue/white material, pickup and contact/rebound frames. No audio change; device emulation is not a physical-phone test.
+
+## v73: repair original asset bake and continuous hand anchor
+
+The official optimized GLB's sole albedo already contained broken blue/white islands. The author's original .blend uses separate material slots. A fresh unique UV bake preserves the original procedural albedo, normal detail and per-material roughness. The model remains 6190 triangles at 28 cm; the raw original .blend and GLB are retained. The rendered strap now follows the wrist throughout carry / wind-up / impact, and wind-up rotation is continuous instead of a hard state flip. No gameplay timing or hit logic changed.
+
+Validation v73: 38 automated suites; keyboard Good/Perfect/Perfect survived, first Miss and partial Miss lost, landscape and portrait touch emulation both triple Perfect. Laptop Intel Iris Xe actual gameplay frames confirm clean blue sole through contact and white/blue strap and sole boundaries. Physical phone remains unverified; no audio changes.

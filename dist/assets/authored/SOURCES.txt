@@ -14,3 +14,5 @@ CC0: https://creativecommons.org/publicdomain/zero/1.0/
 Kin Chen, Blue and White Slippers, CC0 1.0, published 2022-06-13:
 https://www.blendkit.com/asset-gallery-detail/94be1318-e044-4eb0-94a4-755de8118aa8/
 Official source glTF SHA-256 35e91932ec598f0d08aae17a1af3d6392b1340c5f474a25f07fa572627f59dcf. One shoe, original geometry and six embedded base color/normal/packed roughness-metalness maps. Normalized to 0.28 m length, sole plane -0.005 m, strap aligned to existing grip. Draco decoded for browser compatibility; WebP converted to PNG, strap/ORM resized to 512 where applicable; original sole color/normal kept at 1024. Original GLB preserved separately.
+
+Correction v73: original .blend fetched from the same CC0 asset, SHA-256 01900c5132d7460ba4589c6d2bc023fac1a4706ad5d273e347fe5c5c7846d844. The official glTF albedo had overlapping blue/white islands on the sole. Re-baked original Blender procedural base colors and tangent normals using independent smart-projected UVs, retained per-face blue/white/strap material slots and original dielectric roughness. Original .blend and GLB kept in asset-sources.
