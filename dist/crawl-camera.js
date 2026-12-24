@@ -22,27 +22,34 @@ export function crawlCameraPose(s,aspect,pitch=0){
 // Bound the transition in position, keep an upright horizon and avoid
 // taking control of yaw/heading. Follow moving contacts without long lag.
 export function createCrawlCamera(){
- let weight=0,previous=null,exitOffset=null;
+ let weight=0,previous=null,previousFocus=null,exitOffset=null;
  return {
-  reset(){weight=0;previous=null;exitOffset=null;},
+  reset(){weight=0;previous=null;previousFocus=null;exitOffset=null;},
   tick(dt,s,aspect,pitch,basePosition,baseQuaternion){
    const target=s?1:0,a=1-Math.exp(-Math.max(0,dt)*13);
    weight+=(target-weight)*a;
-   if(!s&&weight<.015){weight=0;previous=null;return null;}
+   if(!s&&weight<.015){weight=0;previous=null;previousFocus=null;return null;}
    if(s){
     exitOffset=null;
     const pose=crawlCameraPose(s,aspect,pitch);
-    const start=previous||basePosition;
+    // Smooth only the boom's relative offset. Following the moving contact
+    // exactly avoids pitch/zoom pumping whenever crawl speed or dt changes.
+    const start=previous&&previousFocus?previous.clone().add(pose.focus).sub(previousFocus):basePosition;
     const candidate=start.clone().lerp(pose.position,a);
     const lag=candidate.clone().sub(pose.position);
     if(lag.length()>.09)candidate.copy(pose.position).add(lag.setLength(.09));
     const position=clearCrawlCamera(pose.anchor,candidate);
     // When the boom is blocked, still frame the real insect from free space.
-    let aim=pose.focus.clone().sub(position);
+    // A shortened boom may be only centimetres long at a concave corner.
+    // Aim closer to the physical body and scale the vertical-view bias
+    // with boom length; a fixed 25 mm bias can point away from the roach.
+    const close=1-THREE.MathUtils.smoothstep(position.distanceTo(pose.focus),.025,.09);
+    const focus=pose.focus.clone().lerp(surfacePosition(s),close);
+    let aim=focus.sub(position);
     if(aim.lengthSq()<.00001)aim.copy(s.normal).negate();
-    if(Math.abs(aim.clone().normalize().y)>.98)aim.addScaledVector(s.forward,.025);
+    if(Math.abs(aim.clone().normalize().y)>.98)aim.addScaledVector(s.forward,aim.length()*.08);
     const quaternion=new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().lookAt(V(),aim,UP));
-    previous=position.clone();
+    previous=position.clone();previousFocus=pose.focus.clone();
     return {position,quaternion,fov:pose.fov,external:true,weight};
    }
    // Exit towards the original FPS, shortening the boom through free space.

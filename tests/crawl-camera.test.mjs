@@ -43,3 +43,35 @@ for(const aspect of [390/844,844/390]){
  assert.ok(result.quaternion.angleTo(target)<.17,'character stays in view after backward entry');
  assert.ok(result.dip>0);
 }
+
+// A character translating along the same surface must not change the camera
+// angle or spacing merely because the crawler accelerates or frames vary.
+for(const aspect of [390/844,844/390]){
+ const s=sideContact(V(0,.50,3.42),V(0,0,.012),{airborne:true});
+ const pose=crawlCameraPose(s,aspect,.2),camera=createCrawlCamera(),q=new T.Quaternion();
+ for(let i=0;i<80;i++)camera.tick(1/60,s,aspect,.2,pose.position,q);
+ for(let i=0;i<25;i++){
+  const dt=[1/15,1/144,1/30,1/90][i%4];s.point.y+=dt*[.2,1.08,.6,.8][i%4];
+  const result=camera.tick(dt,s,aspect,.2,pose.position,q),target=crawlCameraPose(s,aspect,.2);
+  assert.ok(result.position.distanceTo(target.position)<1e-5,'boom offset stable through variable speed/frame time');
+  const intended=new T.Quaternion().setFromRotationMatrix(new T.Matrix4().lookAt(target.position,target.focus,V(0,1,0)));
+  assert.ok(result.quaternion.angleTo(intended)<1e-5,'no speed-induced pitch jitter');
+ }
+}
+
+// Real desk leg -> underside -> front lip -> tabletop: a shortened boom
+// must keep the insect inside the viewport even with upward view singularities.
+for(const dt of [1/15,1/30,1/60,1/144])for(const aspect of [390/844,844/390,16/9]){
+ const s=sideContact(V(.106,0,-2.19),V(0,0,-.03)),cam=createCrawlCamera();
+ let previousV=new T.Quaternion(),pos=V(.106,.02,-2.19);
+ const camera=new T.PerspectiveCamera(58,aspect,.006,100);
+ for(let t=0;t<7;t+=dt){
+  if(stepSurface(s,{move:{x:0,y:1},dt}).detached)break;
+  const shot=cam.tick(dt,s,aspect,.2,pos,previousV);
+  camera.position.copy(shot.position);camera.quaternion.copy(frameCrawlOrientation(previousV,shot.quaternion,dt,aspect).quaternion);
+  camera.fov=shot.fov;camera.updateProjectionMatrix();camera.updateMatrixWorld();
+  const pixel=surfacePosition(s).project(camera);
+  assert.ok(Math.abs(pixel.x)<1&&Math.abs(pixel.y)<1&&pixel.z<1, 'body must stay onscreen on desk corners');
+  previousV.copy(camera.quaternion);pos.copy(camera.position);
+ }
+}
