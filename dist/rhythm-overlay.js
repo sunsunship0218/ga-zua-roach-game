@@ -2,9 +2,9 @@
 export function createRhythmOverlay({panel,track,note,button,result,prompt}){
  function hide(){panel.hidden=true;panel.dataset.grade='';panel.dataset.phase='';note.hidden=true;button.disabled=false;}
  function show(view,mode){
-  panel.hidden=false;panel.dataset.phase='active';panel.dataset.grade=view.grade||'';
+  panel.hidden=false;panel.dataset.phase='active';panel.dataset.grade='';
   prompt.textContent=mode==='touch'?'點按':'SPACE';
-  result.textContent=view.grade?view.grade.toUpperCase():'';
+  result.textContent='';
   note.hidden=!view.showNote;
   const x=14+80*(1-view.progress);note.style.left=x+'%';
   // A pulse only communicates the approaching impact window.

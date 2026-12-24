@@ -23,7 +23,8 @@ import {createFireVFX} from './fire-vfx.js';
 import {DOORWAY,COOK_STATION,inKitchen} from './bedroom.js';
 import {createRound,updateRound,resolveRhythmDefense,isHidden,isNest,NEST} from './npc-ai.js';
 import {createSlipperVisual} from './slipper-visual.js';
-import {createRhythmSession,rhythmStrikePhase,RHYTHM_DEFENSE} from './rhythm-defense.js';
+import {createRhythmSession,RHYTHM_DEFENSE} from './rhythm-defense.js';
+import {beatPerformance,strikePerformance,recoilPerformance,lowStance,applyStrikePose,PERFORMANCE_RECOVERY} from './rhythm-performance.js';
 import {RHYTHM_CHART} from './rhythm-chart.js';
 import {createRhythmOverlay} from './rhythm-overlay.js';
 import {createParryVFX} from './parry-vfx.js';
@@ -223,7 +224,19 @@ function applyPose(){
   const motion=advanceGait(gait,distance,dt);
   const picking=n.action==='pickupSlipper';
   const pickupProgress=picking?(world.slipper.pickingBy===n.profile.id?Math.max(0,Math.min(1,(world.time-world.slipper.pickStartedAt)/PICKUP_TIME)):1):0;
-  const visualClips=animator.tick({action:n.action,state:n.state,pickupProgress,attackKind:n.bb.attackKind,attackTime:n.bb.attackAt,motion},dt);
+  let visualClips=animator.tick({action:n.action,state:n.state,pickupProgress,attackKind:n.bb.attackKind,attackTime:n.bb.attackAt,motion},dt);
+  const strikeActive=n.action==='attack'&&n.bb.attackKind==='slipper'&&!!n.bb.attackTarget;
+  const performanceState=rhythmPose?.source===n.profile.id?rhythmPose.performance: strikeActive?strikePerformance(THREE.MathUtils.clamp(1-(n.bb.attackAt-world.time)/.56,0,1)):null;
+  const strikeTarget=rhythmPose?.source===n.profile.id?rhythmPose.target:n.bb.attackTarget;
+  if(performanceState&&strikeTarget){
+   const low=lowStance(strikeTarget.y,performanceState);
+   // Use authored kneeling and standing bases; avoid an unrelated punch loop.
+   const weight=1-performanceState.release;
+   visualClips=visualClips.map(([c,p,w])=>[c,p,w*(1-weight)]);
+   visualClips.push(['Idle_Loop',.15,weight*(1-low)],['Fixing_Kneeling',.20,weight*low]);
+   const merged=new Map();for(const [c,p,w] of visualClips){if(w<=.00001)continue;const old=merged.get(c);merged.set(c,old?[c,(old[1]*old[2]+p*w)/(old[2]+w),old[2]+w]:[c,p,w]);}
+   visualClips=[...merged.values()];
+  }
   // Both skinned model and software pose fallback consume exactly the same
   // normalized clip blend. No repeated reaction loop or instant pose swap.
   for(const point of pose)point.set(0,0,0);
@@ -257,17 +270,9 @@ function applyPose(){
    const target=human.worldToLocal(pickupWorldTarget.clone());
    pickupOverlay=applyPickupPose(THREE,pose,joints,target,pickupProgress);
   }
-  // A held slipper winds up above the shoulder and sweeps down/forward.
-  // Keep the same collision window as the BT, instead of a separate timer.
-  const slipperStrike=n.action==='attack'&&n.bb.attackKind==='slipper';
-  if(slipperStrike){
-   const t=rhythmPose?.source===n.profile.id?rhythmStrikePhase(rhythmPose.phase,rhythmPose.progress):THREE.MathUtils.clamp(1-(n.bb.attackAt-world.time)/.56,0,1);
-   const low=(n.bb.attackTarget?.y??0)<.3,load=Math.sin(Math.PI*Math.min(1,t/.54)*.5);
-   const hit=THREE.MathUtils.smoothstep(t,.46,1),sh=pose[joints.upperarm_r],el=pose[joints.lowerarm_r],ha=pose[joints.hand_r];
-   el.lerp(sh.clone().add(new THREE.Vector3(.27,.23*load,-.16)),1-hit);
-   el.lerp(sh.clone().add(new THREE.Vector3(.11,low?-.47:-.17,.36)),hit);
-   ha.copy(el).add(new THREE.Vector3(.05,THREE.MathUtils.lerp(.40,low?-.37:-.09,hit),THREE.MathUtils.lerp(-.14,.40,hit)));
-  }
+  // The same authored stance and bounded arm IK drive ordinary and QTE strikes.
+  let strikeOverlay=null;
+  if(performanceState&&strikeTarget){human.updateMatrixWorld(true);strikeOverlay=applyStrikePose(THREE,pose,joints,human,strikeTarget,performanceState);}
   // The existing accident animation remains a separate high-priority action.
   if(n.action==='stumble'){
    const t=Math.max(0,Math.min(1,(world.time-n.bb.accidentStart)/1.05)),sweep=Math.sin(Math.PI*t);
@@ -278,7 +283,7 @@ function applyPose(){
    }
   }
   applyPose();
-  if(visual&&human.visible)visual.tick(visualClips,pose,joints,n.action,n.bb.attackKind,slipperStrike||pickupOverlay?1:gw,pickupOverlay?{target:pickupWorldTarget,weight:pickupLean(pickupProgress)}:null);
+  if(visual&&human.visible)visual.tick(visualClips,pose,joints,n.action,n.bb.attackKind,strikeOverlay||pickupOverlay?1:gw,strikeOverlay||(pickupOverlay?{target:pickupWorldTarget,weight:pickupLean(pickupProgress)}:null));
   return motion;
  }
  const mouth=new THREE.Vector3(),leftFoot=new THREE.Vector3(),rightFoot=new THREE.Vector3();
@@ -294,9 +299,9 @@ const slipperVisual=createSlipperVisual(THREE,scene),parryVFX=createParryVFX(THR
 const audioSystem=createScreamAudio($('mute')), goal=$('goal'), nestWay=$('nestWay'), nestLabel=$('nestLabel'), hideState=$('hideState');
 const rhythmOverlay=createRhythmOverlay({panel:$('rhythmDefense'),track:$('rhythmTrack'),note:$('rhythmNote'),button:$('rhythmTarget'),result:$('rhythmResult'),prompt:$('rhythmPrompt')});
 let rhythmSession=null,rhythmClock=null,rhythmFeedbackUntil=0,parryHitstopUntil=0,rhythmFocusWeight=0;
-let rhythmFocusActor=null;
+let rhythmFocusActor=null,rhythmPending=null,rhythmResult=null;
 function clearRhythm(){
- rhythmSession=null;rhythmClock=null;rhythmPose=null;rhythmFeedbackUntil=0;rhythmOverlay.hide();document.body.dataset.rhythm='idle';
+ rhythmSession=null;rhythmClock=null;rhythmPose=null;rhythmPending=null;rhythmResult=null;rhythmFeedbackUntil=0;rhythmOverlay.hide();document.body.dataset.rhythm='idle';
 }
 function startRhythm(){
  if(!world.rhythmDefense||rhythmSession||paused)return;
@@ -308,7 +313,7 @@ function startRhythm(){
  // or the licensed/generated recording has not yet loaded.
  if(!music)for(const at of RHYTHM_CHART.beats)rhythmClock.cue(rhythmSession.start+at);
  document.body.dataset.rhythm='active';rhythmFocusActor=world.rhythmDefense.source;
- rhythmPose={...world.rhythmDefense,progress:0};
+ rhythmPose={...world.rhythmDefense,performance:beatPerformance(world.rhythmDefense.phase,0)};
  rhythmOverlay.show(rhythmSession.view(rhythmClock.now()),inputMode);
  console.info('RhythmDefense: start',world.rhythmDefense.id,music?'suno-track':rhythmClock.audio?'audio-clock':'visual-clock');
 }
@@ -324,18 +329,32 @@ function tickRhythm(now){
   if(!rhythmSession)startRhythm();
   if(!rhythmSession)return;
   const t=rhythmClock.now(),v=rhythmSession.view(t);
-  rhythmPose={...world.rhythmDefense,progress:v.progress};rhythmOverlay.show(v,inputMode);
-  const grade=rhythmSession.advance(t);if(!grade)return;
-  const id=world.rhythmDefense.id;
-  if(resolveRhythmDefense(world,id,grade)){
-   const event=world.events.find(e=>e.type==='SlipperParriedEvent');
-   if(event){const contact=slipperVisual.position(new THREE.Vector3());parryVFX.trigger({...event,x:contact.x,y:contact.y,z:contact.z},world.time);rhythmClock.cue(rhythmClock.now(),true);parryHitstopUntil=now+RHYTHM_DEFENSE.hitstop*1000;}
-   rhythmSession=null;rhythmClock=null;rhythmPose=null;rhythmFeedbackUntil=now+480;
-   document.body.dataset.rhythm='result';rhythmOverlay.feedback(grade);
-   console.info('RhythmDefense: '+grade);
-   if(world.status!=='playing'){setPaused(true);showEnding(world.ending);}
+  rhythmPose={...world.rhythmDefense,performance:beatPerformance(world.rhythmDefense.phase,v.elapsed)};
+  rhythmOverlay.show(v,inputMode);
+  const grade=rhythmSession.advance(t);
+  // Resolve only AFTER the rig and held prop have sampled the exact contact key.
+  if(grade)rhythmPending={grade,id:world.rhythmDefense.id};
+ }else if(rhythmResult){
+  const elapsed=Math.max(0,(now-rhythmResult.start)/1000-RHYTHM_DEFENSE.hitstop);
+  rhythmPose={...rhythmResult.pose,performance:recoilPerformance(rhythmResult.grade,elapsed)};
+  if(elapsed>=PERFORMANCE_RECOVERY){
+   const lost=world.status!=='playing';clearRhythm();
+   if(lost){setPaused(true);showEnding(world.ending);}
   }
- }else if(rhythmFeedbackUntil&&now>=rhythmFeedbackUntil){clearRhythm();}
+ }
+}
+function finishRhythm(now){
+ if(!rhythmPending)return;
+ const {grade,id}=rhythmPending;rhythmPending=null;
+ const pose=rhythmPose;
+ if(!resolveRhythmDefense(world,id,grade))return;
+ const event=world.events.find(e=>e.type==='SlipperParriedEvent');
+ if(event){const contact=slipperVisual.contact(new THREE.Vector3());parryVFX.trigger({...event,x:contact.x,y:contact.y,z:contact.z},world.time);rhythmClock.cue(rhythmClock.now(),true);}
+ parryHitstopUntil=now+RHYTHM_DEFENSE.hitstop*1000;
+ rhythmResult={grade,pose,start:now};
+ rhythmSession=null;rhythmClock=null;rhythmFeedbackUntil=now+(PERFORMANCE_RECOVERY+RHYTHM_DEFENSE.hitstop)*1000;
+ document.body.dataset.rhythm='result';rhythmOverlay.feedback(grade);
+ console.info('RhythmDefense: '+grade);
 }
 const fearCards=[$('fearCardA'),$('fearCardB'),$('fearCardC')],fearBars=[$('fearA'),$('fearB'),$('fearC')];
 const putText=(el,t)=>{if(el.textContent!==t)el.textContent=t;};
@@ -494,7 +513,7 @@ function land(n=null){
  if(n)perch(n);else console.info('LandingSurface:',supportSurface(roach.position.x,roach.position.z,altitude),altitude.toFixed(3)+' m');updateMode();
 }
 function playerState(){return {x:roach.position.x,z:roach.position.z,y:altitude,flying,flightID,flightAge,perchedOn};}
-function toggleView(){if(currentDirection().directing||world.rhythmDefense)return;overview=!overview;cinematic.reset();flightCinema.reset();$('view').textContent=overview?'蟑螂視角':'俯視視角';if(!paused)root.focus();}
+function toggleView(){if(currentDirection().directing||world.rhythmDefense||rhythmResult)return;overview=!overview;cinematic.reset();flightCinema.reset();$('view').textContent=overview?'蟑螂視角':'俯視視角';if(!paused)root.focus();}
 function reset(){clearRhythm();parryVFX.reset();parryHitstopUntil=0;rhythmFocusWeight=0;rhythmFocusActor=null;freeLook.reset();mobilePilot.reset();potEntryCamera=null;$('potSplashLens').setAttribute('hidden','');camera.userData.potPOV=false;$('potCredits').hidden=true;$('endingCollection').hidden=true;body.rotation.set(0,0,0);authoredRoach?.reset();audioSystem.stop();cinematic.reset();flightCinema.reset();groundMotor.reset();groundSense.reset();wingBoost.reset();headPerformance.reset();roach.position.set(0,.006,.80);flying=gliding=false;altitude=verticalVelocity=velocityX=velocityZ=bank=heading=yaw=camYaw=airHeading=airSpeed=blockedFor=groundFallVelocity=0;pitch=camPitch=groundPitch=.42;flightID=0;flightAge=99;perchedOn=null;perchOffset=null;resetNPC();$('fireCurtain').style.setProperty('--cut-fade','0');$('fireCurtain').style.setProperty('--cut-bars','0');document.body.dataset.fireCinema='false';document.body.style.setProperty('--cinema-ui-opacity','1');updateMode();}
 function setPaused(value){paused=value;if(value){clearRhythm();audioSystem.stop();wingBoost.reset();groundMotor.reset();}document.body.dataset.paused=String(value);$('pauseScreen').hidden=!value||!started||world.status!=='playing';input.clear();if(!paused)root.focus();}
 function begin(){reviewingEnding=false;started=true;$('startScreen').hidden=true;reset();setPaused(false);}
@@ -522,7 +541,7 @@ const input=createInputRouter({root,canvas:renderer.domElement,onFlight:flap,onV
  }else{
   const sensitivity=mode==='touch'?.00365:.0042;
   yaw-=dx*sensitivity;pitch=THREE.MathUtils.clamp(pitch-dy*sensitivity,flying?-1.35:-.9,1.43);
- }},onMode:(mode)=>{inputMode=mode;mobileRenderBudget.reset();freeLook.reset();mobilePilot.reset();resize();},isActive:()=>!paused&&world.status==='playing'&&!currentDirection().directing&&!world.rhythmDefense,isFlying:()=>flying});
+ }},onMode:(mode)=>{inputMode=mode;mobileRenderBudget.reset();freeLook.reset();mobilePilot.reset();resize();},isActive:()=>!paused&&world.status==='playing'&&!currentDirection().directing&&!world.rhythmDefense&&!rhythmResult,isFlying:()=>flying});
 // Capture the one rhythm action before Space can reach the flight adapter.
 addEventListener('keydown',e=>{if(world.rhythmDefense&&!paused&&e.code==='Space'){e.preventDefault();e.stopImmediatePropagation();if(!e.repeat)rhythmPress(e);}},true);
 $('rhythmTarget').addEventListener('pointerdown',e=>{if(!world.rhythmDefense||paused)return;e.preventDefault();e.stopPropagation();rhythmPress(e);});
@@ -534,7 +553,7 @@ function label(el,world){const local=world.clone().applyMatrix4(camera.matrixWor
 let prev=performance.now();function frame(now){
  tickRhythm(now);
  const frameMs=now-prev,hitstop=now<parryHitstopUntil,dt=paused||hitstop?0:Math.max(0,Math.min(frameMs/1000,.15));prev=now;clock+=dt;if(!world.rhythmDefense)flightAge+=dt;
- const active=!paused&&!hitstop&&world.status==='playing'&&!currentDirection().directing&&!world.rhythmDefense;
+ const active=!paused&&!hitstop&&world.status==='playing'&&!currentDirection().directing&&!world.rhythmDefense&&!rhythmResult;
  if(mobileRenderBudget.tick(frameMs,active&&!software&&(inputMode==='touch'||initialTouch)))resize();
  const previousPlayer=playerState();
  const rawMove=active?input.move():{x:0,y:0};
@@ -642,9 +661,11 @@ let prev=performance.now();function frame(now){
    if(cinematicEnabled&&!overview)cinematic.footstep({distance:Math.hypot(position.x-p.x,position.z-p.z),altitude:p.y,speed:contact.speed,side:contact.side});
   }
  }
+ slipperVisual.tick(world,models,rhythmPose);
+ finishRhythm(now);
  bedroom.kitchenAction(world);
  const fireShot=fireVFX.tick(world,inputMode==='touch'||software),potAge=potElapsed(world),potActive=potAge>=0,direction=currentDirection();
- const potPOV=potActive&&!!potEntryCamera&&potAge<POT_CUT_AT,wide=(overview&&!world.rhythmDefense)||direction.wide||(potActive&&!potPOV);
+ const potPOV=potActive&&!!potEntryCamera&&potAge<POT_CUT_AT,wide=(overview&&!world.rhythmDefense&&!rhythmResult)||direction.wide||(potActive&&!potPOV);
  const wet=potSplashLens(potAge),wetLens=$('potSplashLens');wetLens.toggleAttribute('hidden',wet.opacity<=0);wetLens.style.opacity=String(wet.opacity);wetLens.style.transform='translateY('+(wet.slide*100)+'%)';
  camera.userData.potPOV=potPOV;
  if(potActive){const pose=potPose(potAge,world.endingState.potEntry);roach.position.set(pose.x,pose.y,pose.z);roach.rotation.y=heading+pose.yaw;body.position.y=0;body.rotation.set(pose.pitch,0,pose.roll);$('potCredits').hidden=direction.credits<=0||world.status!=='playing';$('potCredits').style.opacity=String(direction.credits);if(direction.creditCard){putText($('potCreditRole'),direction.creditCard.role);putText($('potCreditName'),direction.creditCard.name);}}
@@ -703,20 +724,21 @@ let prev=performance.now();function frame(now){
  rhythmFocusWeight+=((world.rhythmDefense||rhythmFeedbackUntil>now)?1-rhythmFocusWeight:-rhythmFocusWeight)*(1-Math.exp(-dt*10));
  if(rhythmFocusActor&&rhythmFocusWeight>.002){
   const idx=world.npcs.findIndex(n=>n.profile.id===rhythmFocusActor);
-  if(idx>=0){if(!world.rhythmDefense&&world.slipper.deflected)slipperVisual.position(rhythmHand);else models[idx].handPosition(rhythmHand);rhythmHand.y+=.09;rhythmLook.copy(rhythmHand).sub(camera.position).normalize();look.lerp(rhythmLook,rhythmFocusWeight*.94).normalize();}
+  if(idx>=0){const n=world.npcs[idx],height=rhythmPose?.target?.y??altitude;const away=new THREE.Vector3(camera.position.x-n.x,0,camera.position.z-n.z).normalize();const retreat=(.12+.14*(1-THREE.MathUtils.smoothstep(height,.20,.75)))*rhythmFocusWeight;const safe=moveHorizontal(camera.position.x,camera.position.z,camera.position.y,away.x*retreat,away.z*retreat);camera.position.x=safe.x;camera.position.z=safe.z;camera.fov=Math.min(112,camera.fov+9*rhythmFocusWeight);rhythmHand.set(n.x,THREE.MathUtils.clamp(height+.62,.50,1.55),n.z);rhythmLook.copy(rhythmHand).sub(camera.position).normalize();look.lerp(rhythmLook,rhythmFocusWeight*.92).normalize();}
  }
  camera.lookAt(camera.position.clone().add(look));
- camera.rotateX(effect.pitch);camera.rotateZ(effect.roll);
+ camera.rotateX(effect.pitch*(1-rhythmFocusWeight));camera.rotateZ(effect.roll*(1-rhythmFocusWeight));
  }
  // Reframe the physical first-person head on narrow screens so it doesn't cover the control area.
  const narrow=THREE.MathUtils.clamp((.90-camera.aspect)/.45,0,1);viewmodel.position.set(headPose.x,-.010*narrow+headPose.y+(flying?0:insect.headBob*.35),-.004*narrow+headPose.z);viewmodel.rotation.set(flightShot.bodyPitch*.70+(flying?-insect.launch*.035:insect.headPitch*.25)+headPose.pitch,headPose.yaw,flightShot.bodyRoll*.70+(flying?0:insect.headRoll*.35)+headPose.roll);
+ if(rhythmPose){const r=rhythmPose.performance;viewmodel.rotation.x-=.085*r.load*(1-r.strike);viewmodel.rotation.z+=.16*r.recoil;viewmodel.position.y+=.003*r.recoil;}
  camera.updateMatrixWorld();
  // Keep the macro rig in camera-local space during flight. A blended world
  // body mount can intersect the near plane on steep dives.
  authoredRoach?.frameHead(flying?.42:camPitch,wide);
  authoredRoach?.frameWingClearance(camera,wide,dt);
  camera.getWorldDirection(audioForward);audioUp.set(0,1,0).applyQuaternion(camera.quaternion);
- slipperVisual.tick(world,models);parryVFX.tick(world.time,camera);
+ parryVFX.tick(world.time,camera);
  audioSystem.spatialFrame(camera.position,audioForward,audioUp,models.map((m,i)=>[world.npcs[i].profile.id,m.voicePosition()]),!paused&&world.status==='playing');
  camera.updateProjectionMatrix();renderView(now);
  flightStreaks.draw(direction.directing||wide?0:(camera.userData.macroLens?.flow||0),clock,flightShot.roll,inputMode==='touch');

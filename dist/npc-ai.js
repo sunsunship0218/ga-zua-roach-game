@@ -204,7 +204,7 @@ function react(world,n,p,dt){const bb=n.bb,d=dist(n,p),armed=holdsSlipper(world,
   const hit=aim&&canSee(n,p)&&attackReach(n,p,armed)&&Math.hypot(p.x-aim.x,p.z-aim.z,p.y-aim.y)<(bb.attackKind==='stomp'?.20:.28);
   // Early dodges remain valid. Intercept only a genuine impending slipper
   // collision; bare-handed swats and stomps keep their original behavior.
-  if(world.rhythmDefenseEnabled&&armed&&bb.attackKind==='slipper'&&hit&&world.time>=bb.attackAt-.18){beginRhythmDefense(world,n,p);return;}
+  if(world.rhythmDefenseEnabled&&armed&&bb.attackKind==='slipper'&&hit&&world.time>=bb.attackAt-.32){beginRhythmDefense(world,n,p);return;}
   if(world.time>=bb.attackAt){
    bb.attackAt=0;bb.attackReady=world.time+1.15;
    emit(world,'AttackResolvedEvent',{source:n.profile.id,hit:!!hit,kind:bb.attackKind,x:aim?.x??n.x,z:aim?.z??n.z});

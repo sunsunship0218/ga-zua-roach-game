@@ -10,3 +10,9 @@ Suno free tier: use only in the personal non-monetized prototype under Suno's [f
 
 ## Verified laptop playtest
 Intel Iris Xe / ANGLE Direct3D11 actual WebGL 2. Normal player input (no teleport/test UI) approached the brave NPC; its real slipper attack activated the single lane. Four fresh encounters: keyboard Perfect (survived); no input Miss (original loss UI); 844×390 mobile touch Good (survived); 390×844 mobile touch Good (survived). In all four sessions the real browser logged suno-track. 35 automated suites passed. Physical phone GPU still untested. Source audio was decoded from the owner-approved original 15.576 s MP3; the game schedules the measured fourth beat at 1.75085 s, with a short playback excerpt.
+
+## v70: beat-driven blocking
+
+Inspired by Hi-Fi RUSH rhythm-action feedback, the held-slipper performance uses the measured four-beat chart: load, coil, apex, impact and graded recoil. Low targets use an authored kneeling base and bounded wrist IK. The prop is sampled before hit resolution and preserves the release transform. The camera frames the actor rather than chasing the accelerating wrist. No audio assets or judgment windows changed. Miss presentation completes before loss UI.
+
+Validation v70: 36 Node suites, including actual authored joint lengths at low/high targets and 30/60/144 Hz sampling. Laptop WebGL (Intel Iris Xe, ANGLE D3D11): normal-input ground approach triggered the actual slipper attack; keyboard Perfect survived, Miss reached the loss UI after recovery, 844x390 and 390x844 emulated touch Good survived. Separate normal-input bedroom/kitchen traversal, launch, climb, turn and glide/landing passes in desktop, landscape and portrait were visually checked. Physical phone and airborne QTE encounter still unverified. Browser audio was muted; the existing Suno track load/scheduling path was observed without changing the recording.
