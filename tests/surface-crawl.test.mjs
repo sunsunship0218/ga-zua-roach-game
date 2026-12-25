@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {moveHorizontal,blocked,BODY_RADIUS} from '../dist/collision.js';
-import {ISLAND} from '../dist/bedroom.js';
+import {ISLAND,ROOM} from '../dist/bedroom.js';
 import * as T from '../dist/vendor/three.module.min.js';
-import {sideContact,topContact,stepSurface,surfacePosition,surfaceFootFrame,surfaceBasis,surfaceCameraDirection,constrainSurfaceView,uprightSurfaceAim,uprightSurfaceQuaternion,smoothSurfaceView,screenSurfaceMove,surfaceEyePosition,sameSurfaceGesture,floorExitMove,turnWallLook,WALL_LOOK_LIMIT} from '../dist/surface-crawl.js';
+import {sideContact,stalledFlightWallContact,CRAWL_CEILING_MARGIN,topContact,stepSurface,surfacePosition,surfaceFootFrame,surfaceBasis,surfaceCameraDirection,constrainSurfaceView,uprightSurfaceAim,uprightSurfaceQuaternion,smoothSurfaceView,screenSurfaceMove,surfaceEyePosition,sameSurfaceGesture,floorExitMove,turnWallLook,WALL_LOOK_LIMIT} from '../dist/surface-crawl.js';
 const V=(x,y,z)=>new T.Vector3(x,y,z);
 const cases=[
  ['desk-leg',V(.106,0,-2.19),V(0,0,-.03),'desk-top',.76],
@@ -152,4 +152,30 @@ for(const dt of [1/15,1/30,1/60,1/144]){
  let exit;for(let t=0;t<1;t+=dt){exit=stepSurface(down,{move:{x:0,y:-1},dt});if(exit.detached)break;}
  assert.ok(exit.detached&&!blocked(exit.position.x,exit.position.z,0),'floor exit is free');
  assert.ok(exit.position.x<visibleLeft-BODY_RADIUS,'floor exit outside visible panel');
+}
+
+// A powered flight can stop horizontally upon hitting an outer wall.
+// Releasing the button while still facing the actual contact must attach,
+// even when a gliding command cannot generate another displacement.
+const stalled={position:V(0,1.4,-3.42),heading:0,speed:0,blockedFor:.014,flightAge:1.2,flightHeld:false};
+assert.equal(stalledFlightWallContact(stalled)?.box.id,'wall-back');
+for(const override of [{flightHeld:true},{blockedFor:0},{flightAge:.10},{heading:Math.PI},{position:V(0,1.4,0)},{speed:.9}]){
+ assert.equal(stalledFlightWallContact({...stalled,...override}),null,'do not attach when turning away or not actually blocked');
+}
+for(const dt of [1/15,1/30,1/60,1/144]){
+ const cap=ROOM.height-CRAWL_CEILING_MARGIN;
+ const s=sideContact(V(0,ROOM.height-.04,-3.42),V(0,0,-.012),{airborne:true});
+ assert.equal(s?.box.id,'wall-back');
+ assert.ok(s.point.y<=cap+1e-9);
+ for(let i=0;i<Math.ceil(.6/dt);i++){
+  const r=stepSurface(s,{move:{x:0,y:1},dt});
+  assert.equal(r.detached,false);assert.ok(s.point.y<=cap+1e-9);
+  assert.ok(r.distance<1e-6,'no false climbing gait at ceiling');
+ }
+ const x=s.point.x;
+ for(let i=0;i<Math.ceil(.3/dt);i++)stepSurface(s,{move:{x:.65,y:1},dt});
+ assert.ok(Math.abs(s.point.x-x)>.02,'diagonal input slides along capped wall');
+ assert.ok(s.point.y<=cap+1e-9);
+ stepSurface(s,{move:{x:0,y:-1},dt});
+ assert.ok(s.point.y<cap,'can descend normally after ceiling cap');
 }

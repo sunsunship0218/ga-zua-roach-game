@@ -165,7 +165,11 @@ export function createCrawlViewTransition(){
    const collisionReframe=previous.external&&target.external&&angle>Math.PI/3&&previous.position.distanceTo(target.position)>.12;
    // A genuinely unavoidable positional jump (e.g. a new surface plane)
    // is also a cut. Small and gradual third-person look input is not.
-   const needsCut=reverse||collisionReframe;
+    // Flying into a wall often has almost no angular change, but the
+   // first-person eye jumps backward several body lengths. Cover that
+   // spatial reframe as well; keep the ordinary floor entry unchanged.
+   const flightReframe=previous.flying&&!previous.external&&target.external&&previous.position.distanceTo(target.position)>.055;
+   const needsCut=reverse||collisionReframe||flightReframe;
    if(phase!=='out'&&needsCut){
     held=previous;phase='out';elapsed=0;startOpacity=opacity;
     // Keep at least one rendered frame at the original pose even on a slow phone.

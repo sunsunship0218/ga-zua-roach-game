@@ -19,7 +19,7 @@ import {followGroundFacing,groundHeadFacing} from './movement-facing.js';
 import {TAKEOFF_SPEED,TAKEOFF_VERTICAL,steerInput,airCommand,advanceAirMotion,flightViewPitch,wingState,launchVerticalVelocity} from './air-flight.js';
 import {moveHorizontal,lowObstacleAhead,verticalBounds,ROOM_FLIGHT_TOP,settleSupport,supportSurface,clampGameplayEye} from './collision.js';
 import {renderBedroom} from './bedroom-render.js';
-import {sideContact,topContact,stepSurface,surfacePosition,surfaceBasis,surfaceFootFrame,uprightSurfaceAim,smoothSurfaceView,screenSurfaceMove,surfaceEyePosition,sameSurfaceGesture,floorExitMove,turnWallLook} from './surface-crawl.js';
+import {sideContact,stalledFlightWallContact,topContact,stepSurface,surfacePosition,surfaceBasis,surfaceFootFrame,uprightSurfaceAim,smoothSurfaceView,screenSurfaceMove,surfaceEyePosition,sameSurfaceGesture,floorExitMove,turnWallLook} from './surface-crawl.js';
 import {createCrawlCamera,frameCrawlOrientation,createCrawlViewTransition} from './crawl-camera.js';
 import {ENDINGS} from './ending-system.js';
 import {HOT_POT,potIsHot,potDescentBrake,potCrawlSupport,potElapsed,potDirector,potPose,potCameraPose,potCameraTransition,potSplashLens,POT_DEATH_END,POT_CUT_AT,POT_STRUGGLE_END} from './hot-pot.js';
@@ -528,7 +528,7 @@ function flap(){
 }
 function attachSurface(s,entryMove=null){
  s.entryMove=entryMove&&Math.hypot(entryMove.x,entryMove.y)>.12?{...entryMove}:null;surfaceExitMove=null;
- climbSurface=s;surfaceTurn=0;perchedOn=null;perchOffset=null;flying=gliding=false;wingBoost.reset();freeLook.reset();mobilePilot.reset();groundMotor.reset();
+ crawlCamera.reset();climbSurface=s;surfaceTurn=0;perchedOn=null;perchOffset=null;flying=gliding=false;wingBoost.reset();freeLook.reset();mobilePilot.reset();groundMotor.reset();
  velocityX=velocityZ=verticalVelocity=airSpeed=blockedFor=groundFallVelocity=0;pitch=camPitch=.20;
  surfaceCameraRecovery=.3;updateMode();console.info('CrawlSurface:',s.box.id,s.normal.toArray().join(','));
 }
@@ -666,6 +666,10 @@ let prev=performance.now();const idleFrameGate=createIdleFrameGate();function fr
    camYaw=followViewYaw(camYaw,yaw,dt);groundYawUpdated=true;
    const vel=groundMotor.tick(dt,{vx:velocityX,vz:velocityZ,move:floorExitMove(surfaceExitMove,rawMove),yaw:surfaceExitMove?yaw:(overview?0:camYaw),sprint:input.sprint()});velocityX=vel.x;velocityZ=vel.z;
   }
+  if(flying){
+   const stalled=stalledFlightWallContact({position:new THREE.Vector3(roach.position.x,altitude,roach.position.z),heading:airHeading,speed:airSpeed,blockedFor,flightAge,flightHeld:input.flightHeld});
+   if(stalled){attachSurface(stalled);roach.position.copy(surfacePosition(stalled));altitude=stalled.point.y;surfaceSpeed=stalled.speed;}
+  }
   if(Math.hypot(velocityX,velocityZ)>.013){
    if(perchedOn){perchedOn=null;perchOffset=null;}
    const x0=roach.position.x,z0=roach.position.z,requested=Math.hypot(velocityX,velocityZ)*dt;
@@ -786,7 +790,7 @@ let prev=performance.now();const idleFrameGate=createIdleFrameGate();function fr
  sun.color.set(style.key);style.keyPower=3.5+heat*1.3;sun.intensity=style.keyPower;
  updateHUD(p);shadow.position.x=ring.position.x=roach.position.x;shadow.position.z=ring.position.z=roach.position.z;shadow.material.opacity=.12;shadow.scale.setScalar(.038);ring.scale.setScalar(.048);
  // Retain the last rendered view before resetting per-frame presentation.
- const previousCrawlPose={position:camera.position.clone(),quaternion:camera.quaternion.clone(),fov:camera.fov,near:camera.near,external:!!camera.userData.crawlExternal,lens:camera.userData.macroLens};
+ const previousCrawlPose={position:camera.position.clone(),quaternion:camera.quaternion.clone(),fov:camera.fov,near:camera.near,external:!!camera.userData.crawlExternal,flying:!!camera.userData.crawlFlightPOV,lens:camera.userData.macroLens};
  let requestedCornerDip=0;
  ceilingMesh.visible=!wide||!!squash;bedroom.walls.front.visible=!wide||!!squash;bedroom.walls.right.visible=!wide||!!squash;bedroom.partition.visible=!wide||!!squash;bedroom.cutaway.visible=wide&&!squash;camera.near=gameplayNearPlane(wide);camera.userData.overview=wide;camera.userData.hotPotShot=potActive&&!potPOV;camera.userData.crawlExternal=false;scene.fog.near=wide?17:6;scene.fog.far=wide?32:18;roach.visible=!potPOV&&(wide||!!authoredRoach);if(authoredRoach)authoredRoach.worldModel.visible=true;shadow.visible=wide&&!potActive&&!squash;ring.visible=wide&&!potActive&&!squash;viewmodel.visible=!wide;
  flightShot=flightCinema.tick(dt,{enabled:cinematicEnabled,flying,overview:false,mobile:inputMode==='touch',yaw:camYaw,vx:velocityX,vz:velocityZ,vy:verticalVelocity});
@@ -862,10 +866,10 @@ let prev=performance.now();const idleFrameGate=createIdleFrameGate();function fr
  if(!climbSurface&&surfaceCameraRecovery>0&&!direction.directing&&!wide){const desired=camera.quaternion.clone();camera.quaternion.copy(smoothSurfaceView(previousView,desired,dt,inputMode==='touch'));if(camera.quaternion.angleTo(desired)<.015)surfaceCameraRecovery=0;}
  // Large first/third-person reversals cannot be interpolated safely
  // through furniture. Only reveal the live camera after the covered cut.
- const desiredCrawlPose={position:camera.position.clone(),quaternion:camera.quaternion.clone(),fov:camera.fov,near:camera.near,external:!!camera.userData.crawlExternal,lens:camera.userData.macroLens};
+ const desiredCrawlPose={position:camera.position.clone(),quaternion:camera.quaternion.clone(),fov:camera.fov,near:camera.near,external:!!camera.userData.crawlExternal,flying,lens:camera.userData.macroLens};
  const transitional=crawlViewTransition.tick(dt,previousCrawlPose,desiredCrawlPose,!paused&&!wide&&!direction.directing&&!world.rhythmDefense&&!rhythmResult);
  const displayed=transitional.pose;
- camera.position.copy(displayed.position);camera.quaternion.copy(displayed.quaternion);camera.fov=displayed.fov;camera.near=displayed.near;camera.userData.crawlExternal=displayed.external;camera.userData.macroLens=displayed.lens;
+ camera.position.copy(displayed.position);camera.quaternion.copy(displayed.quaternion);camera.fov=displayed.fov;camera.near=displayed.near;camera.userData.crawlExternal=displayed.external;camera.userData.crawlFlightPOV=displayed.flying;camera.userData.macroLens=displayed.lens;
  cornerDip=Math.max(cornerDip,requestedCornerDip)*Math.exp(-dt*12);
  crawlDip=Math.max(transitional.opacity,cornerDip);
  const external=wide||camera.userData.crawlExternal;

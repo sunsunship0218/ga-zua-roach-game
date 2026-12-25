@@ -161,3 +161,23 @@ for(const dt of [1/15,1/30,1/60,1/144])for(const aspect of [390/844,844/390]){
  for(let i=0;i<25;i++){const next=t.tick(1/60,current.pose,b);if(next.pose===b&&current.pose!==b){assert.equal(next.opacity,1);covered=true;}current=next;}
  assert.ok(covered);assert.equal(current.opacity,0);
 }
+
+// A head-on flight-to-wall entry can have almost unchanged aim, but the
+// eye moves by multiple body lengths in one frame. Hide the spatial cut.
+for(const dt of [1/15,1/30,1/60,1/144]){
+ const controller=createCrawlViewTransition();
+ const flight={...shot(false,0),flying:true};
+ const attached={...shot(true,.02,.15),flying:false};
+ let previous=flight,cut=false;
+ for(let i=0;i<Math.ceil(.6/dt);i++){
+  const result=controller.tick(dt,previous,attached);
+  if(!previous.external&&result.pose.external){assert.equal(result.opacity,1);cut=true;}
+  previous=result.pose;
+ }
+ assert.ok(cut);
+ assert.equal(controller.tick(dt,previous,attached).opacity,0);
+ // Ordinary ground step and tiny view adjustment do not trigger new fade.
+ const near={...shot(true,.02,.035),flying:false};
+ assert.equal(createCrawlViewTransition().tick(dt,flight,near).pose,near);
+ assert.equal(createCrawlViewTransition().tick(dt,shot(false,0),attached).pose,attached);
+}

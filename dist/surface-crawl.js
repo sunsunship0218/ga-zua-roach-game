@@ -6,6 +6,10 @@ import {followSurfaceFacing} from './movement-facing.js';
 // No additional gravity or rigidbody: contact, tangent and normal are explicit.
 const V=(x=0,y=0,z=0)=>new THREE.Vector3(x,y,z),UP=V(0,1,0),AXES=['x','y','z'];
 const EPS=.0008,PROBE=.002;
+// Body and feelers extend ahead of the contact centre. A full-height wall
+// must stop short of the ceiling instead of pushing the mesh through it.
+export const CRAWL_CEILING_MARGIN=.065;
+const ceilingLimit=(b,n)=>Math.abs(n.y)<.5&&b.top>=ROOM.height-EPS?ROOM.height-CRAWL_CEILING_MARGIN:Infinity;
 // Existing rendered outer wall and baseboard dimensions. These contact
 // surfaces do not alter navigation, the ground collision margin or furniture.
 const wall=(id,x,z,hw,hd,top)=>({id,x,z,hw,hd,bottom:0,top,material:'wall',exterior:true});
@@ -48,7 +52,16 @@ export function sideContact(position,delta,{airborne=false}={}){
  // margin only when the first encountered face belongs to an outer wall.
  if(!h){const wallHit=ray(origin,d,len+.105);if(wallHit?.box.exterior)h=wallHit;}
  if(!h||!walkable(h.box)||Math.abs(h.normal.y)>.1||d.dot(h.normal)>-.34)return null;
+ h.point.y=Math.min(h.point.y,ceilingLimit(h.box,h.normal));
+ if(!exposed(h.box,h.point,h.normal))return null;
  return {box:h.box,normal:h.normal,point:h.point,forward:projectedForward(h.normal,UP),speed:0};
+}
+// After a sustained wall collision, the air motor can have no horizontal
+// speed when the wing button is released. Re-probe the actual nearby
+// surface then, rather than requiring another nonzero displacement.
+export function stalledFlightWallContact({position,heading,speed,blockedFor,flightAge,flightHeld}){
+ if(flightHeld||flightAge<=.35||blockedFor<=0||speed>.045||position.y<.075)return null;
+ return sideContact(position,V(-Math.sin(heading)*.012,0,-Math.cos(heading)*.012),{airborne:true});
 }
 export function topContact(position,forward){
  const n=UP.clone();const b=boxes.find(o=>walkable(o)&&faceContains(o,position,n,.004)&&exposed(o,position,n));
@@ -56,8 +69,17 @@ export function topContact(position,forward){
 }
 export function surfaceBasis(state){const n=state.normal.clone(),f=(state.visualForward||state.forward).clone(),r=f.clone().cross(n).normalize();return {normal:n,forward:f,right:r,quaternion:new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(r,n,f.clone().negate()))};}
 export function surfacePosition(s,offset=.006){return s.point.clone().addScaledVector(s.normal,offset);}
-function transition(s,b,p,n){const q=rotationBetweenSurfaces(s.normal,n);s.forward.applyQuaternion(q).normalize();if(s.visualForward)s.visualForward.applyQuaternion(q).normalize();s.normal.copy(n);s.point.copy(snap(b,p,n));s.box=b;return q;}
-function edgeAhead(s,d){const axis=faceAxis(s.normal);let t=Infinity,next=null;for(const a of AXES){if(a===axis||Math.abs(d[a])<1e-8)continue;const sign=Math.sign(d[a]),v=((sign>0?s.box.max[a]:s.box.min[a])-s.point[a])/d[a];if(v<t){t=Math.max(0,v);next=normalAt(a,sign);}}return {distance:t,normal:next};}
+function transition(s,b,p,n){const q=rotationBetweenSurfaces(s.normal,n);s.forward.applyQuaternion(q).normalize();if(s.visualForward)s.visualForward.applyQuaternion(q).normalize();s.normal.copy(n);s.point.copy(snap(b,p,n));s.point.y=Math.min(s.point.y,ceilingLimit(b,n));s.box=b;return q;}
+function edgeAhead(s,d){
+ const axis=faceAxis(s.normal);let t=Infinity,next=null,headroom=false;
+ for(const a of AXES){
+  if(a===axis||Math.abs(d[a])<1e-8)continue;
+  const sign=Math.sign(d[a]),limit=a==='y'&&sign>0?ceilingLimit(s.box,s.normal):Infinity;
+  const end=sign>0?Math.min(s.box.max[a],limit):s.box.min[a],v=(end-s.point[a])/d[a];
+  if(v<t){t=Math.max(0,v);next=normalAt(a,sign);headroom=Number.isFinite(limit)&&limit<s.box.max[a];}
+ }
+ return {distance:t,normal:next,headroom};
+}
 // A fixed, short spatial step handles both outside and inside corners. The
 // nearest exposed surface wins; common coplanar seams do not flip the body.
 export function stepSurface(s,{move,turn=0,sprint=false,dt=0}){
@@ -77,6 +99,13 @@ export function stepSurface(s,{move,turn=0,sprint=false,dt=0}){
   }
   if(edge.distance>step){s.point.addScaledVector(d,step);traveled+=step;remain-=step;continue;}
   s.point.addScaledVector(d,edge.distance);traveled+=edge.distance;remain-=edge.distance;
+  if(edge.headroom){
+   // Slide sideways along the wall at the cap; a pure upward input is
+   // stationary and must not report fake travel or keep the feet stepping.
+   s.point.y=ceilingLimit(s.box,s.normal);d.y=0;
+   if(d.lengthSq()<.0001)return finish();
+   d.normalize();continue;
+  }
   if(s.point.y<=EPS&&edge.normal.y<-.5)return {distance:traveled,detached:true,position:s.point.clone().addScaledVector(s.normal,BODY_RADIUS+.004),forward:projectedForward(UP,Math.abs(s.normal.y)<.5?s.normal:s.forward)};
   const seam=s.point.clone().addScaledVector(d,PROBE),neighbor=boxes.find(b=>b!==s.box&&walkable(b)&&faceContains(b,seam,s.normal,.001)&&exposed(b,seam,s.normal));
   if(neighbor){s.box=neighbor;s.point.copy(snap(neighbor,seam,s.normal));remain=Math.max(0,remain-PROBE);continue;}
