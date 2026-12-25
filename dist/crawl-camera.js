@@ -63,23 +63,53 @@ export function crawlCameraPose(s,aspect,pitch=0,preferred=0){
 // Bound the transition in position, keep an upright horizon and avoid
 // taking control of yaw/heading. Follow moving contacts without long lag.
 export function createCrawlCamera(){
- let weight=0,previous=null,previousFocus=null,exitOffset=null,orbit=0;
+ let weight=0,previous=null,previousFocus=null,previousNormal=null,exitOffset=null,orbit=0;
  return {
-  reset(){weight=0;previous=null;previousFocus=null;exitOffset=null;orbit=0;},
+  reset(){weight=0;previous=null;previousFocus=null;previousNormal=null;exitOffset=null;orbit=0;},
   tick(dt,s,aspect,pitch,basePosition,baseQuaternion){
    const target=s?1:0,a=1-Math.exp(-Math.max(0,dt)*13);
    weight+=(target-weight)*a;
-   if(!s&&weight<.015){weight=0;previous=null;previousFocus=null;orbit=0;return null;}
+   if(!s&&weight<.015){weight=0;previous=null;previousFocus=null;previousNormal=null;orbit=0;return null;}
    if(s){
     exitOffset=null;
-    const pose=crawlCameraPose(s,aspect,pitch,orbit);orbit=pose.orbit;
+    const priorOrbit=orbit,pose=crawlCameraPose(s,aspect,pitch,orbit);orbit=pose.orbit;
+    const sameWall=previousNormal&&Math.abs(s.normal.y)<.5&&previousNormal.dot(s.normal)>.999;
     // Smooth only the boom's relative offset. Following the moving contact
     // exactly avoids pitch/zoom pumping whenever crawl speed or dt changes.
     const start=previous&&previousFocus?previous.clone().add(pose.focus).sub(previousFocus):basePosition;
     const candidate=start.clone().lerp(pose.position,a);
+    if(sameWall){
+     // Follow the arc of the relative boom, not the short chord through
+     // the character. At low FPS a large lerp step otherwise looks like
+     // a zoom and can spuriously stall the safe-obstruction fallback.
+     const from=start.clone().sub(pose.focus),to=pose.position.clone().sub(pose.focus),fromLen=from.length(),toLen=to.length();
+     if(fromLen>.001&&toLen>.001){
+      from.divideScalar(fromLen);to.divideScalar(toLen);
+      if(from.dot(to)<.9999){
+       const turn=new THREE.Quaternion().setFromUnitVectors(from,to);
+       const step=Math.min(a,(Math.PI*.9*Math.max(0,dt))/Math.max(.001,turn.angleTo(new THREE.Quaternion())));
+       const q=new THREE.Quaternion().slerp(turn,step);
+       candidate.copy(pose.focus).addScaledVector(from.applyQuaternion(q),THREE.MathUtils.lerp(fromLen,toLen,a));
+      }
+     }
+    }
     const lag=candidate.clone().sub(pose.position);
-    if(lag.length()>.09)candidate.copy(pose.position).add(lag.setLength(.09));
+    // Relative follow already tracks the crawler translation. The old
+    // 90mm lag cap snapped the camera around the wardrobe edge in one
+    // frame when the oblique boom returned to its unobstructed target.
+    // Retain that cap only for entry or a change of supporting plane.
+    if(!sameWall&&lag.length()>.09)candidate.copy(pose.position).add(lag.setLength(.09));
     let position=clearCrawlCamera(pose.anchor,candidate);
+    if(sameWall){
+     const before=start.distanceTo(pose.focus),after=position.distanceTo(pose.focus);
+     // An orbit chord can temporarily intersect a cabinet corner even
+     // when both endpoints are clear. Keep the last safe relative boom
+     // until the moving contact opens a clear path around the obstruction.
+     if(before>.12&&after<candidate.distanceTo(pose.focus)-.005&&position.distanceTo(candidate)>.005){
+      const held=clearCrawlCamera(pose.anchor,start);
+      if(held.distanceTo(pose.focus)>=before*.97){position=held;orbit=priorOrbit;}
+     }
+    }
     // If the interpolation itself crosses the obstacle, use the already
     // collision-checked alternate rather than a one-frame lens collapse.
     if(pose.orbit&&position.distanceTo(pose.focus)<.075&&pose.position.distanceTo(pose.focus)>.14)position=pose.position.clone();
@@ -93,10 +123,10 @@ export function createCrawlCamera(){
     if(aim.lengthSq()<.00001)aim.copy(s.normal).negate();
     if(Math.abs(aim.clone().normalize().y)>.98)aim.addScaledVector(s.forward,aim.length()*.08);
     const quaternion=new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().lookAt(V(),aim,UP));
-    previous=position.clone();previousFocus=pose.focus.clone();
+    previous=position.clone();previousFocus=pose.focus.clone();previousNormal=s.normal.clone();
     return {position,quaternion,fov:pose.fov,external:true,weight};
    }
-   orbit=0;
+   orbit=0;previousNormal=null;
    // Exit towards the original FPS, shortening the boom through free space.
    if(!exitOffset){exitOffset=previous.clone().sub(basePosition);if(exitOffset.length()>.06)exitOffset.setLength(.06);}
    exitOffset.multiplyScalar(1-a);
@@ -130,8 +160,13 @@ export function createCrawlViewTransition(){
   tick(dt,previous,target,enabled=true){
    if(!enabled){reset();return {pose:target,opacity:0};}
    dt=Math.max(0,dt);
-   const reverse=previous.external!==target.external&&previous.quaternion.angleTo(target.quaternion)>ANGLE;
-   if(phase!=='out'&&reverse){
+   const angle=previous.quaternion.angleTo(target.quaternion);
+   const reverse=previous.external!==target.external&&angle>ANGLE;
+   const collisionReframe=previous.external&&target.external&&angle>Math.PI/3&&previous.position.distanceTo(target.position)>.12;
+   // A genuinely unavoidable positional jump (e.g. a new surface plane)
+   // is also a cut. Small and gradual third-person look input is not.
+   const needsCut=reverse||collisionReframe;
+   if(phase!=='out'&&needsCut){
     held=previous;phase='out';elapsed=0;startOpacity=opacity;
     // Keep at least one rendered frame at the original pose even on a slow phone.
     elapsed=Math.min(dt,OUT*.5);

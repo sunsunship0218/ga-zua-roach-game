@@ -128,3 +128,36 @@ for(const dt of [1/15,1/30,1/60,1/144])for(const aspect of [390/844,844/390]){
  s.wallLookYaw=-.01;const b=crawlCameraPose(s,390/844,.2,a.orbit);
  assert.equal(b.orbit,a.orbit);assert.ok(a.position.distanceTo(b.position)<.005);
 }
+
+
+// Walk horizontally out of the wardrobe gap. Camera should keep safe
+// relative spacing instead of snapping from the oblique boom to full normal.
+for(const dt of [1/15,1/30,1/60,1/144])for(const aspect of [390/844,844/390]){
+ const s=sideContact(V(3.89,.60,.18),V(.04,0,0),{airborne:true});
+ const pose=crawlCameraPose(s,aspect,.2),cam=createCrawlCamera();
+ const camera=new T.PerspectiveCamera(pose.fov,aspect,.006,100);
+ let pos=pose.position,view=new T.Quaternion().setFromRotationMatrix(new T.Matrix4().lookAt(pos,pose.focus,V(0,1,0)));
+ let maxStep=0,minDistance=Infinity;
+ for(let t=0;t<1.8;t+=dt){
+  if(t<1.1)s.point.z+=dt*.46;
+  const next=cam.tick(dt,s,aspect,.2,pos,view),rotation=frameCrawlOrientation(view,next.quaternion,dt,aspect).quaternion;
+  maxStep=Math.max(maxStep,view.angleTo(rotation));minDistance=Math.min(minDistance,next.position.distanceTo(surfacePosition(s)));
+  camera.position.copy(next.position);camera.quaternion.copy(rotation);camera.updateMatrixWorld();
+  const pixel=surfacePosition(s).project(camera);
+  assert.ok(!isSolid(next.position));assert.ok(Math.abs(pixel.x)<1&&Math.abs(pixel.y)<1&&pixel.z<1);
+  pos=next.position;view=rotation;
+ }
+ assert.ok(maxStep<.48,'no one-frame 52–63 degree snap on the same wall: '+maxStep);
+ assert.ok(minDistance>.14,'no one-frame boom collapse');
+ assert.ok(pos.distanceTo(crawlCameraPose(s,aspect,.2).position)<.025,'unobstructed nominal boom restored after leaving gap');
+}
+// A rare unavoidable same-mode collision reframe may still cut, but not
+// visibly jump. Normal incremental look control must remain immediate.
+{
+ const t=createCrawlViewTransition(),a=shot(true,0),b=shot(true,Math.PI*.5,.25),small=shot(true,.2,.02);
+ assert.equal(t.tick(1/60,a,small).pose,small);
+ const first=t.tick(1/60,a,b);assert.equal(first.pose,a);
+ let current=first,covered=false;
+ for(let i=0;i<25;i++){const next=t.tick(1/60,current.pose,b);if(next.pose===b&&current.pose!==b){assert.equal(next.opacity,1);covered=true;}current=next;}
+ assert.ok(covered);assert.equal(current.opacity,0);
+}
