@@ -97,3 +97,34 @@ for(const dt of [1/15,1/30,1/60,1/144]){
  const held=t.tick(dt,shot(false,0),shot(true,Math.PI));assert.ok(held.opacity>0);
  assert.equal(t.tick(dt,held.pose,near,false).opacity,0,'cinematic override clears fade immediately');
 }
+
+
+// The wall behind the wardrobe has a real 100 mm gap. A normal-to-wall
+// camera used to collapse to ~82 mm and fill/crop the entire screen.
+for(const dt of [1/15,1/30,1/60,1/144])for(const aspect of [390/844,844/390]){
+ const s=sideContact(V(3.89,.60,.18),V(.04,0,0),{airborne:true});
+ assert.equal(s.box.id,'partition-back');
+ const pose=crawlCameraPose(s,aspect,.2);
+ assert.ok(pose.orbit>0,'tight wall needs an oblique collision-safe boom');
+ assert.ok(pose.position.distanceTo(surfacePosition(s))>.16);
+ assert.ok(!isSolid(pose.position));
+ const cam=createCrawlCamera(),camera=new T.PerspectiveCamera(pose.fov,aspect,.006,100);
+ let prev=pose.position,view=new T.Quaternion().setFromRotationMatrix(new T.Matrix4().lookAt(pose.position,pose.focus,V(0,1,0)));
+ let minDistance=Infinity,maxDistance=0;
+ for(let i=0;i<Math.ceil(.7/dt);i++){
+  s.point.y+=dt*.65;const shot=cam.tick(dt,s,aspect,.2,prev,view);
+  camera.position.copy(shot.position);camera.quaternion.copy(frameCrawlOrientation(view,shot.quaternion,dt,aspect).quaternion);camera.updateMatrixWorld();
+  const pixel=surfacePosition(s).project(camera),d=shot.position.distanceTo(surfacePosition(s));
+  assert.ok(!isSolid(shot.position));assert.ok(Math.abs(pixel.x)<1&&Math.abs(pixel.y)<1&&pixel.z<1);
+  minDistance=Math.min(minDistance,d);maxDistance=Math.max(maxDistance,d);prev=shot.position;view=camera.quaternion.clone();
+ }
+ assert.ok(minDistance>.15&&maxDistance-minDistance<.005,'retain stable wide-enough third-person framing inside the gap');
+}
+
+// Touch look around the center must not invert the collision fallback side.
+{
+ const s=sideContact(V(3.89,.60,.18),V(.04,0,0),{airborne:true});
+ s.wallLookYaw=.01;const a=crawlCameraPose(s,390/844,.2);
+ s.wallLookYaw=-.01;const b=crawlCameraPose(s,390/844,.2,a.orbit);
+ assert.equal(b.orbit,a.orbit);assert.ok(a.position.distanceTo(b.position)<.005);
+}
