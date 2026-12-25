@@ -899,8 +899,8 @@ let prev=performance.now();const idleFrameGate=createIdleFrameGate();function fr
  requestAnimationFrame(frame);
 }
 hint.hidden=true;updateMode();
-const startButton=$('start'),startLabel=startButton.textContent;
-startButton.disabled=true;startButton.textContent='載入中…';
+const startButton=$('start'),startLabel=startButton.dataset.readyLabel||startButton.textContent;
+startButton.disabled=true;startButton.textContent='\u8f09\u5165\u4e2d\u2026';
 await roachReady;
 if(!software&&authoredRoach){
  // Load the actual world render path while the start overlay covers the scene.
@@ -921,5 +921,5 @@ if(!software&&authoredRoach){
  try{await warmFirstPersonWings(renderer,scene,camera,authoredRoach.fpModel);}
  catch(e){console.warn('First-flight shader warmup unavailable',e);}
 }
-startButton.disabled=false;startButton.textContent=startLabel;
+startButton.disabled=false;startButton.removeAttribute('aria-busy');startButton.textContent=startLabel;
 prev=performance.now();requestAnimationFrame(frame);
