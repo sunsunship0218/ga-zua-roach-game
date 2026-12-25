@@ -74,8 +74,11 @@ export const KITCHEN_PARTS=Object.freeze([
  ]),
  part('stovetop','stove',6.70,-3.13,.66,.68,0,.945),
  part('fridge','fridge',7.52,2.63,.78,1.16,0,1.93),
- part('island-base','cabinet',ISLAND.x,ISLAND.z,ISLAND.width-.08,ISLAND.depth-.08,.10,.898),
- part('island-toe','cabinet',ISLAND.x,ISLAND.z,ISLAND.width-.17,ISLAND.depth-.17,0,.10),
+ // Measured from the fitted island GLB: the left and end panels
+ // continue to the floor. Only the right (door) face has a recessed
+ // toe kick. The old symmetric inset let the roach climb inside a panel.
+ part('island-base','cabinet',ISLAND.x-.006,ISLAND.z,.864,1.272,.10,.898),
+ part('island-toe','cabinet',ISLAND.x-.019,ISLAND.z,.838,1.272,0,.10),
  part('island-top','counter',ISLAND.x,ISLAND.z,ISLAND.width,ISLAND.depth,.898,.94),
  part('upper-cabinet','cabinet',6.85,-3.25,2.02,.42,1.48,2.23),
  // Sink body and rim; the faucet is a separate small physical obstruction.

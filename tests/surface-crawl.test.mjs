@@ -1,4 +1,7 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import {moveHorizontal,blocked,BODY_RADIUS} from '../dist/collision.js';
+import {ISLAND} from '../dist/bedroom.js';
 import * as T from '../dist/vendor/three.module.min.js';
 import {sideContact,topContact,stepSurface,surfacePosition,surfaceFootFrame,surfaceBasis,surfaceCameraDirection,constrainSurfaceView,uprightSurfaceAim,uprightSurfaceQuaternion,smoothSurfaceView,screenSurfaceMove,surfaceEyePosition,sameSurfaceGesture,floorExitMove,turnWallLook,WALL_LOOK_LIMIT} from '../dist/surface-crawl.js';
 const V=(x,y,z)=>new T.Vector3(x,y,z);
@@ -114,4 +117,39 @@ for(const n of [V(0,1,0),V(0,-1,0)]){
   }
  }
  s.entryMove={x:0,y:1};assert.deepEqual(screenSurfaceMove(s,{x:0,y:1},new T.Quaternion().setFromAxisAngle(V(0,1,0),Math.PI)),{x:0,y:1});
+}
+
+// Island fitted from the real model transform (the placement rotates
+// +90 degrees around Y after the GLB's +90 around X). Original model Y
+// is world X. Check the lowest left panel rather than the old inset toe
+// box: otherwise the third-person camera aims at a visually buried roach.
+const islandGLB=fs.readFileSync(new URL('../dist/assets/authored/realistic/island.glb',import.meta.url));
+const islandDoc=JSON.parse(islandGLB.toString('utf8',20,20+islandGLB.readUInt32LE(12)));
+const islandAccessors=islandDoc.meshes.flatMap(m=>m.primitives.map(p=>islandDoc.accessors[p.attributes.POSITION]));
+const minAssetY=Math.min(...islandAccessors.map(a=>a.min[1])),maxAssetY=Math.max(...islandAccessors.map(a=>a.max[1]));
+const leftPanel=islandDoc.nodes.find(n=>n.name.startsWith('Island-Panel2_'));
+const leftPanelMin=Math.min(...islandDoc.meshes[leftPanel.mesh].primitives.map(p=>islandDoc.accessors[p.attributes.POSITION].min[1]));
+const visibleLeft=ISLAND.x+(leftPanelMin-(minAssetY+maxAssetY)/2)*ISLAND.width/(maxAssetY-minAssetY);
+for(const dt of [1/15,1/30,1/60,1/144]){
+ const p=V(ISLAND.x-.8,0,ISLAND.z);
+ let s=null;
+ for(let i=0;i<4/dt&&!s;i++){
+  const dx=.68*dt,next=moveHorizontal(p.x,p.z,0,dx,0);
+  if(next.x-p.x<dx*.72)s=sideContact(p,V(dx,0,0));
+  if(!s)p.x=next.x;
+ }
+ assert.equal(s?.box.id,'island-toe');
+ assert.ok(Math.abs(s.point.x-visibleLeft)<.002,'collision face matches visible island panel');
+ assert.ok(surfacePosition(s).x<visibleLeft-.004,'body stays in front of visible panel');
+ let reached=false;
+ for(let t=0;t<3;t+=dt){
+  stepSurface(s,{move:{x:0,y:1},dt});
+  if(s.box.id==='island-top'&&s.normal.y>.5){reached=true;break;}
+  if(s.normal.x<-.5)assert.ok(surfacePosition(s).x<visibleLeft-.004,'seam does not move through panel');
+ }
+ assert.ok(reached,'base and toe lead smoothly to landable countertop');
+ const down=sideContact(V(ISLAND.x-.5,.04,ISLAND.z),V(.08,0,0),{airborne:true});
+ let exit;for(let t=0;t<1;t+=dt){exit=stepSurface(down,{move:{x:0,y:-1},dt});if(exit.detached)break;}
+ assert.ok(exit.detached&&!blocked(exit.position.x,exit.position.z,0),'floor exit is free');
+ assert.ok(exit.position.x<visibleLeft-BODY_RADIUS,'floor exit outside visible panel');
 }
