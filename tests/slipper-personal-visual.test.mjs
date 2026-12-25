@@ -1,0 +1,21 @@
+import assert from 'node:assert/strict';
+import * as THREE from '../dist/vendor/three.module.min.js';
+import {createSlipperVisual} from '../dist/slipper-visual.js';
+import {createRound} from '../dist/npc-ai.js';
+import {SLIPPER_HOME} from '../dist/npc-slipper.js';
+import {SLIPPER_GRIP} from '../dist/slipper-contact.js';
+const scene=new THREE.Scene(),v=createSlipperVisual(THREE,scene),w=createRound({rhythmDefense:true}),hand=new THREE.Vector3(5.7,.98,1.6);
+const models=w.npcs.map(n=>({human:new THREE.Group(),handPosition(out){return out.copy(hand);},orientSlipperGrip(){}}));
+const ground=scene.getObjectByName('StaticGroundSlipper'),personal=scene.getObjectByName('PersonalAttackSlipper');
+assert.ok(ground&&personal&&ground!==personal);
+const groundPose=ground.position.clone();
+function checkGround(){assert.ok(ground.visible);assert.deepEqual(ground.position.toArray(),[SLIPPER_HOME.x,.009,SLIPPER_HOME.z]);}
+v.tick(w,models,null,1/60);checkGround();assert.equal(personal.visible,false);
+w.slipper.holder='B';w.slipper.grippedAt=0;v.tick(w,models,null,1/60);checkGround();assert.ok(personal.visible);
+assert.ok(personal.localToWorld(new THREE.Vector3(...SLIPPER_GRIP)).distanceTo(hand)<1e-7,'heel follows hand without interpolating from another position');
+w.time=2;w.slipper.holder=null;w.slipper.position={x:5.9,z:2};w.slipper.deflected={at:2,duration:.72,grade:'perfect'};
+v.tick(w,models,null,1/60);checkGround();assert.ok(personal.visible);
+w.time=3;v.tick(w,models,null,1/60);checkGround();assert.equal(personal.position.x,5.9);
+w.slipper.deflected=null;v.tick(w,models,null,1/60);checkGround();assert.equal(personal.visible,false);
+assert.deepEqual(ground.position.toArray(),groundPose.toArray());
+console.log('PASS: static prop independent of personal draw, held heel and deflected visual');

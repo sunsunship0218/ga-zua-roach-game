@@ -6,6 +6,7 @@ import {makeNpcVisual} from '../dist/authored-assets.js';
 import {createNpcAnimator} from '../dist/npc-animation.js';
 import {selectNpcPerformance,samplePerformance} from '../dist/npc-performance.js';
 import {pickupClipPhase,pickupLean,applyPickupPose,solveArmReach} from '../dist/npc-pickup-pose.js';
+import {applyDrawSlipperPose} from '../dist/npc-draw-slipper.js';
 import {createRound,updateRound,NEST} from '../dist/npc-ai.js';
 import {createGait,advanceGait} from '../dist/footsteps.js';
 import {PICKUP_TIME} from '../dist/npc-slipper.js';
@@ -40,26 +41,25 @@ for(const fps of [30,60,120]){
  const dt=1/fps,p={x:1.1,z:.4,y:.03,flying:false,flightAge:99,flightID:0};
  for(let i=0;i<4*fps&&w.status==='playing';i++){
   updateRound(w,p,dt);const s=w.slipper;
-  const picking=actor.action==='pickupSlipper',u=picking?(s.pickingBy===actor.profile.id?Math.max(0,Math.min(1,(w.time-s.pickStartedAt)/PICKUP_TIME)):1):0;
+  const picking=actor.action==='drawSlipper',u=picking?(s.pickingBy===actor.profile.id?Math.max(0,Math.min(1,(w.time-s.pickStartedAt)/PICKUP_TIME)):1):0;
   parent.position.set(actor.x,0,actor.z);parent.rotation.y=actor.yaw;parent.updateMatrixWorld(true);
   const motion=advanceGait(gait,Math.hypot(actor.x-last.x,actor.z-last.z),dt);last={x:actor.x,z:actor.z};
   const clips=animator.tick({action:actor.action,state:actor.state,pickupProgress:u,motion},dt);
-  const pose=blendPose(clips),target=new THREE.Vector3(s.position.x,.058,s.position.z);
-  const overlay=picking&&applyPickupPose(THREE,pose,joints,parent.worldToLocal(target.clone()),u);
-  visual.tick(clips,pose,joints,actor.action,actor.bb.attackKind,overlay?1:0,overlay?{target,weight:pickupLean(u)}:null);
+  const pose=blendPose(clips),overlay=picking?applyDrawSlipperPose(THREE,pose,joints,parent,u):null;
+  visual.tick(clips,pose,joints,actor.action,actor.bb.attackKind,overlay?1:0,overlay);
   if(w.events.some(e=>e.type==='SlipperPickedUpEvent')){
-   const hand=new THREE.Vector3();visual.handPosition(hand);gripError=hand.distanceTo(target);gripAt=w.time;
+   const hand=new THREE.Vector3();visual.handPosition(hand);gripError=hand.distanceTo(overlay.target);gripAt=w.time;
   }
   if(w.events.some(e=>e.type==='SlipperPickupFinishedEvent'))finishedAt=w.time;
  }
- assert(gripError!==null&&gripError<.045,'real hand reaches strap: '+gripError);
- assert(finishedAt>gripAt&&finishedAt-gripAt>.4,'finish recovery before chase');
+ assert(gripError!==null&&gripError<.045,'real hand reaches hip draw target: '+gripError);
+ assert(finishedAt>gripAt&&finishedAt-gripAt>.28,'finish recovery before chase');
  assert.equal(w.status,'lost');
  console.log(fps+' FPS: real skinned grip error '+(gripError*1000).toFixed(2)+' mm');
 }
 const animator=createNpcAnimator(data.clips);
 assert.equal(animator.tick({action:'search',state:'Search',motion:{moving:true,speed:.4,phase:.6,weight:0}},1/60)[0][0],'Crouch_Fwd_Loop');
-console.log('PASS: distinct presentation, original crouch / kneel clips, bounded IK and grip-event synchronization');
+console.log('PASS: distinct presentation, original crouch / kneel clips, bounded personal hip draw IK and grip-event synchronization');
 
 const gripAsset=await new GLTFLoader().parseAsync(bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength),'');
 const gripParent=new THREE.Group();gripParent.scale.setScalar(.53);

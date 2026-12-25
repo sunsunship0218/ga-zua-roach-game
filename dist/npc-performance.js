@@ -56,7 +56,7 @@ const keys={
 // Presentation intent is explicit and independent from the shared BT action.
 // Movement keeps the authored gait; upper-body variants use a lighter overlay.
 export function selectNpcPerformance(n,moving,holding){
- if(n.action==='pickupSlipper'||n.action==='attack'||n.action==='stumble')return {name:'idle',strength:0};
+ if((n.action==='pickupSlipper'||n.action==='drawSlipper')||n.action==='attack'||n.action==='stumble')return {name:'idle',strength:0};
  if(holding&&n.state==='React to Cockroach')return {name:'holdSlipper',strength:1};
  if(n.state==='Investigate')return {name:moving?'investigateWalk':'investigateListen',strength:moving?.45:1};
  if(n.state==='Search')return {name:moving?'idle':'searchScan',strength:moving?0:1};

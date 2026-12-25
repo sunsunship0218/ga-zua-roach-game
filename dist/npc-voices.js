@@ -33,7 +33,7 @@ export function voicePool(n,p,now){
  }
  if(n.state==='React to Cockroach'){
   if(n.action==='attack')return 'attack';
-  if(n.action==='fetchSlipper'||n.action==='pickupSlipper')return 'chase';
+  if(n.action==='fetchSlipper'||n.action==='pickupSlipper'||n.action==='drawSlipper')return 'chase';
   if(!bb.seen)return null;
   if(nearFace)return 'face';
   if(n.action==='chase')return p.flying?'fly':'chase';

@@ -30,16 +30,25 @@ for(const [x,z] of [[4.9,1.5],[4.9,2],[5.4,1.5],[5.4,2],[6.5,1.2],[4.65,-1.6]]){
   }
   assert.equal(w.status,'playing');
  }
- assert.ok(finalDistance.every(v=>v<.15),'no perpetual kitchen patrol after reaching refuge: '+finalDistance);
- for(const n of w.npcs.slice(0,2)){
-  assert.equal(n.action,'panicWait');assert.ok(d(n,n.bb.escapeTarget)<.25);
+ for(const [i,n] of w.npcs.slice(0,2).entries()){
+  // A visible airborne player may maintain the lookout. If the threat was
+  // lost, walking home or an already-resumed bedroom activity is correct.
+  if(n.action==='panicWait'){
+   assert.ok(d(n,n.bb.escapeTarget)<.25,'still-active lookout at a reachable refuge');
+   assert.ok(finalDistance[i]<.15,'no perpetual patrol while waiting at refuge');
+  }else assert.ok(n.bb.returningHome||n.x<3.35,'lost threat transitions to a purposeful return');
  }
  assert.equal(w.endingState.accidentAt,null);
+ tick(w,{x:NEST.x,z:NEST.z,y:0,flying:false,flightAge:99,flightID:2},42);
+ for(const n of w.npcs.slice(0,2)){
+  assert.ok(n.x<3.35,'once the high player actually leaves, the actor returns to bedroom');
+  assert.equal(n.state,'Daily Routine');
+ }
 }
 // A holding NPC pursuing the roach on the partition cannot physically
 // reach that target. Stop at the reachable wall-side cell instead of circling.
 {
- const w=createRound({rhythmDefense:true});w.goalLatched=true;w.endingState.stage='pursue';w.endingState.kitchenEntered=true;
+ const w=createRound({rhythmDefense:true});w.goalLatched=true;w.endingState.stage='pursue';w.endingState.kitchenEntered=true;w.endingState.goalAt=0;w.endingState.kitchenAt=0;
  const b=w.npcs[1];b.x=4.65;b.z=.7;b.yaw=Math.PI;w.slipper.holder='B';w.npcs[0].x=-2;w.npcs[0].z=.8;
  const p={x:4.08,z:.35,y:2.2,flying:false,flightID:0,flightAge:99};
  let after=0;
@@ -68,4 +77,4 @@ for(const [x,z] of [[4.9,1.5],[4.9,2],[5.4,1.5],[5.4,2],[6.5,1.2],[4.65,-1.6]]){
 const w=start(),b=w.npcs[1];b.bb.fear=0;b.bb.panicUntil=0;b.x=6.60;b.z=1.1;b.yaw=0;
 const p={x:6.60,z:1.28,y:.0,flying:false,flightAge:99,flightID:0};
 tick(w,p,.1);assert.equal(b.action,'attack');assert.equal(b.bb.attackKind,'stomp');
-console.log('PASS: obstacle-aware route, six kitchen refuge cases, unreachable armed pursuit and renewed defense');
+console.log('PASS: obstacle-aware route, six kitchen refuge/return cases, unreachable armed pursuit and renewed defense');

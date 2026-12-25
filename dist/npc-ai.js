@@ -1,6 +1,6 @@
 import {nextNpcVoice} from './npc-voices.js';
 import {createRoutine,tickRoutine,interruptRoutine} from './npc-routine.js';
-import {createSlipper,holdsSlipper,tickSlipper,cancelPickup} from './npc-slipper.js';
+import {createSlipper,holdsSlipper,tickSlipper,cancelPickup,stowSlipper} from './npc-slipper.js';
 import {rememberThreat,knownThreat,perceivedConcern} from './npc-perception.js';
 import {createSocial,prepareSocial,tickSocial,rememberSocialScare} from './npc-social.js';
 import {NEST,CHAIR,DOORWAY,HOUSE,KITCHEN_REFUGE,COOK_STATION,inKitchen} from './bedroom.js';
@@ -22,7 +22,7 @@ export const NPC_PROFILES=[
 ];
 export function createRound({seed=19,rhythmDefense=false}={}){return {rhythmDefenseEnabled:rhythmDefense,rhythmDefense:null,status:'playing',time:0,activityClaims:{},social:createSocial(),slipper:createSlipper(),goalLatched:false,ending:null,endingState:createEndingState(),npcs:NPC_PROFILES.map(profile=>({
  profile,x:profile.start.x,z:profile.start.z,yaw:profile.role==='cook'?Math.PI:0,state:'Daily Routine',action:profile.role==='cook'?'cook':'wait',evacuated:false,speed:0,previousSpeed:0,
- bb:{fear:0,seen:false,lastSeen:null,lastSeenAt:-100,lastBuzz:null,lastBuzzAt:-100,startleUntil:0,heard:null,heardUntil:0,lastFlight:-1,panicUntil:0,attackAt:0,attackReady:rhythmDefense?DEFENSE_ENCOUNTER.spawnGrace:0,slipperFetchUntil:0,attackTarget:null,attackKind:null,parryUntil:0,kitchenReported:false,accidentStart:null,accidentDone:false,escapeTarget:null,escapeChosenAt:-100,escapeCheckAt:0,escapeCheckPos:null,escapeWaitUntil:0,escapeVisits:{},kitchenWarned:false,buzz:false,navRoute:null,helpFrom:null,assistReported:false,patrolIndex:0,waitUntil:0,searchArrivedAt:0,nextVoiceAt:0,recentVoices:[],voiceGroup:null,lastVoiceAt:-100,voiceProtectUntil:0},routine:createRoutine(profile,seed),animTime:0
+ bb:{fear:0,seen:false,lastSeen:null,lastSeenAt:-100,lastBuzz:null,lastBuzzAt:-100,startleUntil:0,heard:null,heardUntil:0,lastFlight:-1,panicUntil:0,attackAt:0,attackReady:rhythmDefense?DEFENSE_ENCOUNTER.spawnGrace:0,slipperFetchUntil:0,returningHome:false,attackTarget:null,attackKind:null,parryUntil:0,kitchenReported:false,accidentStart:null,accidentDone:false,escapeTarget:null,escapeChosenAt:-100,escapeCheckAt:0,escapeCheckPos:null,escapeWaitUntil:0,escapeVisits:{},kitchenWarned:false,buzz:false,navRoute:null,helpFrom:null,assistReported:false,patrolIndex:0,waitUntil:0,searchArrivedAt:0,nextVoiceAt:0,recentVoices:[],voiceGroup:null,lastVoiceAt:-100,voiceProtectUntil:0},routine:createRoutine(profile,seed),animTime:0
  })),events:[],history:[],seq:0};}
 export function isNest(p){return dist(p,NEST)<NEST.r&&p.y<.07;}
 export function isHidden(p){return !p.flying&&(isNest(p)||underFurniture(p.x,p.z,p.y));}
@@ -91,8 +91,9 @@ function panic(world,n,p,dt){const bb=n.bb;
  change(n,'Panic','flee');
  const threat=knownThreat(bb,world.time),concern=perceivedConcern(bb,world.time);
  if(world.time<bb.startleUntil){n.action='startle';if(concern)turn(n,angle(n,concern),dt);return;}
- // The fear chain routes panicking humans to the adjoining room.
- if(world.goalLatched&&n.profile.id!=='C'){
+ // The chain sets up the kitchen objective, but lost threats do not keep
+ // bedroom residents in panic forever. They may leave when the search expires.
+ if(kitchenPursuitActive(world,n)){
   bb.panicUntil=Math.max(bb.panicUntil,world.time+1.0);
   if(world.endingState.stage==='burn'){evacuate(world,n,dt);return;}
   if(inKitchen(n)&&n.x>4.43){kitchenResponse(world,n,p,dt);return;}
@@ -133,6 +134,15 @@ function chooseKitchenSpot(world,n,p){
  }
  return false;
 }
+// Keep the initial refuge sequence (and its cook-accident objective),
+// then allow both residents to recover instead of permanently latching AI.
+export function kitchenPursuitActive(world,n){
+ const e=world.endingState;
+ if(!world.goalLatched||e.stage!=='pursue'||n.profile.role==='cook')return false;
+ const observed=Math.max(n.bb.lastSeenAt,n.bb.lastBuzzAt);
+ const latest=Math.max(e.goalAt,e.kitchenAt??-Infinity,observed);
+ return world.time-latest<12;
+}
 function kitchenResponse(world,n,p,dt){
  const bb=n.bb;change(n,'Panic','flee');
  bb.panicUntil=Math.max(bb.panicUntil,world.time+1.1);
@@ -166,7 +176,6 @@ function kitchenResponse(world,n,p,dt){
 function attackReach(n,p,armed=false,accessible=false){return p.perchedOn===n.profile.id||(p.y<=.30?dist(n,p)<(armed?(accessible?.58:.45):.32):p.y<1.90&&dist(n,p)<(armed?(accessible?.78:.63):.49));}
 function slipperBehavior(world,n,dt){
  const active=tickSlipper(world,n,{
-  navigate:(target,speed,step)=>navigatePlanned(world,n,target,speed,step),
   turn:(yaw,step)=>turn(n,yaw,step),emit:(type,payload)=>emit(world,type,payload)
  },dt);
  if(active)n.state='React to Cockroach';
@@ -230,16 +239,16 @@ function react(world,n,p,dt){const bb=n.bb,d=dist(n,p),armed=holdsSlipper(world,
   return;
  }
  if(world.slipper.pickingBy===n.profile.id&&slipperBehavior(world,n,dt))return;
- // Present the signature prop encounter before a generic stomp when the
- // tool is reachable. Preserve the original pure-simulation attack path.
- if(world.rhythmDefenseEnabled&&!world.goalLatched&&!armed&&(bb.seen||world.time<bb.slipperFetchUntil)&&slipperBehavior(world,n,dt))return;
+ // The signature defense is available anywhere the brave actor actually
+ // sees the insect, including the kitchen. No journey back to a floor prop.
+ if(world.rhythmDefenseEnabled&&!armed&&bb.seen&&slipperBehavior(world,n,dt))return;
  if(bb.seen&&attackReach(n,p,armed,world.rhythmDefenseEnabled)&&world.time>=bb.attackReady){
   cancelPickup(world,n);
   bb.attackKind=armed?'slipper':p.y<=.30&&!p.perchedOn?'stomp':'swat';
   bb.attackTarget={x:p.x,y:p.y,z:p.z};bb.attackAt=world.time+attackWindup(bb.attackKind,world.rhythmDefenseEnabled);n.animTime=0;
   change(n,'React to Cockroach','attack');emit(world,'AttackEvent',{source:n.profile.id,kind:bb.attackKind,x:n.x,z:n.z});return;
  }
- if(!world.goalLatched&&!armed&&slipperBehavior(world,n,dt))return;
+ if(!armed&&slipperBehavior(world,n,dt))return;
  if(!bb.seen){
   cancelPickup(world,n);
   if(armed&&bb.lastSeen&&world.time-bb.lastSeenAt<2){
@@ -268,7 +277,26 @@ function ambient(world,n,dt){
   emit:(type,payload)=>emit(world,type,payload)
  });
 }
-function daily(world,n,p,dt){change(n,'Daily Routine','wait');if(!tickSocial(world,n,dt,{navigate:(target,speed,step)=>navigatePlanned(world,n,target,speed,step),turn:(yaw,step)=>turn(n,yaw,step),emit:(type,payload)=>emit(world,type,payload)}))ambient(world,n,dt);}
+function shouldReturnHome(world,n){
+ return n.profile.role!=='cook'&&(n.bb.returningHome||(inKitchen(n)&&n.routine.task?.activity.id!=='visit-cook'));
+}
+function returnHome(world,n,p,dt){
+ const bb=n.bb;
+ if(!bb.returningHome){bb.returningHome=true;bb.navRoute=null;
+  emit(world,'ReturnHomeStartedEvent',{source:n.profile.id,x:n.x,z:n.z});}
+ stowSlipper(world,n,(type,payload)=>emit(world,type,payload));
+ change(n,'Return Home','walk');
+ // Once back in a safe bedroom area, normal needs/tasks take over.
+ // Don't force an occupied exact spawn point or repeat a doorway crossing.
+ const home={x:n.profile.id==='A'?2.95:2.65,z:n.profile.id==='A'?1.68:2.25};
+ if(n.x<DOORWAY.x-.65){
+  bb.returningHome=false;bb.navRoute=null;bb.escapeTarget=null;bb.kitchenWarned=false;
+  n.routine.cooldowns['visit-cook']=world.time+20;
+  emit(world,'ReturnHomeCompletedEvent',{source:n.profile.id,x:n.x,z:n.z});change(n,'Daily Routine','wait');return;
+ }
+ navigatePlanned(world,n,home,.75,dt);
+}
+function daily(world,n,p,dt){stowSlipper(world,n,(type,payload)=>emit(world,type,payload));change(n,'Daily Routine','wait');if(!tickSocial(world,n,dt,{navigate:(target,speed,step)=>navigatePlanned(world,n,target,speed,step),turn:(yaw,step)=>turn(n,yaw,step),emit:(type,payload)=>emit(world,type,payload)}))ambient(world,n,dt);}
 function cookEncounter(world,n,p){
  const e=world.endingState;
  return e.stage==='pursue'&&e.kitchenEntered&&inKitchen(p)&&dist(n,COOK_STATION)<.35&&
@@ -311,15 +339,16 @@ export const PRIORITY_SELECTOR=[
  {name:'Kitchen Routine / Accident',condition:(w,n)=>n.profile.role==='cook',tick:cookAction},
  {name:'Evacuate',condition:(w,n)=>w.endingState.stage==='burn',tick:(w,n,p,dt)=>evacuate(w,n,dt)},
  {name:'Deflected',condition:(w,n)=>w.time<n.bb.parryUntil,tick:(w,n)=>{n.speed=0;change(n,'Deflected','startle');}},
- {name:'Kitchen Defense',condition:(w,n,p)=>w.goalLatched&&w.endingState.stage==='pursue'&&n.profile.courage>=.5&&inKitchen(n)&&
-  (!!n.bb.attackAt||(n.bb.seen&&n.bb.fear<50&&attackReach(n,p))||
+ {name:'Kitchen Defense',condition:(w,n,p)=>kitchenPursuitActive(w,n)&&n.profile.courage>=.5&&inKitchen(n)&&
+  (!!n.bb.attackAt||(n.bb.seen&&n.bb.fear<50&&(w.rhythmDefenseEnabled||attackReach(n,p)))||
    (holdsSlipper(w,n)&&n.bb.fear<65&&(n.bb.seen||(n.bb.lastSeen&&w.time-n.bb.lastSeenAt<2)))),tick:react},
- {name:'Kitchen Response',condition:(w,n)=>w.goalLatched&&w.endingState.stage==='pursue'&&inKitchen(n)&&n.x>4.43,tick:kitchenResponse},
+ {name:'Kitchen Response',condition:(w,n)=>kitchenPursuitActive(w,n)&&inKitchen(n)&&n.x>4.43,tick:kitchenResponse},
  {name:'Panic',condition:(w,n)=>w.time<n.bb.panicUntil||n.bb.fear>=n.profile.threshold,tick:panic},
- {name:'React to Cockroach',condition:(w,n)=>n.bb.seen||!!n.bb.attackAt||(w.rhythmDefenseEnabled&&w.time<n.bb.slipperFetchUntil),tick:react},
+ {name:'React to Cockroach',condition:(w,n)=>n.bb.seen||!!n.bb.attackAt||w.slipper.pickingBy===n.profile.id,tick:react},
  {name:'Assist',condition:(w,n)=>n.profile.courage>=.5&&!!n.bb.helpFrom&&w.time<n.bb.heardUntil,tick:assist},
  {name:'Investigate',condition:(w,n)=>!!n.bb.heard&&w.time<n.bb.heardUntil,tick:investigate},
  {name:'Search',condition:(w,n)=>!!n.bb.lastSeen&&w.time-n.bb.lastSeenAt<4.5,tick:search},
+ {name:'Return Home',condition:shouldReturnHome,tick:returnHome},
  {name:'Daily Routine',condition:()=>true,tick:daily}
 ];
 export function updateRound(world,p,dt){

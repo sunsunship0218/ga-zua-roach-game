@@ -60,7 +60,7 @@ function choose(w,n){
 }
 function begin(w,n,a,emit){
  const r=n.routine,key=claimKey(a);claims(w)[key]=n.profile.id;
- r.task={activity:a,key,deadline:0,lastProgress:w.time,lastDistance:dist(n,a.anchor),
+ r.task={activity:a,key,deadline:0,lastProgress:w.time,lastDistance:dist(n,a.anchor),lastPosition:{x:n.x,z:n.z},travelDeadline:w.time+(a.room==='shared'?42:24),
   duration:a.duration[0]+random(r)*(a.duration[1]-a.duration[0])};
  r.selectedAt=w.time;r.phase='travel';r.performance='idle';n.bb.navRoute=null;
  emit('ActivitySelectedEvent',{source:n.profile.id,activity:a.id});
@@ -83,8 +83,8 @@ export function tickRoutine(w,n,dt,{navigate,turn,emit=()=>{}}){
  const t=r.task,a=t.activity,d=dist(n,a.anchor);
  if(r.phase==='travel'){
   if(d>.14){
-   if(t.lastDistance-d>.05){t.lastDistance=d;t.lastProgress=w.time;}
-   if(w.time-t.lastProgress>3.5){complete(w,n,emit,true);return;}
+   if(dist(n,t.lastPosition)>.06||t.lastDistance-d>.05){t.lastDistance=d;t.lastPosition={x:n.x,z:n.z};t.lastProgress=w.time;}
+   if(w.time-t.lastProgress>3.5||w.time>t.travelDeadline){complete(w,n,emit,true);return;}
    n.action='walk';navigate(a.anchor,a.room==='shared'?.68:n.profile.id==='C'?.54:.42,dt);return;
   }
   r.phase='face';

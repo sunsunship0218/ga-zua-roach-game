@@ -15,7 +15,7 @@ const RECIPES={
 export function facialIntent({state='',action='',fear=0,startle=false,voiceAge=Infinity}={}){
  let kind='neutral';if(startle||action==='startle'||action==='stumble')kind='startled';
  else if(state==='Panic'||action==='flee'||action==='panicWait')kind='panic';
- else if(action==='attack'||action==='pickupSlipper'||state==='Kitchen Defense')kind='angry';
+ else if(action==='attack'||action==='pickupSlipper'||action==='drawSlipper'||state==='Kitchen Defense')kind='angry';
  else if(action==='alert'||action==='cookAlert'||state==='Investigate'||state==='Search')kind='concern';
  else if(state==='React to Cockroach')kind=fear>25?'disgust':'concern';
  const intensity=kind==='neutral'?0:kind==='startled'||kind==='angry'?1:Math.max(.42,Math.min(1,fear/75+.25));

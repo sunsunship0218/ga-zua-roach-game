@@ -1,6 +1,8 @@
 // Original CC0 Taiwanese blue-white slipper; the old lightweight mesh is a fallback.
 import {slipperContactFrame,slipperGripOffset,SLIPPER_HIT} from './slipper-contact.js';
 import {strikePerformance} from './rhythm-performance.js';
+import {SLIPPER_HOME} from './npc-slipper.js';
+import {attackWindup} from './rhythm-defense.js';
 import {createSlipperFlexRig} from './slipper-flex.js';
 import {GLTFLoader} from './vendor/loaders/GLTFLoader.js';
 export async function loadSlipperAsset(){try{const {scene}=await new GLTFLoader().loadAsync('./assets/authored/blue-white-slipper.glb');console.info('Authored blue-white slipper loaded');return scene;}catch(e){console.warn('Slipper asset fallback',e);return null;}}
@@ -17,12 +19,14 @@ export function createSlipperVisual(THREE,scene,asset=null){
  const curve=new THREE.QuadraticBezierCurve3(new THREE.Vector3(-.051,.018,.035),new THREE.Vector3(0,.102,.035),new THREE.Vector3(.054,.018,.035));
  const strap=new THREE.Mesh(new THREE.TubeGeometry(curve,12,.019,7,false),rubber);strap.scale.z=2.2;group.add(strap);
  }
+ const ground=group.clone(true);ground.position.set(SLIPPER_HOME.x,.009,SLIPPER_HOME.z);ground.rotation.set(0,.28,0);ground.name='StaticGroundSlipper';scene.add(ground);
+ group.name='PersonalAttackSlipper';group.visible=false;
  const flex=createSlipperFlexRig(THREE,group),hitLocal=new THREE.Vector3(...SLIPPER_HIT);
  scene.add(group);const hand=new THREE.Vector3(),from=new THREE.Vector3(),fromQ=new THREE.Quaternion(),spin=new THREE.Quaternion(),axis=new THREE.Vector3(1,.8,.4).normalize(),gripOffset=new THREE.Vector3();let lastDeflect=null;
  return {position(out){return out.copy(group.position);},contact(out){return flex.worldPoint(hitLocal,out);},flexPose(){return flex.pose;},tick(world,models,performance=null,dt=0){
   const s=world.slipper,idx=world.npcs.findIndex(n=>n.profile.id===s.holder);
   if(idx<0){
-   group.visible=true;
+   group.visible=!!s.deflected;
    if(s.deflected){
     const d=s.deflected,t=THREE.MathUtils.clamp((world.time-d.at)/d.duration,0,1);
     if(lastDeflect!==d){lastDeflect=d;from.copy(group.position);fromQ.copy(group.quaternion);}
@@ -33,11 +37,12 @@ export function createSlipperVisual(THREE,scene,asset=null){
   }
   const actor=world.npcs[idx];group.visible=!actor.evacuated;
   models[idx].handPosition(hand);
-  // Grip blends over a few frames from floor contact to the real right hand.
-  const blend=THREE.MathUtils.smoothstep(world.time-(s.grippedAt??-100),0,.12);
-  group.position.set(s.position.x,.009,s.position.z).lerp(hand,blend);
+  // The personal prop appears in the hand at its hip draw contact. It never
+  // flies across the room from the decorative floor shoe.
+  const blend=1;
+  group.position.copy(hand);
   const target=performance?.source===actor.profile.id?performance.target:actor.bb.attackTarget;
-  const attack=actor.action==='attack'&&target,pose=attack?(performance?.source===actor.profile.id?performance.performance:strikePerformance(1-(actor.bb.attackAt-world.time)/.56)):null;
+  const attack=actor.action==='attack'&&target,pose=attack?(performance?.source===actor.profile.id?performance.performance:strikePerformance(1-(actor.bb.attackAt-world.time)/attackWindup('slipper',world.rhythmDefenseEnabled))):null;
   const wind=pose?pose.load*(1-pose.strike):0,desiredYaw=actor.yaw+.6-.32*wind;
   const yaw=.28+Math.atan2(Math.sin(desiredYaw-.28),Math.cos(desiredYaw-.28))*blend;
   // Carry loosely, then cock the wrist so the sole faces the threat before the swing.

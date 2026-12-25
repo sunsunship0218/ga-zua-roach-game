@@ -28,7 +28,6 @@ import {createFireVFX} from './fire-vfx.js';
 import {DOORWAY,COOK_STATION,inKitchen} from './bedroom.js';
 import {createRound,updateRound,resolveRhythmDefense,isHidden,isNest,NEST} from './npc-ai.js';
 import {createSlipperVisual,loadSlipperAsset} from './slipper-visual.js';
-import {slipperGripOffset} from './slipper-contact.js';
 import {RHYTHM_DEFENSE,DEFENSE_ENCOUNTER,attackWindup} from './rhythm-defense.js';
 import {createRhythmCombo,COMBO_BEATS} from './rhythm-combo.js';
 import {comboPerformance,strikePerformance,recoilPerformance,lowStance,applyStrikePose,PERFORMANCE_RECOVERY} from './rhythm-performance.js';
@@ -40,7 +39,7 @@ import {createSquashVFX} from './squash-vfx.js';
 import {createNpcAnimator} from './npc-animation.js';
 import {createNpcPerformance,selectNpcPerformance} from './npc-performance.js';
 import {activityTarget,applyActivityPose,seatedOffset} from './npc-activity-contact.js';
-import {applyPickupPose,pickupLean} from './npc-pickup-pose.js';
+import {applyDrawSlipperPose} from './npc-draw-slipper.js';
 import {PICKUP_TIME} from './npc-slipper.js';
 import {createScreamAudio} from './scream-audio.js';
 import {createGait,advanceGait,gaitClipPhase} from './footsteps.js';
@@ -236,7 +235,7 @@ function applyPose(){
   const distance=Math.hypot(n.x-lastPosition.x,n.z-lastPosition.z);lastPosition={x:n.x,z:n.z};
   human.position.set(n.x,0,n.z);human.rotation.y=n.yaw;human.visible=!n.evacuated;
   const motion=advanceGait(gait,distance,dt);
-  const picking=n.action==='pickupSlipper';
+  const picking=n.action==='drawSlipper';
   const pickupProgress=picking?(world.slipper.pickingBy===n.profile.id?Math.max(0,Math.min(1,(world.time-world.slipper.pickStartedAt)/PICKUP_TIME)):1):0;
   let visualClips=animator.tick({action:n.action,state:n.state,pickupProgress,attackKind:n.bb.attackKind,attackTime:n.bb.attackAt,motion},dt);
   const strikeActive=n.action==='attack'&&n.bb.attackKind==='slipper'&&!!n.bb.attackTarget;
@@ -281,16 +280,8 @@ function applyPose(){
    }
    pose[joints.Head].addScaledVector(new THREE.Vector3(...g.slice(12,15)),gw);
   }
-  // The prop starts on the floor; the real kneeling clip is augmented by
-  // a bounded two-bone reach toward the heel. It is never used as collision.
-  let pickupOverlay=false,pickupWorldTarget=null;
-  if(picking){
-   const p=world.slipper.position;
-   human.updateMatrixWorld(true);
-   pickupWorldTarget=new THREE.Vector3(p.x,.009,p.z).add(slipperGripOffset(THREE,new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,1,0),.28)));
-   const target=human.worldToLocal(pickupWorldTarget.clone());
-   pickupOverlay=applyPickupPose(THREE,pose,joints,target,pickupProgress);
-  }
+  // Draw from body-relative hip contact; the ground display prop stays put.
+  const pickupOverlay=picking?applyDrawSlipperPose(THREE,pose,joints,human,pickupProgress):null;
   let contactOverlay=null,contact=null;
   if(activity&&!picking&&n.action!=='stumble'&&n.action!=='attack'&&motion.speed<.04){
    contact=activityTarget(activity.id,world.time-n.routine.selectedAt);
@@ -311,7 +302,7 @@ function applyPose(){
    }
   }
   applyPose();
-  if(visual&&human.visible){visual.tick(visualClips,pose,joints,n.action,n.bb.attackKind,strikeOverlay||pickupOverlay||contactOverlay?1:gw,strikeOverlay||(pickupOverlay?{target:pickupWorldTarget,weight:pickupLean(pickupProgress)}:contactOverlay));visual.face(n,dt,world.time);}
+  if(visual&&human.visible){visual.tick(visualClips,pose,joints,n.action,n.bb.attackKind,strikeOverlay||pickupOverlay||contactOverlay?1:gw,strikeOverlay||pickupOverlay||contactOverlay);visual.face(n,dt,world.time);}
   spoon.visible=!!(contact?.utensil&&contactOverlay&&contactOverlay.weight>.75&&human.visible);
   if(spoon.visible){const wrist=new THREE.Vector3();if(!visual?.handPosition(wrist))limbs[1].hand.getWorldPosition(wrist);
    const tip=new THREE.Vector3(contact.utensil.x,contact.utensil.y,contact.utensil.z),delta=wrist.clone().sub(tip);
