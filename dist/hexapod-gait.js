@@ -51,10 +51,10 @@ export function solveLegPositions(rest,target){
 // World-space planted-foot scheduler. Tripods are offset by half a cycle;
 // more duty overlap at low speeds, larger strides at escape speeds.
 export function createTripodPlanner(){
- let phase=.48,previous=null,settle=0;
+ let phase=.48,previous=null,settle=0,previousFrame=null;
  const states=new Map();
- function reset(){phase=.48;previous=null;settle=0;states.clear();}
- function tick(dt,{legs,position,heading=0,speed=0,flying=false,bodyFloor=0,grounded=true,sampleSurface=footSupport}){
+ function reset(){phase=.48;previous=null;previousFrame=null;settle=0;states.clear();}
+ function step(dt,{legs,position,heading=0,speed=0,flying=false,bodyFloor=0,grounded=true,sampleSurface=footSupport}){
   const output=new Map();
   const prev=previous,travel=prev?position.clone().sub(prev.position):new THREE.Vector3();
   const turn=prev?Math.atan2(Math.sin(heading-prev.heading),Math.cos(heading-prev.heading)):0;
@@ -100,7 +100,7 @@ export function createTripodPlanner(){
    }
    let state=states.get(leg.id);
    if(!state){const anchor=reachable(neutral.clone());state={point:anchor.clone(),from:anchor.clone(),to:anchor.clone(),swing:false,emergency:0,emergencyDuration:0};states.set(leg.id,state);}
-   const local=mod(phase+group*.5);
+   let landed=null;const local=mod(phase+group*.5);
    const swingNow=local<swing;
    if(moving){
     const crossed=Math.floor(phase+group*.5)!==Math.floor(oldPhase+group*.5);
@@ -111,12 +111,12 @@ export function createTripodPlanner(){
      const duration=state.emergencyDuration;
      state.emergency+=dt/duration;const u=clamp(state.emergency,0,1);
      state.point.copy(state.from).lerp(state.to,smooth(u));state.point.y+=Math.sin(Math.PI*u)*clamp(leg.reach*.12,.001,.003);
-     if(u>=1){state.point.copy(state.to);state.emergency=0;state.swing=false;}
+     if(u>=1){state.point.copy(state.to);landed=state.point.clone();state.emergency=0;state.swing=false;}
     }else if(state.swing&&swingNow){
      const u=clamp(local/swing,0,1);
      state.point.copy(state.from).lerp(state.to,smooth(u));
      state.point.y+=Math.sin(Math.PI*u)*clamp(leg.reach*.15,.0012,.004);
-    }else if(state.swing){state.point.copy(state.to);state.swing=false;}
+    }else if(state.swing){state.point.copy(state.to);landed=state.point.clone();state.swing=false;}
     // If the body outruns a stance anchor, start a real swing instead of
     // teleporting a planted foot. The skeleton remains length-constrained.
     if(!state.swing&&state.point.distanceTo(leg.hip)>leg.reach*.97){
@@ -124,11 +124,35 @@ export function createTripodPlanner(){
     }
    }else if(state.swing){
     const end=ground(state.point.clone());state.point.y=THREE.MathUtils.lerp(state.point.y,end.y,settle);
-    if(settle>=1){state.point.copy(end);state.swing=false;state.emergency=0;}
+    if(settle>=1){state.point.copy(end);landed=state.point.clone();state.swing=false;state.emergency=0;}
    }
-   output.set(leg.id,{target:state.point.clone(),swing:state.swing,group});
+   output.set(leg.id,{target:state.point.clone(),swing:state.swing,group,landed});
   }
   return output;
+ }
+ // The front legs are only about 8.5 mm long at game scale. At 30 FPS
+ // the body travels several leg lengths per rendered frame. Advance the
+ // same world-anchored planner in spatially bounded substeps so swing and
+ // touchdown cannot skip whole cycles. Render only the final solved pose.
+ function tick(dt,frame){
+  const now={...frame,heading:frame.heading||0,bodyFloor:frame.bodyFloor||0};
+  const old=previousFrame;
+  previousFrame=now;
+  if(!old||!(dt>0)||now.flying||now.grounded===false||old.flying||old.grounded===false)return step(dt,now);
+  const distance=Math.hypot(now.position.x-old.position.x,now.position.z-old.position.z);
+  const turn=Math.atan2(Math.sin(now.heading-old.heading),Math.cos(now.heading-old.heading));
+  if(distance<1e-5&&Math.abs(turn)<.004)return step(dt,now);
+  const shortest=Math.min(...now.legs.map(l=>l.reach));
+  const count=clamp(Math.ceil(Math.max(dt*240,(distance+Math.abs(turn)*.012)/(shortest*.22))),1,64);
+  let result;const landed=new Map();
+  for(let i=1;i<=count;i++){
+   const u=i/count;
+   const legs=now.legs.map((l,j)=>({...l,hip:old.legs[j].hip.clone().lerp(l.hip,u),neutral:old.legs[j].neutral.clone().lerp(l.neutral,u)}));
+   result=step(dt/count,{...now,legs,position:old.position.clone().lerp(now.position,u),heading:old.heading+turn*u,bodyFloor:THREE.MathUtils.lerp(old.bodyFloor,now.bodyFloor,u)});
+   for(const [id,leg] of result)if(leg.landed)landed.set(id,leg.landed);
+  }
+  for(const [id,point] of landed)result.get(id).landed=point;
+  return result;
  }
  return {tick,reset,get phase(){return phase;},get states(){return states;}};
 }

@@ -124,3 +124,31 @@ physical.tick(.05,{flying:true,supportHeight:0,grounded:false});
 assert([...physical.firstPersonLegs.targets.values()].every(s=>!s.swing),'flight disengages stance contacts');
 physical.reset();
 console.log('authored CC0 roach: walk, extend, flap, glide, land/reset, head mesh verified');
+
+ // The actual front legs have millimetre-scale reach; normal play travels
+ // multiple leg lengths per 30 Hz frame. No all-six emergency swing or
+ // unreachable foot target is allowed on either a floor or a wall.
+ for(const hz of [15,30,60,120])for(const speed of [.68,1.1]){
+  const dt=1/hz;
+  for(const wall of [false,true]){
+   physical.reset();
+   const orientation=new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1,0,0),wall?Math.PI/2:0);
+   const inverse=orientation.clone().invert(),origin=new THREE.Vector3(2,1.6,0);
+   const toWorld=p=>p.clone().applyQuaternion(orientation).add(origin),toLocal=p=>p.clone().sub(origin).applyQuaternion(inverse);
+   const surface=wall?{key:'test-wall',toWorld,toLocal,sample:()=>0,heading:0}:null;
+   roach.quaternion.copy(orientation);
+   let stance=0,airborneFrames=0,landings=0,swings=new Set();
+   for(let i=0;i<Math.round(hz*.7);i++){
+    roach.position.copy(wall?toWorld(new THREE.Vector3(0,.006,-i*speed*dt)):new THREE.Vector3(2,.006,1.6-i*speed*dt));
+    landings+=physical.tick(dt,{supportHeight:0,grounded:true,speed,heading:0,groundDistance:speed*dt,surface,clock:i*dt}).length;
+    const now=physical.firstPersonLegs.targets;
+    if([...now.values()].every(p=>p.swing))airborneFrames++;
+    for(const [id,p] of now){
+     assert(p.target.distanceTo(p.tip)<.003,`authored IK target remains within 3 mm at ${hz}Hz, wall=${wall}, ${id}`);
+     if(p.swing)swings.add(p.group);else stance++;
+    }
+
+   }
+   assert.equal(swings.size,2);assert(stance>hz*.7,'alternating support remains active');assert(airborneFrames<Math.max(1,hz*.04),'no persistent all-six emergency swing');assert(landings>0,'touchdowns survive multiple substeps');
+  }
+ }

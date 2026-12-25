@@ -31,3 +31,14 @@ let r=la.tick(LAUNCH_PREP*.5);assert(r.prep>.45&&!r.launch);r=la.tick(LAUNCH_PRE
 la.request(.1);la.reset();assert(!la.tick(.2).launch,'pause/reset cancels queued takeoff');
 assert.equal(crawlSurface(0,0,0),'rug');assert.equal(crawlSurface(6,0,1),'tile');assert.equal(crawlSurface(2,0,2),'wood');assert(crawlSoundProfile('rug',1).gain<crawlSoundProfile('tile',1).gain);
 console.log('PASS: dart/cruise/brake, independent wall/leg antenna sensors, actual-distance tripod gait, no footstep while blocked, short launch anticipation and reset, surface foley');
+
+for(const hz of [15,30,60,120]){
+ sense.reset();const dt=1/hz;let old=0,maxBob=0,maxJump=0;
+ for(let i=0;i<hz;i++){
+  const pose=sense.tick(dt,{x:0,y:1,z:1,yaw:0,speed:.67,distance:.67*dt,surface:true});
+  maxBob=Math.max(maxBob,Math.abs(pose.bodyBob));maxJump=Math.max(maxJump,Math.abs(pose.bodyBob-old));old=pose.bodyBob;
+ }
+ assert(maxBob<.00045&&maxJump<.00035,'damped thorax motion cannot alias into large frame jumps');
+ const stopped=sense.tick(dt,{x:0,y:1,z:1,yaw:0,speed:0,distance:0,surface:true});
+ assert(Math.abs(stopped.bodyBob-old)<.0003,'stop eases the visible body back, without a snap');
+}

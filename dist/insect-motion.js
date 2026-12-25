@@ -60,8 +60,8 @@ export function antennaProbe({x,z,y,yaw,side,range=.060}){
 // Perception, posture and step audio are fueled by distance actually traveled.
 // Body texture/pose moves slightly, not a forced first-person camera shake.
 export function createGroundSense(){
- let left=0,right=0,phase=0,lastContact=-1e9,previousHeading=null,headTurn=0,headPitch=0,clock=0,previousSpeed=0;
- function reset(){left=right=phase=headTurn=headPitch=clock=previousSpeed=0;lastContact=-1e9;previousHeading=null;}
+ let left=0,right=0,phase=0,lastContact=-1e9,previousHeading=null,headTurn=0,headPitch=0,clock=0,previousSpeed=0,bodyBob=0;
+ function reset(){left=right=phase=headTurn=headPitch=clock=previousSpeed=bodyBob=0;lastContact=-1e9;previousHeading=null;}
  function tick(dt,{x,z,y,yaw,speed=0,distance=0,surface=false,flying=false,prep=0,flightAge=99,enabled=true}){
   if(dt>0)clock+=dt;
   const lp=flying||surface?0:antennaProbe({x,z,y,yaw,side:-1}).contact,rp=flying||surface?0:antennaProbe({x,z,y,yaw,side:1}).contact;
@@ -86,12 +86,15 @@ export function createGroundSense(){
   }
   const gait=moving?clamp(speed/.65,0,1):0;
   const oscillation=Math.sin(phase*Math.PI*2),alternating=Math.cos(phase*Math.PI*2);
+  // Leg contacts supply the gait; the thorax follows a small damped response
+  // rather than reproducing a full high-frequency sine at each render frame.
+  bodyBob=mix(bodyBob,.00045*oscillation*gait*mobileSafe,dt,12);
   const prePitch=.16*prep*Math.sin(Math.PI*.7*prep),preCompress=-.0011*Math.sin(Math.PI*prep);
   const launch=flying&&flightAge<.30?Math.exp(-Math.max(0,flightAge)*12):0;
   return {left,right,step,phase,headTurn,headPitch:headPitch+prePitch*.26-launch*.035,
    headRoll:alternating*.014*gait*mobileSafe,
    headBob:(.00045*oscillation*gait+preCompress)*mobileSafe,
-   bodyBob:(.0009*oscillation*gait+preCompress)*mobileSafe,
+   bodyBob:bodyBob+preCompress*mobileSafe,
    bodyPitch:headPitch+prePitch+launch*.10,
    launch,clock};
  }
