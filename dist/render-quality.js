@@ -4,12 +4,12 @@ import {N8AOPostPass} from './vendor/N8AO.js';
 
 export const QUALITY_PROFILES=Object.freeze({
  desktop:Object.freeze({samples:16,denoiseSamples:8,denoiseIterations:2,halfRes:true,pixelRatio:1.5,shadowMap:1536,ao:true,lensScale:1}),
- touch:Object.freeze({samples:8,denoiseSamples:4,denoiseIterations:1,halfRes:true,pixelRatio:1.15,shadowMap:1024,ao:true,lensScale:.7})
+ touch:Object.freeze({samples:8,denoiseSamples:4,denoiseIterations:1,halfRes:true,pixelRatio:1.15,shadowMap:1024,shadowInterval:33,ao:true,lensScale:.7})
 });
 const touchTiers=[QUALITY_PROFILES.touch,
- Object.freeze({...QUALITY_PROFILES.touch,samples:4,lensScale:.25}),
- Object.freeze({...QUALITY_PROFILES.touch,ao:false,lensScale:0,pixelRatio:1.05}),
- Object.freeze({...QUALITY_PROFILES.touch,ao:false,lensScale:0,pixelRatio:.90})];
+ Object.freeze({...QUALITY_PROFILES.touch,samples:4,lensScale:.25,pixelRatio:1.0,shadowInterval:50}),
+ Object.freeze({...QUALITY_PROFILES.touch,ao:false,lensScale:0,pixelRatio:.90,shadowInterval:66}),
+ Object.freeze({...QUALITY_PROFILES.touch,ao:false,lensScale:0,pixelRatio:.75,shadowInterval:83})];
 export function qualityProfile(touch,tier=0){return touch?touchTiers[Math.max(0,Math.min(3,tier))]:QUALITY_PROFILES.desktop;}
 
 // Original CC0 measured HDR radiance, prefiltered by Three's PMREM engine

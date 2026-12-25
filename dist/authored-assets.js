@@ -4,6 +4,7 @@ import {GLTFLoader} from './vendor/loaders/GLTFLoader.js';
 import {MeshoptDecoder} from './vendor/meshopt_decoder.module.js';
 import {VALID_BONE_MAP,VALID_NPCS,npcModelScale} from './valid-npc-map.js';
 import {createNpcFace} from './npc-face.js';
+import {setNpcRenderBounds} from './npc-render-bounds.js';
 const DIR='./assets/authored/';
 const furniture={
  bed:'house/bed.glb',chair:'house/chair.glb',nightstand:'house/nightstand.glb',
@@ -87,9 +88,10 @@ export function makeNpcVisual(asset,parent,bodyMat,jointMat){
  const root=asset.scene;root.scale.setScalar(npcModelScale(asset.validNpc));parent.add(root);
  const bones={};
  root.traverse(o=>{if(o.isBone)bones[o.name]=o;if(o.isSkinnedMesh){
-  o.frustumCulled=false;o.castShadow=true;o.receiveShadow=true;
+  o.castShadow=true;o.receiveShadow=true;
   if(!asset.validNpc){o.material=(o.material.name==='M_Joints'?jointMat:bodyMat);o.material.side=THREE.FrontSide;}
  }});
+ setNpcRenderBounds(parent,root);
  if(asset.validNpc)for(const [name,target] of Object.entries(VALID_BONE_MAP))if(bones[target])bones[name]=bones[target];
  const facial=asset.validNpc?createNpcFace(root,VALID_NPCS.indexOf(asset.validNpc)):null;
  const mixer=new THREE.AnimationMixer(root),actions=Object.fromEntries(asset.animations.map(c=>{

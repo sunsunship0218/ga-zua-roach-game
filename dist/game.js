@@ -4,6 +4,7 @@ import {NPC_POSE_GROUP_SCALE} from './valid-npc-map.js';
 import {balancedViewPitch,balancedCameraEffects,ceilingAwarePitch,gameplayNearPlane,portraitViewmodelOffset,cameraRelativeBearing,followViewYaw} from './camera-balance.js';
 import {createMacroDOF} from './macro-dof.js';
 import {createMobileRenderBudget,createIdleFrameGate} from './mobile-render-budget.js';
+import {warmFirstPersonWings} from './render-warmup.js';
 import {createAO,loadHDR,loadSurfaces,qualityProfile} from './render-quality.js';
 import {createFlightCinema} from './flight-cinema.js';
 import {createFlightStreaks} from './flight-streaks.js';
@@ -464,7 +465,7 @@ for(const light of [ambient,sun,fill])light.layers.enable(1);
 let authoredRoach=null;
 // Retain the existing procedural model only when the asset request fails.
 // The software renderer also supports skinning and a simplified texture sample.
-loadRoachVisual(body,viewmodel,{software}).then(visual=>{
+const roachReady=loadRoachVisual(body,viewmodel,{software}).then(visual=>{
  authoredRoach=visual;legacyBody.visible=false;legacyHead.visible=false;
  console.info('Smokey Brown Cockroach: authored model and all three clips loaded');
 }).catch(error=>console.warn('Authored roach could not load; existing model retained',error));
@@ -474,10 +475,10 @@ function renderView(now,wide){
  const touch=inputMode==='touch'||initialTouch,q=qualityProfile(touch,mobileRenderBudget.tier);
  const lens=camera.userData.macroLens;
  const blur=(!wide?(lens?.blur||0):0)*q.lensScale,flow=(!wide?(lens?.flow||0):0)*q.lensScale;
- // Shadows retain full authored lighting but refresh at 30 Hz on touch.
+ // Retain authored lighting; throttle shadow refresh only under sustained load.
  if(!software){
   renderer.shadowMap.autoUpdate=!touch;
-  if(touch&&now-lastShadowRender>=33){renderer.shadowMap.needsUpdate=true;lastShadowRender=now;}
+  if(touch&&now-lastShadowRender>=q.shadowInterval){renderer.shadowMap.needsUpdate=true;lastShadowRender=now;}
  }
  const ao=fireElapsed(world)<0&&q.ao?ambientOcclusion:null;
  if(macroDOF&&(ao||blur>0||flow>0)){
@@ -622,7 +623,7 @@ let prev=performance.now();const idleFrameGate=createIdleFrameGate();function fr
  tickRhythm(now);
  const frameMs=now-prev,hitstop=now<parryHitstopUntil,dt=paused||hitstop?0:Math.max(0,Math.min(frameMs/1000,.15));prev=now;clock+=dt;if(!world.rhythmDefense)flightAge+=dt;
  const active=!paused&&!hitstop&&world.status==='playing'&&!currentDirection().directing&&!world.rhythmDefense&&!rhythmResult;
- if(mobileRenderBudget.tick(frameMs,active&&!software&&(inputMode==='touch'||initialTouch)))resize();
+ if(mobileRenderBudget.tick(frameMs,!paused&&!hitstop&&!software&&(inputMode==='touch'||initialTouch)))resize();
  const previousPlayer=playerState();
  const rawMove=active?input.move():{x:0,y:0};
  if(surfaceExitMove&&!sameSurfaceGesture(surfaceExitMove,rawMove))surfaceExitMove=null;
@@ -906,4 +907,28 @@ let prev=performance.now();const idleFrameGate=createIdleFrameGate();function fr
  }
  requestAnimationFrame(frame);
 }
-hint.hidden=true;updateMode();requestAnimationFrame(frame);
+hint.hidden=true;updateMode();
+const startButton=$('start'),startLabel=startButton.textContent;
+startButton.disabled=true;startButton.textContent='載入中…';
+await roachReady;
+if(!software&&authoredRoach){
+ // Load the actual world render path while the start overlay covers the scene.
+ // A cutaway overview exposes both rooms, so textures/skinning shaders do
+ // not first upload when an NPC or a kitchen prop enters the player's view.
+ const bootCamera=camera.clone(),bootMeshes=[ceilingMesh,bedroom.walls.front,bedroom.walls.right,bedroom.partition,viewmodel];
+ const bootVisibility=bootMeshes.map(o=>o.visible);
+ try{
+  for(const o of bootMeshes)o.visible=false;
+  camera.position.set(3.5,10.9,8.9);camera.lookAt(2,.24,-.15);
+  camera.fov=baseFov(camera.aspect,true);camera.updateProjectionMatrix();camera.updateMatrixWorld(true);
+  renderView(performance.now(),true);
+ }catch(e){console.warn('World shader warmup unavailable',e);}
+ finally{
+  bootMeshes.forEach((o,i)=>{o.visible=bootVisibility[i]});
+  camera.copy(bootCamera,false);camera.updateMatrixWorld(true);
+ }
+ try{await warmFirstPersonWings(renderer,scene,camera,authoredRoach.fpModel);}
+ catch(e){console.warn('First-flight shader warmup unavailable',e);}
+}
+startButton.disabled=false;startButton.textContent=startLabel;
+prev=performance.now();requestAnimationFrame(frame);
